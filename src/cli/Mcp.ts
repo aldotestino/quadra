@@ -1,0 +1,181 @@
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
+import { Comparison, FonteYear, YearTotals } from "../domain/Analysis.ts";
+import { Status, View } from "../domain/Control.ts";
+import { Category } from "../domain/Payslip.ts";
+import { summarize, Summary } from "./Output.ts";
+import { Payslips } from "./Payslips.ts";
+
+const Month = Schema.String.annotate({ description: "A month, written YYYY-MM" });
+const Failure = Schema.Struct({ message: Schema.String });
+
+/** For tools that only read files on this Mac. */
+const reads = Context.make(Tool.Readonly, true).pipe(
+  Context.add(Tool.Destructive, false),
+  Context.add(Tool.OpenWorld, false),
+);
+
+const Details = Schema.Struct({
+  ...Summary.fields,
+  file: Schema.String,
+  lines: Schema.Array(
+    Schema.Struct({
+      code: Schema.String,
+      label: Schema.String,
+      category: Category,
+      amount: Schema.Number,
+    }),
+  ),
+});
+
+const tools = Toolkit.make(
+  Tool.make("list_payslips", {
+    description:
+      "Lists every payslip with net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
+    success: Schema.Struct({
+      payslips: Schema.Array(Summary),
+      problems: Schema.Array(Schema.String),
+    }),
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("get_payslip", {
+    description:
+      "Returns every line of one payslip. Negative amounts lower the net. The categories memoEmployer and memoTfr are paid by the employer to the pension fund and are not part of the net.",
+    parameters: Schema.Struct({ month: Schema.optionalKey(Month) }),
+    success: Details,
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("get_payslip_text", {
+    description:
+      "Returns the raw text of one payslip's PDF, for details the parsed lines leave out.",
+    parameters: Schema.Struct({ month: Schema.optionalKey(Month) }),
+    success: Schema.String,
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("compare_payslips", {
+    description:
+      "Explains why the net changed between two months, by category, with the main reasons in Italian. Compares the latest month with the one before it by default.",
+    parameters: Schema.Struct({ from: Schema.optionalKey(Month), to: Schema.optionalKey(Month) }),
+    success: Comparison,
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("get_year_totals", {
+    description: "Returns yearly totals by category, with the net and what went to Fon.Te.",
+    success: Schema.Struct({ years: Schema.Array(YearTotals) }),
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("get_fonte_status", {
+    description:
+      "Returns a year's Fon.Te. pension contributions, month by month, against the yearly tax-deductible limit. The latest year by default.",
+    parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
+    success: FonteYear,
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("add_payslips", {
+    description:
+      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A month that already has a different PDF is only replaced when `replace` is true, and the old file goes to the Trash.",
+    parameters: Schema.Struct({
+      paths: Schema.NonEmptyArray(Schema.String).annotate({ description: "Absolute paths" }),
+      replace: Schema.optionalKey(Schema.Boolean),
+    }),
+    success: Schema.Struct({
+      added: Schema.Array(Schema.String),
+      replaced: Schema.Array(Schema.String),
+      messages: Schema.Array(Schema.String),
+      problems: Schema.Array(Schema.String),
+    }),
+    failure: Failure,
+  }).annotate(Tool.OpenWorld, false),
+  Tool.make("sync_from_deel", {
+    description:
+      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A month whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash.",
+    parameters: Schema.Struct({ replace: Schema.optionalKey(Schema.Boolean) }),
+    success: Schema.Struct({
+      added: Schema.Array(Schema.String),
+      replaced: Schema.Array(Schema.String),
+      messages: Schema.Array(Schema.String),
+      problems: Schema.Array(Schema.String),
+    }),
+    failure: Failure,
+  }),
+  Tool.make("show_in_app", {
+    description:
+      "Brings the Buste Paga window forward, opening the app if needed, and shows the overview, why a month's net changed, a month's PDF, or the settings.",
+    parameters: Schema.Struct({
+      view: Schema.optionalKey(View),
+      month: Schema.optionalKey(Month),
+      compareWith: Schema.optionalKey(Month),
+    }),
+    success: Status,
+    failure: Failure,
+  })
+    .annotate(Tool.Destructive, false)
+    .annotate(Tool.OpenWorld, false),
+  Tool.make("get_app_status", {
+    description: "Returns what the open Buste Paga window shows. Fails when the app is closed.",
+    success: Status,
+    failure: Failure,
+  }).annotateMerge(reads),
+);
+
+const handlers = tools.toLayer(
+  Effect.gen(function* () {
+    const payslips = yield* Payslips;
+    const failure = Effect.mapError((error: { readonly message: string }) => ({
+      message: error.message,
+    }));
+    const optional = Option.fromUndefinedOr;
+
+    return {
+      list_payslips: () =>
+        payslips.library.pipe(
+          Effect.map((library) => ({ ...library, payslips: library.payslips.map(summarize) })),
+          failure,
+        ),
+      get_payslip: ({ month }) =>
+        payslips.month(optional(month)).pipe(
+          Effect.map((slip) => ({
+            ...summarize(slip),
+            file: slip.file,
+            lines: slip.items.map(({ amount, category, code, label }) => ({
+              code,
+              label,
+              category,
+              amount,
+            })),
+          })),
+          failure,
+        ),
+      get_payslip_text: ({ month }) => payslips.text(optional(month)).pipe(failure),
+      compare_payslips: ({ from, to }) =>
+        payslips.comparison(optional(from), optional(to)).pipe(failure),
+      get_year_totals: () =>
+        payslips.years.pipe(
+          Effect.map((years) => ({ years })),
+          failure,
+        ),
+      get_fonte_status: ({ year }) => payslips.fonteYear(optional(year)).pipe(failure),
+      add_payslips: ({ paths, replace }) => payslips.add(paths, replace ?? false).pipe(failure),
+      sync_from_deel: ({ replace }) => payslips.sync(replace ?? false).pipe(failure),
+      show_in_app: (request) => payslips.control({ type: "show", ...request }, true).pipe(failure),
+      get_app_status: () => payslips.control({ type: "status" }, false).pipe(failure),
+    };
+  }),
+);
+
+/** The MCP server, over stdin and stdout. */
+export const layer = (version: string) =>
+  McpServer.layerStdio({
+    name: "buste-paga",
+    version,
+    instructions:
+      "Reads the Italian payslips on this Mac and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
+    protocols: [
+      McpProtocol.v2025_11_25,
+      McpProtocol.v2025_06_18,
+      McpProtocol.v2025_03_26,
+      McpProtocol.v2024_11_05,
+    ],
+    registrations: McpServer.toolkit(tools).pipe(Layer.provide(handlers)),
+    onStdinEnd: "interrupt",
+  });

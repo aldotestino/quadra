@@ -1,0 +1,161 @@
+import { Context, Effect, FileSystem, Layer, Path, Option, Schedule, Schema } from "effect";
+import { compare, fonte, read, years } from "../domain/Analysis.ts";
+import type { Request } from "../domain/Control.ts";
+import { summary } from "../domain/Deel.ts";
+import { monthTitle } from "../domain/Format.ts";
+import { plan } from "../domain/Import.ts";
+import type { Extraction } from "../domain/Pdf.ts";
+import { Native, NativeError } from "./Native.ts";
+
+export class NotFound extends Schema.TaggedError<NotFound, { readonly brand: unique symbol }>()(
+  "NotFound",
+  {
+    message: Schema.String,
+  },
+) {}
+
+/** Everything the command line and the MCP server can do. */
+export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Payslips", {
+  make: Effect.gen(function* () {
+    const native = yield* Native;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+
+    // The folder can change while the MCP server runs, so read it each time.
+    const extraction = native.folder.pipe(Effect.flatMap((folder) => native.extract([folder])));
+    const library = extraction.pipe(
+      Effect.map(({ documents, unreadable }) => read(documents, unreadable)),
+    );
+
+    /** One month and the one before it. The latest month by default. */
+    const month = Effect.fn("Payslips.month")(function* (key: Option.Option<string>) {
+      const { payslips } = yield* library;
+      const at = Option.match(key, {
+        onNone: () => payslips.length - 1,
+        onSome: (wanted) => payslips.findIndex((slip) => slip.key === wanted),
+      });
+      const slip = payslips[at];
+      if (slip === undefined) {
+        return yield* new NotFound({
+          message: Option.match(key, {
+            onNone: () => "There are no payslips in the folder",
+            onSome: (wanted) => `No payslip for ${wanted}. Months are written YYYY-MM`,
+          }),
+        });
+      }
+      return { slip, previous: payslips[at - 1] };
+    });
+
+    /** Compares with the month before `to`, unless `from` is given. */
+    const comparison = Effect.fn("Payslips.comparison")(function* (
+      from: Option.Option<string>,
+      to: Option.Option<string>,
+    ) {
+      const { previous, slip } = yield* month(to);
+      const other = Option.isSome(from) ? (yield* month(from)).slip : previous;
+      if (other === undefined) {
+        return yield* new NotFound({ message: `Nothing comes before ${slip.key}` });
+      }
+      return compare(other, slip);
+    });
+
+    const text = Effect.fn("Payslips.text")(function* (key: Option.Option<string>) {
+      const { slip } = yield* month(key);
+      const { documents } = yield* native.extract([slip.path]);
+      return documents[0]?.text ?? "";
+    });
+
+    const fonteYear = Effect.fn("Payslips.fonteYear")(function* (year: Option.Option<number>) {
+      const { payslips } = yield* library;
+      const latest = payslips.at(-1)?.year;
+      const wanted = Option.getOrElse(year, () => latest);
+      if (wanted === undefined || !payslips.some((slip) => slip.year === wanted)) {
+        return yield* new NotFound({ message: `No payslips for ${wanted ?? "any year"}` });
+      }
+      return fonte(payslips, wanted);
+    });
+
+    /** Copies PDFs into the folder and says what happened to each. */
+    const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: boolean) {
+      const { payslips } = yield* library;
+      const { copies, notes, replacements } = plan(payslips, files);
+      yield* Effect.forEach(copies, (copy) => native.copy(copy, false), { discard: true });
+      if (replace) {
+        yield* Effect.forEach(replacements, (copy) => native.copy(copy, true), { discard: true });
+      }
+      const after = yield* library;
+      const describe = (key: string) => {
+        const slip = after.payslips.find((known) => known.key === key);
+        return slip ? monthTitle(slip) : key;
+      };
+      return {
+        added: copies.map((copy) => copy.key),
+        replaced: replace ? replacements.map((copy) => copy.key) : [],
+        messages: [
+          ...copies.map((copy) => `${describe(copy.key)} aggiunta come ${copy.name}.`),
+          ...replacements.map((copy) =>
+            replace
+              ? `${describe(copy.key)} sostituita. Il vecchio file è nel Cestino.`
+              : `${describe(copy.key)}: c'è già un PDF diverso, quindi non è stato sostituito.`,
+          ),
+          ...notes.map((note) => note.text),
+        ],
+        problems: after.problems,
+      };
+    });
+
+    const add = Effect.fn("Payslips.add")(function* (
+      paths: ReadonlyArray<string>,
+      replace: boolean,
+    ) {
+      return yield* place(yield* native.extract(paths), replace);
+    });
+
+    /** Downloads what is new or different on Deel and adds it. */
+    const sync = Effect.fn("Payslips.sync")(function* (replace: boolean) {
+      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
+      const fetched = yield* native.fetchDeel(path.join(temporary, "deel"));
+      const { payslips } = yield* library;
+      const found = summary(fetched, plan(payslips, fetched));
+      const placed = yield* place(fetched, replace);
+      return { ...placed, messages: [found, ...placed.messages] };
+    }, Effect.scoped);
+
+    /** Asks the window, opening the app first when `launch` is set. */
+    const control = Effect.fn("Payslips.control")(function* (request: Request, launch: boolean) {
+      const closed = new NativeError({ message: "The app is not open" });
+      const ask = native
+        .request(request)
+        .pipe(
+          Effect.flatMap((reply) => (reply === null ? Effect.fail(closed) : Effect.succeed(reply))),
+        );
+      let reply = yield* native.request(request);
+      if (reply === null) {
+        if (!launch) return yield* closed;
+        yield* native.launch;
+        reply = yield* ask.pipe(
+          Effect.retry(Schedule.spaced("300 millis").pipe(Schedule.upTo({ times: 30 }))),
+        );
+      }
+      const error = reply.error ?? reply.status?.error;
+      if (error) return yield* new NativeError({ message: error });
+      if (reply.status === undefined) return yield* new NativeError({ message: "Empty reply" });
+      return reply.status;
+    });
+
+    return {
+      library,
+      month: (key: Option.Option<string>) => month(key).pipe(Effect.map(({ slip }) => slip)),
+      comparison,
+      text,
+      years: library.pipe(Effect.map(({ payslips }) => years(payslips))),
+      fonteYear,
+      add,
+      sync,
+      deel: native.deel,
+      control,
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(Native.layer));
+}

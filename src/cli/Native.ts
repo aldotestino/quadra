@@ -1,0 +1,95 @@
+import { Config, Context, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Reply, type Request, Request as RequestSchema } from "../domain/Control.ts";
+import type { Copy } from "../domain/Import.ts";
+import { DeelStatus, Fetched } from "../domain/Deel.ts";
+import { Extraction } from "../domain/Pdf.ts";
+
+const APP_ID = "ai.aldotestino.buste-paga";
+
+export class NativeError extends Schema.TaggedError<
+  NativeError,
+  { readonly brand: unique symbol }
+>()("NativeError", {
+  message: Schema.String,
+}) {}
+
+const decodeExtraction = Schema.decodeEffect(Schema.fromJsonString(Extraction));
+const decodeDeel = Schema.decodeEffect(Schema.fromJsonString(DeelStatus));
+const decodeFetched = Schema.decodeEffect(Schema.fromJsonString(Fetched));
+const decodeReply = Schema.decodeEffect(Schema.fromJsonString(Schema.NullOr(Reply)));
+const encodeRequest = Schema.encodeEffect(Schema.fromJsonString(RequestSchema));
+
+const unexpected = (error: { readonly message: string }) =>
+  new NativeError({ message: error.message });
+
+/** The app's native binary: PDFKit, the payslip folder and the open window. */
+export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
+  make: Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+    // Installed, this command sits beside the app's binary. A link to it may
+    // sit anywhere, so follow it first.
+    const here = path.dirname(yield* fs.realPath(process.execPath));
+    const installed = path.join(here, "Buste Paga");
+    const built = path.join(import.meta.dirname, "../../native/target/release/buste-paga-host");
+    const configured = yield* Config.String("BUSTE_PAGA_HOST").pipe(Config.option);
+    const host = Option.getOrElse(configured, () => built);
+    const binary = (yield* fs.exists(installed)) ? installed : host;
+
+    const run = Effect.fn("Native.run")(
+      function* (command: string, args: ReadonlyArray<string>) {
+        const handle = yield* spawner.spawn(ChildProcess.make(command, args, { stdin: "ignore" }));
+        const read = (stream: typeof handle.stdout) => Stream.mkString(Stream.decodeText(stream));
+        const [out, error, code] = yield* Effect.all(
+          [read(handle.stdout), read(handle.stderr), handle.exitCode],
+          { concurrency: "unbounded" },
+        );
+        return code === 0
+          ? out.trim()
+          : yield* new NativeError({ message: error.trim() || `${command} exited with ${code}` });
+      },
+      Effect.scoped,
+      Effect.catchTag("PlatformError", unexpected),
+    );
+
+    const extract = Effect.fn("Native.extract")(function* (paths: ReadonlyArray<string>) {
+      const json = yield* run(binary, ["extract", ...paths]);
+      return yield* decodeExtraction(json).pipe(Effect.mapError(unexpected));
+    });
+
+    const request = Effect.fn("Native.request")(function* (value: Request) {
+      const json = yield* encodeRequest(value).pipe(Effect.mapError(unexpected));
+      const reply = yield* run(binary, ["control", json]);
+      return yield* decodeReply(reply).pipe(Effect.mapError(unexpected));
+    });
+
+    const deel = Effect.fn("Native.deel")(function* () {
+      const json = yield* run(binary, ["deel", "status"]);
+      return yield* decodeDeel(json).pipe(Effect.mapError(unexpected));
+    });
+
+    const fetchDeel = Effect.fn("Native.fetchDeel")(function* (to: string) {
+      const json = yield* run(binary, ["deel", "fetch", to]);
+      return yield* decodeFetched(json).pipe(Effect.mapError(unexpected));
+    });
+
+    return {
+      /** Whether Deel's command is installed, and who is signed in. */
+      deel: deel(),
+      /** Downloads the payslips on Deel that aren't in the folder into `to`. */
+      fetchDeel,
+      folder: run(binary, ["folder"]),
+      extract,
+      copy: ({ from, name }: Copy, replace: boolean) =>
+        run(binary, ["import", from, name, ...(replace ? ["--replace"] : [])]).pipe(Effect.asVoid),
+      /** Asks the open window. Succeeds with `null` when the app is closed. */
+      request,
+      launch: run("/usr/bin/open", ["-b", APP_ID]).pipe(Effect.asVoid),
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make);
+}

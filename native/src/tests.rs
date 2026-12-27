@@ -1,0 +1,395 @@
+//! The native elements in a headless window.
+
+use std::{
+    path::PathBuf,
+    rc::Rc,
+    sync::mpsc::{Receiver, channel},
+    time::Duration,
+};
+
+use effect_gpui::{Registry, runtime::Message, view::EffectView};
+use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+use serde_json::{Value, json};
+
+use crate::{
+    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, viewer};
+
+/// A one-page PDF with one line of text.
+fn sample(text: &str) -> Vec<u8> {
+    let content = format!("BT /F1 12 Tf 50 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R \
+         /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut out = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out += &format!("{} 0 obj\n{object}\nendobj\n", i + 1);
+    }
+    let start = out.len();
+    out += &format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    for offset in offsets {
+        out += &format!("{offset:010} 00000 n \n");
+    }
+    out += &format!("trailer << /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n", objects.len() + 1);
+    out.into_bytes()
+}
+
+fn folder(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("buste-paga-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+/// Events from the window, in order, keeping the ones a test hasn't asked for.
+struct Events {
+    receiver: Receiver<Message>,
+    skipped: Vec<(String, Value)>,
+}
+
+impl Events {
+    fn new(receiver: Receiver<Message>) -> Self {
+        Self { receiver, skipped: Vec::new() }
+    }
+
+    /// The payload of the first unread event called `name`.
+    fn next(&mut self, name: &str) -> Value {
+        if let Some(i) = self.skipped.iter().position(|(skipped, _)| skipped == name) {
+            return self.skipped.remove(i).1;
+        }
+        loop {
+            match self.receiver.recv_timeout(Duration::from_secs(10)) {
+                Ok(Message::Event(event)) if event.name == name => return event.payload,
+                Ok(Message::Event(event)) => self.skipped.push((event.name.to_string(), event.payload)),
+                Ok(_) => {}
+                Err(error) => panic!("no `{name}` event: {error}; got {:?}", self.skipped),
+            }
+        }
+    }
+}
+
+#[test]
+fn reads_and_draws_a_pdf() {
+    let path = folder("pdf").join("a.pdf");
+    std::fs::write(&path, sample("Gennaio 2027")).unwrap();
+
+    let document = pdf::read(&path).unwrap();
+    assert_eq!(document["text"].as_str().unwrap().trim(), "Gennaio 2027");
+    let row = &document["rows"][0];
+    assert_eq!(row["tokens"][0]["text"], "Gennaio 2027");
+    assert!((row["y"].as_f64().unwrap() - 700.).abs() < 12.);
+
+    let bitmap = pdf::draw(&path, 0, 595).unwrap();
+    let dark: Vec<usize> = bitmap
+        .bgra
+        .chunks_exact(4)
+        .enumerate()
+        .filter(|(_, pixel)| pixel[0] < 128)
+        .map(|(i, _)| i / 595)
+        .collect();
+    // The text is near the top, and the top row comes first.
+    assert!(!dark.is_empty() && dark.iter().all(|y| (120..150).contains(y)));
+
+    std::fs::write(&path, "not a pdf").unwrap();
+    assert!(pdf::read(&path).is_none());
+}
+
+// One test, because the folder is chosen once per process.
+#[gpui_kit::test]
+fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
+    let library = folder("library");
+    let outside = folder("outside").join("cedolino.pdf");
+    std::fs::write(library.join("2026-12.pdf"), sample("Dicembre 2026")).unwrap();
+    std::fs::write(&outside, sample("Gennaio 2027")).unwrap();
+    // SAFETY: no other thread of this test reads the environment yet.
+    unsafe {
+        std::env::set_var("BUSTE_PAGA_DIR", &library);
+        std::env::set_var("BUSTE_PAGA_SOCKET", library.join("control.sock"));
+    }
+
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("library", library::element);
+    registry.insert("pdf", viewer::element);
+    registry.insert("dropzone", dropzone::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = |actions: Value| {
+        serde_json::from_value(json!({
+            "root": [1],
+            "upsert": [
+                { "id": 1, "tag": "library", "children": [2, 3], "style": { "size_full": true },
+                  "props": { "actions": actions } },
+                { "id": 2, "tag": "pdf", "style": { "w": 332, "h": 874 },
+                  "props": { "path": library.join("2026-12.pdf"), "hash": "a", "pages": [{ "width": 595, "height": 842 }] } },
+                { "id": 3, "tag": "dropzone", "style": { "w": 220, "h": 400 },
+                  "props": { "title": "Rilascia", "accent": "#2A6FC9", "background": "#FFFFFF" } },
+            ],
+        }))
+        .unwrap()
+    };
+    view.update_in(cx, |view, window, cx| view.apply(show(json!([])), window, cx));
+    cx.run_until_parked();
+    let found = events.next("library");
+    assert_eq!(found["documents"].as_array().unwrap().len(), 1);
+
+    // The page fills the pane's width, less the margins.
+    let scale = events.next("scaled").as_f64().unwrap();
+    assert!((scale - 300. / 595.).abs() < 0.001);
+
+    // Drop a file on the window.
+    let position = point(px(100.), px(100.));
+    let paths = ExternalPaths([outside.clone()].into_iter().collect());
+    assert!(cx.debug_bounds("dropzone").is_none());
+    cx.simulate_event(FileDropEvent::Entered { position, paths: paths.clone() });
+    assert!(cx.debug_bounds("dropzone").is_some());
+    cx.simulate_event(FileDropEvent::Exited);
+    assert!(cx.debug_bounds("dropzone").is_none());
+    cx.simulate_event(FileDropEvent::Entered { position, paths });
+    cx.simulate_event(FileDropEvent::Submit { position });
+    assert!(cx.debug_bounds("dropzone").is_none());
+    let offered = events.next("offered");
+    assert_eq!(offered["documents"][0]["file"], "cedolino.pdf");
+    assert!(!library.join("2027-01.pdf").exists());
+
+    // The app answers by asking for a copy, once however often it's drawn.
+    let copy = json!([{ "id": 1, "type": "import", "from": outside, "name": "2027-01.pdf" }]);
+    for _ in 0..2 {
+        view.update_in(cx, |view, window, cx| view.apply(show(copy.clone()), window, cx));
+        cx.run_until_parked();
+    }
+    assert_eq!(events.next("done"), json!({ "id": 1, "error": null }));
+    assert_eq!(events.next("library")["documents"].as_array().unwrap().len(), 2);
+
+    // A chosen theme is applied and kept.
+    assert_eq!(Settings::load(), Settings::default());
+    assert_eq!(events.next("appearance"), json!(false));
+    let theme = json!([{ "id": 2, "type": "theme", "theme": "dark" }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(theme), window, cx));
+    cx.run_until_parked();
+    assert_eq!(Settings::load().theme, Theme::Dark);
+    assert_eq!(events.next("appearance"), json!(true));
+
+    // So is automatic sync, next to the theme.
+    let auto = json!([{ "id": 3, "type": "auto-sync", "on": true }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(auto), window, cx));
+    cx.run_until_parked();
+    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true });
+
+    // An automatic check skips a payslip from Deel that was turned down.
+    let cli = fake_deel(
+        "deel-seen",
+        r#"case "$*" in
+    "people me get --json") echo '{"data":{"hris_profile_id":"af37"}}' ;;
+    *list*) echo '{"data":[{"id":"x-p","from":"2026-12-01","status":"PUBLISHED"}]}' ;;
+    *) exit 1 ;;
+esac"#,
+    );
+    let downloads = folder("deel-downloads");
+    assert!(deel::fetch_with(&cli, &downloads, true).is_err());
+    std::fs::create_dir_all(deel::downloads()).unwrap();
+    let declined = deel::downloads().join("2026-12-x-p.pdf");
+    std::fs::write(&declined, sample("Dicembre 2026")).unwrap();
+    let decline = json!([{ "id": 4, "type": "decline", "from": declined }, { "id": 5, "type": "decline", "from": outside }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(decline), window, cx));
+    cx.run_until_parked();
+    assert!(!declined.exists() && outside.exists());
+    assert_eq!(deel::seen().into_iter().collect::<Vec<_>>(), ["x-p"]);
+    let fetched = deel::fetch_with(&cli, &downloads, true).unwrap();
+    assert_eq!((&fetched["total"], &fetched["same"]), (&json!(1), &json!(1)));
+    // Asking for an import still tries everything.
+    assert!(deel::fetch_with(&cli, &downloads, false).is_err());
+
+    // A file already there stays as it is.
+    assert!(library::import(&outside, "2026-12.pdf", false).is_err());
+    assert_eq!(std::fs::read(library.join("2026-12.pdf")).unwrap(), sample("Dicembre 2026"));
+}
+
+#[test]
+fn fits_a_page_in_its_pane() {
+    use viewer::Fit;
+    let page = (600., 800.);
+    let (wide, tall) = ((1232., 432.), (332., 832.));
+    assert_eq!(Fit::Page.scale(wide, page), 0.5);
+    assert_eq!(Fit::Width.scale(wide, page), 2.);
+    assert_eq!(Fit::Page.scale(tall, page), 0.5);
+    assert_eq!(Fit::Scale(1.5).scale(tall, page), 1.5);
+}
+
+#[gpui_kit::test]
+fn scrolls_through_the_pages(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("pdf", viewer::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    // Two pages at half size: 16 px of margin, 421 px of page, 16 px between.
+    let show = |jump: u64, mark: Value| {
+        let page = json!({ "width": 595, "height": 842 });
+        serde_json::from_value(json!({
+            "root": [1],
+            "upsert": [{ "id": 1, "tag": "pdf", "style": { "w": 400, "h": 453 }, "props": {
+                "path": "/none.pdf", "hash": "a", "pages": [page, page], "fit": "page",
+                "jump": { "id": jump, "page": 1 - jump % 2 }, "mark": mark,
+            } }],
+        }))
+        .unwrap()
+    };
+    let apply = |cx: &mut gpui_kit::VisualTestContext, jump, mark| {
+        view.update_in(cx, |view, window, cx| view.apply(show(jump, mark), window, cx));
+        cx.run_until_parked();
+    };
+    apply(cx, 0, Value::Null);
+    assert_eq!(events.next("scaled"), json!(0.5));
+    // The jump that was there from the start is ignored.
+    assert_eq!(events.next("turned"), json!(0));
+
+    let position = point(px(200.), px(200.));
+    let delta = ScrollDelta::Pixels(point(px(0.), px(-300.)));
+    cx.simulate_event(ScrollEvent { position, delta, ..Default::default() });
+    cx.run_until_parked();
+    assert_eq!(events.next("turned"), json!(1));
+
+    apply(cx, 1, Value::Null);
+    assert_eq!(events.next("turned"), json!(0));
+    apply(cx, 2, Value::Null);
+    assert_eq!(events.next("turned"), json!(1));
+    // A highlighted line on the other page comes into view.
+    apply(cx, 2, json!({ "page": 0, "y": 800 }));
+    assert_eq!(events.next("turned"), json!(0));
+}
+
+#[test]
+fn lays_pages_out_in_the_middle() {
+    use viewer::Layout;
+    let page = (100., 200.);
+    // Both ends count as the first and last page, even when more is in sight.
+    let pages = Layout::new(&[page; 3], 1., (300., 400.));
+    assert_eq!((pages.current(0., 400.), pages.current(100., 400.), pages.current(264., 400.)), (0, 1, 2));
+}
+
+/// A stand-in for Deel's command that answers with `body`, a shell script.
+fn fake_deel(name: &str, body: &str) -> deel::Cli {
+    use std::os::unix::fs::PermissionsExt;
+    let program = folder(name).join("deel");
+    std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    deel::Cli { program, path: "/usr/bin:/bin".into() }
+}
+
+#[test]
+fn lists_payslips_on_deel() {
+    // Turns down the first request, as Deel does when there are too many.
+    let cli = fake_deel(
+        "deel-list",
+        r#"if [ ! -e "$0.asked" ]; then
+    touch "$0.asked"; echo '{"error":{"code":"RATE_LIMITED","message":"Too many"}}' >&2; exit 1
+fi
+case "$*" in
+    "people me get --json") echo '{"data":{"hris_profile_id":"af37-1"}}' ;;
+    "payroll payslips list af37-1 --worker-type eor --json") echo '{"data":[
+        {"id":"xp","from":"2026-12-01","status":"PUBLISHED"},{"id":"yk","from":"2027-01-01","status":"PENDING"}]}' ;;
+    *) exit 1 ;;
+esac"#,
+    );
+    let (worker, payslips) = cli.payslips().unwrap();
+    assert_eq!(worker, "af37-1");
+    assert_eq!(payslips, [("xp".to_string(), "2026-12".to_string())]);
+
+    // An ID that could pass for an option is refused.
+    let cli = fake_deel("deel-odd", r#"echo '{"data":{"hris_profile_id":"--env=demo"}}'"#);
+    assert_eq!(cli.payslips().unwrap_err().code, "unexpected");
+}
+
+#[test]
+fn knows_who_is_signed_in_to_deel() {
+    let signed_in = r#"echo '{"data":{"valid":true,"identity":{"full_name":"Ada","organization_name":"Acme"}}}'"#;
+    assert_eq!(
+        fake_deel("deel-in", signed_in).account().unwrap(),
+        Some(json!({ "name": "Ada", "organization": "Acme" }))
+    );
+    let signed_out = r#"echo '{"error":{"code":"auth.missing","message":"No API token found."}}' >&2; exit 1"#;
+    assert!(fake_deel("deel-out", signed_out).account().unwrap().is_none());
+    let broken = "echo 'cannot connect' >&2; exit 1";
+    assert_eq!(fake_deel("deel-broken", broken).account().unwrap_err().text(), "Deel: cannot connect");
+}
+
+/// The test window can't move, and says so with a panic: proof that it was asked.
+#[gpui_kit::test]
+#[should_panic(expected = "not implemented")]
+fn dragging_the_title_bar_moves_the_window(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, _events) = channel();
+    let mut registry = Registry::default();
+    registry.insert("titlebar", titlebar::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let bar = json!({ "root": [1], "upsert": [{ "id": 1, "tag": "titlebar", "style": { "h": 44, "w_full": true } }] });
+    view.update_in(cx, |view, window, cx| view.apply(serde_json::from_value(bar).unwrap(), window, cx));
+    cx.run_until_parked();
+    cx.simulate_mouse_down(point(px(50.), px(20.)), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(point(px(60.), px(25.)), MouseButton::Left, Modifiers::default());
+}
+
+#[test]
+fn a_line_goes_through_the_middle_of_its_columns() {
+    let bounds = Bounds::new(point(px(10.), px(20.)), size(px(200.), px(100.)));
+    let line = area::points(&[0., 0.5, 1., 0.25], bounds);
+    let expected = [(35., 120.), (85., 70.), (135., 20.), (185., 95.)].map(|(x, y)| point(px(x), px(y)));
+    assert_eq!(line, expected);
+    assert!(area::points(&[], bounds).is_empty());
+}
+
+#[gpui_kit::test]
+fn hovering_shows_the_details_of_a_chart(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, _receiver) = channel();
+    let mut registry = Registry::default();
+    registry.insert("hint", hint::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [{ "id": 1, "tag": "hint", "style": { "w": 100, "h": 100 }, "props": {
+            "title": "Maggio 2026",
+            "rows": [{ "name": "RAL", "value": "60.000 €", "color": "#2A6FC9" }, { "name": "Totale", "value": "1 €", "strong": true }],
+        } }],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hint").is_none());
+    cx.simulate_mouse_move(point(px(50.), px(50.)), None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hint").is_some());
+}
+
+#[test]
+fn knows_which_assistants_are_connected() {
+    let home = folder("agents");
+    let status = || agents::connections(&home, |program| program != "code");
+    let write = |file: &str, text: &str| {
+        let file = home.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    // A project in a folder with the same name isn't a connection.
+    write(".claude.json", r#"{ "projects": { "/x/buste-paga": { "mcpServers": { "buste-paga": {} } } } }"#);
+    write(".codex/config.toml", "[mcp_servers.buste-paga]\ncommand = \"x\"\n");
+    let agent = |id: &str, connected: bool| json!({ "id": id, "connected": connected });
+    assert_eq!(status(), json!([agent("claude", false), agent("codex", true), agent("opencode", false)]));
+
+    write(".claude.json", r#"{ "mcpServers": { "buste-paga": { "command": "x" } } }"#);
+    write(".config/opencode/opencode.jsonc", r#"{ "mcp": { "servers": { "buste-paga": {} } } } // mine"#);
+    assert_eq!(status(), json!([agent("claude", true), agent("codex", true), agent("opencode", true)]));
+}

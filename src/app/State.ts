@@ -1,0 +1,352 @@
+import { netOf, read } from "../domain/Analysis.ts";
+import type { Request, Status } from "../domain/Control.ts";
+import { type DeelStatus, summary } from "../domain/Deel.ts";
+import { euro, monthTitle } from "../domain/Format.ts";
+import { plan } from "../domain/Import.ts";
+import type { Payslip } from "../domain/Payslip.ts";
+import type { Extraction } from "../domain/Pdf.ts";
+import type { Action, AgentId, DeelImport, Model, Notice, Settings } from "./Model.ts";
+
+// How the model changes. Pure functions, so tests need no window.
+
+export const indexOf = (model: Model, key: string | null) =>
+  model.payslips.findIndex((slip) => slip.key === key);
+
+export const selected = (model: Model): Payslip | undefined =>
+  model.payslips[indexOf(model, model.month)];
+
+export const compared = (model: Model): Payslip | undefined =>
+  model.payslips[indexOf(model, model.compareWith)];
+
+export const toggleYear = (model: Model, year: number): Model => ({
+  ...model,
+  openYears: model.openYears.includes(year)
+    ? model.openYears.filter((open) => open !== year)
+    : [...model.openYears, year],
+});
+
+/** Selects a month and compares it with the one before it. */
+export const select = (model: Model, key: string): Model => {
+  const at = indexOf(model, key);
+  const slip = model.payslips[at];
+  if (slip === undefined) return model;
+  return {
+    ...(model.openYears.includes(slip.year) ? model : toggleYear(model, slip.year)),
+    month: key,
+    compareWith: model.payslips[at - 1]?.key ?? null,
+    item: null,
+    page: model.month === key ? model.page : 0,
+    view: model.view === "pdf" ? "pdf" : "changes",
+  };
+};
+
+export const stepMonth = (model: Model, by: number): Model => {
+  const next = model.payslips[Math.max(0, indexOf(model, model.month)) + by];
+  return next === undefined ? model : select(model, next.key);
+};
+
+export const stepComparison = (model: Model, by: number): Model => {
+  const at = indexOf(model, model.month);
+  let next = indexOf(model, model.compareWith) + by;
+  // Comparing a month with itself says nothing.
+  if (next === at) next += by;
+  const slip = model.payslips[next];
+  return slip === undefined ? model : { ...model, compareWith: slip.key };
+};
+
+export const yearAgo = (model: Model) => {
+  const slip = selected(model);
+  return slip && model.payslips.find((s) => s.year === slip.year - 1 && s.month === slip.month);
+};
+
+export const act = (model: Model, ...actions: ReadonlyArray<Omit<Action, "id">>): Model => ({
+  ...model,
+  actions: [
+    ...model.actions,
+    ...actions.map((action, i) => ({ ...action, id: model.nextAction + i })),
+  ],
+  nextAction: model.nextAction + actions.length,
+});
+
+const describe = (slip: Payslip): Notice =>
+  slip.reconciles && slip.unknown.length === 0
+    ? {
+        tone: "good",
+        text: `${monthTitle(slip)} aggiunta: netto ${euro(netOf(slip))}, le voci tornano al centesimo.`,
+      }
+    : { tone: "bad", text: `${monthTitle(slip)} aggiunta, ma c'è qualcosa da controllare.` };
+
+const announce = (added: ReadonlyArray<Payslip>): ReadonlyArray<Notice> => {
+  const [first, last] = [added[0], added.at(-1)];
+  if (first === undefined || last === undefined || added.length <= 3) return added.map(describe);
+  const odd = added.filter((slip) => !slip.reconciles || slip.unknown.length > 0).length;
+  return [
+    {
+      tone: odd === 0 ? "good" : "bad",
+      text: `${added.length} buste paga aggiunte, da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()}: ${odd === 0 ? "le voci tornano al centesimo" : `${odd} da controllare`}.`,
+    },
+  ];
+};
+
+type Folder = Extraction & { readonly folder: string; readonly error: string | null };
+
+const refreshed = (model: Model, library: Folder): Model => {
+  if (library.error !== null) {
+    return { ...model, loaded: true, folder: library.folder, folderError: library.error };
+  }
+  const next: Model = {
+    ...model,
+    ...read(library.documents, library.unreadable),
+    loaded: true,
+    folder: library.folder,
+    folderError: null,
+  };
+  const known = new Set(model.payslips.map((slip) => slip.hash));
+  // The first load isn't news.
+  const added = model.loaded ? next.payslips.filter((slip) => !known.has(slip.hash)) : [];
+  const newest = added.at(-1);
+  if (newest !== undefined) {
+    return {
+      ...select(next, newest.key),
+      notices: [...next.notices, ...announce(added)],
+    };
+  }
+  if (selected(next) !== undefined && (compared(next) !== undefined || next.compareWith === null)) {
+    return next;
+  }
+  const last = next.payslips.at(-1);
+  return last === undefined
+    ? {
+        ...next,
+        month: null,
+        compareWith: null,
+        view: next.view === "settings" ? "settings" : "overview",
+      }
+    : { ...select(next, last.key), view: next.view };
+};
+
+/** Takes in the folder's contents, then answers a request that waited for them. */
+export const loaded = (model: Model, library: Folder): Model => {
+  const { waiting, ...next } = refreshed(model, library);
+  const ready = { ...next, waiting: null };
+  return autoSync(waiting === null ? ready : controlled(ready, waiting.seq, waiting.request));
+};
+
+/** Copies PDFs dropped on the window or chosen in the dialog into the folder. */
+export const offered = (model: Model, files: Extraction): Model => {
+  const { copies, notes, replacements } = plan(model.payslips, files);
+  return act(
+    {
+      ...model,
+      replacements,
+      notices: notes.map(({ ok, text }) => ({ tone: ok ? "good" : "bad", text })),
+    },
+    ...copies.map((copy) => ({ type: "import" as const, from: copy.from, name: copy.name })),
+  );
+};
+
+export const deelReady = (model: Model) => (model.deel.status?.account ?? null) !== null;
+
+/** Looks for Deel's command and login. */
+export const checkDeel = (model: Model): Model =>
+  model.deel.checking
+    ? model
+    : act(
+        { ...model, copied: null, deel: { ...model.deel, checking: true, notice: null } },
+        { type: "deel-check" },
+      );
+
+export const deelChecked = (model: Model, status: DeelStatus): Model => ({
+  ...model,
+  deel: { ...model.deel, status, checking: false },
+});
+
+export const importFromDeel = (model: Model): Model =>
+  model.deel.importing || !deelReady(model)
+    ? model
+    : act(
+        { ...model, deel: { ...model.deel, importing: true, notice: null } },
+        { type: "deel-import" },
+      );
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Looks for new payslips on Deel, when it's on and due. */
+const autoSync = (model: Model): Model => {
+  const { auto, importing, next, now } = model.deel;
+  // Without the folder's contents every payslip would look new. A check also
+  // clears the downloads, which a question on screen may still need.
+  const able = model.loaded && model.folderError === null && model.replacements.length === 0;
+  return auto && !importing && able && now !== null && now >= next
+    ? act(
+        { ...model, deel: { ...model.deel, importing: true } },
+        { type: "deel-import", auto: true },
+      )
+    : model;
+};
+
+export const told = (model: Model, now: number): Model =>
+  autoSync({ ...model, deel: { ...model.deel, now } });
+
+export const restored = (model: Model, settings: Settings): Model =>
+  autoSync({
+    ...model,
+    theme: settings.theme,
+    deel: { ...model.deel, auto: settings.autoSync },
+  });
+
+/** Turning it on also checks right away. */
+export const setAutoSync = (model: Model, on: boolean): Model =>
+  autoSync(
+    act({ ...model, deel: { ...model.deel, auto: on, next: 0 } }, { type: "auto-sync", on }),
+  );
+
+const importFailed = (model: Model, { at, auto, error, lasting }: DeelImport): Model => {
+  const text = error ?? "L'importazione da Deel non è riuscita.";
+  const deel = {
+    ...model.deel,
+    importing: false,
+    now: at,
+    next: at + (lasting ? DAY : HOUR),
+  };
+  if (!auto) return { ...model, deel: { ...deel, notice: { tone: "bad", text } } };
+  // Being offline is no news. It tries again in an hour.
+  if (!lasting) return { ...model, deel };
+  const notice: Notice = { tone: "bad", text: `Sincronizzazione automatica: ${text}` };
+  const next = {
+    ...model,
+    // Forgets the login, so that the settings check it and show what to do.
+    deel: { ...deel, status: null },
+    notices: [...model.notices.filter((known) => known.text !== notice.text), notice],
+  };
+  return model.view === "settings" ? checkDeel(next) : next;
+};
+
+export const deelImported = (model: Model, result: DeelImport): Model => {
+  const { at, auto, fetched } = result;
+  if (fetched === null) return importFailed(model, result);
+  const complete = fetched.failed.length === 0;
+  const planned = plan(model.payslips, fetched);
+  const next: Model = {
+    ...model,
+    deel: {
+      ...model.deel,
+      importing: false,
+      notice: auto ? null : { tone: complete ? "good" : "bad", text: summary(fetched, planned) },
+      now: at,
+      checkedAt: complete ? at : model.deel.checkedAt,
+      next: at + (complete ? DAY : HOUR),
+    },
+  };
+  if (auto && fetched.documents.length + fetched.unreadable.length === 0) return next;
+
+  const used = new Set([...planned.copies, ...planned.replacements].map((copy) => copy.from));
+  const useless = fetched.documents.filter((document) => !used.has(document.path));
+  const taken = act(
+    offered(next, fetched),
+    ...useless.map((document) => ({ type: "decline" as const, from: document.path })),
+  );
+  // What was on screen stays there when nobody asked for this.
+  return auto
+    ? {
+        ...taken,
+        replacements: [...model.replacements, ...taken.replacements],
+        notices: [...model.notices, ...taken.notices],
+      }
+    : taken;
+};
+
+export const connectAgent = (model: Model, id: AgentId): Model =>
+  model.connecting === null
+    ? act({ ...model, connecting: id }, { type: "agent-connect", name: id })
+    : model;
+
+/** Opens a view. The settings look for assistants, and check Deel unless it's
+ * known to work. */
+export const visit = (model: Model, view: Model["view"]): Model => {
+  const next = { ...model, view };
+  if (view !== "settings") return next;
+  const found = act(next, { type: "agents-check" });
+  return deelReady(model) ? found : checkDeel(found);
+};
+
+export const replace = (model: Model): Model =>
+  act(
+    { ...model, replacements: [] },
+    ...model.replacements.map((copy) => ({
+      type: "import" as const,
+      from: copy.from,
+      name: copy.name,
+      replace: true,
+    })),
+  );
+
+/** Keeps the PDFs already there. Deel's aren't offered again by themselves. */
+export const decline = (model: Model): Model =>
+  act(
+    { ...model, replacements: [] },
+    ...model.replacements.map((copy) => ({ type: "decline" as const, from: copy.from })),
+  );
+
+export const finished = (model: Model, id: number, error: string | null): Model => ({
+  ...model,
+  actions: model.actions.filter((action) => action.id !== id),
+  notices:
+    error === null ? model.notices : [...model.notices, { tone: "bad", text: `Errore: ${error}` }],
+});
+
+export const controlled = (model: Model, seq: number, request: Request): Model => {
+  const answered = { ...model, answered: seq, controlError: null };
+  if (request.type === "status") return answered;
+  if (!model.loaded) return { ...model, waiting: { seq, request } };
+  const missing = [request.month, request.compareWith].find(
+    (key) => key !== undefined && indexOf(model, key) < 0,
+  );
+  if (missing !== undefined) {
+    return { ...answered, controlError: `Nessuna busta paga per ${missing}` };
+  }
+  const shown = request.month === undefined ? answered : select(answered, request.month);
+  return {
+    ...visit(shown, request.view ?? shown.view),
+    compareWith: request.compareWith ?? shown.compareWith,
+  };
+};
+
+export const statusOf = (model: Model): Status => ({
+  answered: model.answered,
+  error: model.controlError,
+  loaded: model.loaded,
+  folder: model.folder,
+  view: model.view,
+  month: model.month,
+  compareWith: model.compareWith,
+  payslips: model.payslips.length,
+  problems: model.problems,
+});
+
+/** Scrolls to the next or previous page. */
+export const turn = (model: Model, by: number): Model => {
+  const pages = selected(model)?.pages.length ?? 1;
+  const page = Math.min(pages - 1, Math.max(0, model.page + by));
+  return page === model.page ? model : { ...model, page, jump: { id: model.jump.id + 1, page } };
+};
+
+const SCALES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+export const MIN_SCALE = 0.25;
+export const MAX_SCALE = 3;
+
+export const scaleTo = (model: Model, scale: number): Model => ({
+  ...model,
+  fit: "custom",
+  scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale)),
+});
+
+/** The next step up or down from the scale on screen, fitted or not. */
+export const zoom = (model: Model, by: number): Model => {
+  const next =
+    by > 0
+      ? SCALES.find((scale) => scale > model.scale + 0.01)
+      : SCALES.findLast((scale) => scale < model.scale - 0.01);
+  return next === undefined ? model : scaleTo(model, next);
+};

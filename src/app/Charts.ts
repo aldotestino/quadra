@@ -1,0 +1,425 @@
+import { type Change, type Comparison, netOf, total } from "../domain/Analysis.ts";
+import {
+  euro,
+  euroRounded,
+  euroSigned,
+  monthName,
+  monthShort,
+  monthTitle,
+  number,
+} from "../domain/Format.ts";
+import { type Category, type Payslip, round, sum } from "../domain/Payslip.ts";
+import { Message } from "./Model.ts";
+import type { Color, Theme } from "./Theme.ts";
+import { type H, small, swatch, toneOf } from "./Widgets.ts";
+
+const AXIS = 60;
+
+/** Round steps from zero to just past `max`. */
+export const ticks = (max: number) => {
+  if (max <= 0) return [0, 1];
+  const raw = max / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= raw) ?? 10) * magnitude;
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
+};
+
+interface Part {
+  readonly value: number;
+  readonly color: Color;
+  /** Text inside the part. */
+  readonly text?: string;
+}
+
+/** A row of what hovering shows. */
+interface Detail {
+  readonly name: string;
+  readonly value: string;
+  /** The color it has in the chart, if it's drawn. */
+  readonly color?: Color;
+  readonly strong?: boolean;
+}
+
+interface Column {
+  readonly slip: Payslip;
+  /** Stacked from the bottom. */
+  readonly parts: ReadonlyArray<Part>;
+  readonly details: ReadonlyArray<Detail>;
+  /** Text above the point of a line. */
+  readonly label?: string;
+}
+
+interface Options {
+  readonly height: number;
+  readonly format: (value: number) => string;
+  readonly limit?: { readonly value: number; readonly text: string };
+  readonly selected?: string | null;
+  /** How many month names fit side by side. */
+  readonly names?: number;
+  /** Draws a filled line of this color instead of columns. */
+  readonly line?: Color;
+}
+
+const percent = (ratio: number) => `${ratio * 100}%` as const;
+
+/** Covers the element it's in, and shows the details when hovered. */
+const hint = (h: H, title: string, details: ReadonlyArray<Detail>) =>
+  h
+    .el("hint")
+    .prop("title", title)
+    .prop("rows", details)
+    .prop("style", { absolute: true, top: 0, bottom: 0, left: 0, right: 0 });
+
+const spoken = (title: string, details: ReadonlyArray<Detail>) =>
+  [title, ...details.map(({ name, value }) => `${name}: ${value}`)].join("\n");
+
+/** Columns or a line, with one value per month, over a zero-based scale. */
+export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, options: Options) => {
+  const heights = months.map((month) => sum(month.parts.map((part) => part.value)));
+  const scale = ticks(Math.max(...heights, options.limit?.value ?? 0));
+  const max = scale.at(-1) ?? 1;
+  // Fewer labels when there are many months.
+  // Counted from January, so that every year names the same months.
+  const step = [1, 2, 3, 6].find((n) => months.length / n <= (options.names ?? 24)) ?? 12;
+  const named = ({ slip }: Column) => (slip.month - 1) % step === 0;
+  const first = months.findIndex(named);
+
+  const grid = scale.map((tick) =>
+    h.div
+      .key(`tick-${tick}`)
+      .style({ absolute: true, left: 0, right: 0, bottom: percent(tick / max), h: 0 })
+      .children(
+        h.div.style({ absolute: true, left: AXIS, right: 0, top: 0, h: 1, bg: theme.line }),
+        h.row
+          .style({
+            absolute: true,
+            left: 0,
+            top: -8,
+            w: AXIS - 8,
+            justify_end: true,
+            whitespace_nowrap: true,
+            text_size: 11,
+            line_height: "16px",
+            text_color: theme.muted,
+          })
+          .children(options.format(tick)),
+      ),
+  );
+
+  const bars = months.map(({ details, parts, slip }, i) =>
+    h.div
+      .key(slip.key)
+      .label(spoken(monthTitle(slip), details))
+      .on("click", Message.ChoseMonth({ key: slip.key }))
+      .hover({ bg: theme.hover })
+      .style({ flex_1: true, h_full: true, min_w: 0, relative: true, cursor: "pointer" })
+      .children(
+        options.line === undefined &&
+          h.column
+            .style({
+              absolute: true,
+              bottom: 0,
+              left: "14%",
+              right: "14%",
+              h: percent((heights[i] ?? 0) / max),
+              gap: 1,
+            })
+            .children(
+              parts
+                .filter((part) => part.value > 0)
+                .toReversed()
+                .map((part) =>
+                  h.row
+                    .style({
+                      w_full: true,
+                      h: percent(part.value / (heights[i] || 1)),
+                      min_h: 1,
+                      bg: part.color,
+                      rounded: 2,
+                      items_start: true,
+                      justify_center: true,
+                      pt: part.text === undefined ? 0 : 3,
+                      text_size: 11,
+                      line_height: "14px",
+                      font_semibold: true,
+                      text_color: "#FFFFFF",
+                      whitespace_nowrap: true,
+                    })
+                    .children(part.text ?? ""),
+                ),
+            ),
+        hint(h, monthTitle(slip), details),
+      ),
+  );
+
+  const plot = { absolute: true, left: AXIS, right: 0, top: 0, bottom: 0 } as const;
+  /** The line goes over the columns, whose highlight would hide it. */
+  const line = (color: Color) => [
+    h
+      .el("area")
+      .prop(
+        "values",
+        heights.map((height) => height / max),
+      )
+      .prop("color", color)
+      .prop("style", plot),
+    h.div.style(plot).children(
+      ...months.flatMap(({ label, slip }, i) => {
+        if (label === undefined) return [];
+        const bottom = percent((heights[i] ?? 0) / max);
+        const across = (columns: number) => percent(columns / months.length);
+        return [
+          h.div.key(`dot-${slip.key}`).style({
+            absolute: true,
+            left: across(i + 0.5),
+            bottom,
+            ml: -4,
+            mb: -4,
+            size: 8,
+            rounded_full: true,
+            bg: color,
+          }),
+          h.div
+            .key(`label-${slip.key}`)
+            .style({
+              absolute: true,
+              // Text runs over the next months, or the previous ones at the end.
+              ...(i > months.length - 4
+                ? { right: across(months.length - i - 0.86) }
+                : { left: across(i + 0.14) }),
+              bottom,
+              mb: 8,
+              text_size: 11,
+              line_height: "14px",
+              font_semibold: true,
+              whitespace_nowrap: true,
+            })
+            .children(label),
+        ];
+      }),
+    ),
+  ];
+
+  const names = months.map((column, i) => {
+    const { slip } = column;
+    const current = slip.key === options.selected;
+    return h.column
+      .key(slip.key)
+      .style({ flex_1: true, min_w: 0, items_center: true, whitespace_nowrap: true })
+      .children(
+        h.div
+          .style({
+            text_color: current ? theme.ink : theme.muted,
+            ...(current && { font_bold: true }),
+          })
+          .children(named(column) ? monthShort(slip) : ""),
+        h.div
+          .style({ font_semibold: true })
+          .children(i === first || slip.month === 1 ? String(slip.year) : ""),
+      );
+  });
+
+  const { limit } = options;
+  return h.column.style({ gap: 8, pt: 8 }).children(
+    h.div.style({ relative: true, h: options.height }).children(
+      ...grid,
+      h.div.style({ ...plot, flex: true }).children(bars),
+      ...(options.line === undefined ? [] : line(options.line)),
+      limit &&
+        h
+          .el("dashes")
+          .prop("color", theme.ink)
+          .prop("style", {
+            absolute: true,
+            left: AXIS,
+            right: 0,
+            bottom: percent(limit.value / max),
+            h: 2,
+          })
+          .children(
+            h.div
+              .style({
+                absolute: true,
+                left: 4,
+                bottom: 4,
+                text_size: 11,
+                line_height: "14px",
+                font_semibold: true,
+                whitespace_nowrap: true,
+              })
+              .children(limit.text),
+          ),
+    ),
+    h.div.style({ flex: true, pl: AXIS, text_size: 11, line_height: "15px" }).children(names),
+  );
+};
+
+const STACK: ReadonlyArray<{
+  readonly name: string;
+  readonly color: keyof Theme;
+  readonly categories: ReadonlyArray<Category>;
+}> = [
+  { name: "Contributi", color: "social", categories: ["social"] },
+  { name: "Fon.Te.", color: "fonte", categories: ["fonte"] },
+  { name: "IRPEF", color: "irpef", categories: ["irpef", "yearEnd"] },
+  { name: "Addizionali", color: "local", categories: ["local"] },
+  { name: "730", color: "tax730", categories: ["tax730"] },
+  { name: "Restituzione bonus, altro", color: "one", categories: ["bonus", "other"] },
+];
+
+/** The net and every deduction, stacked per month. */
+export const monthly = (
+  h: H,
+  theme: Theme,
+  payslips: ReadonlyArray<Payslip>,
+  selected: string | null,
+) => {
+  const months = payslips.map((slip): Column => {
+    const net = netOf(slip);
+    const taken = STACK.map((part) => ({
+      ...part,
+      value: Math.max(0, -total(slip, ...part.categories)),
+    })).filter((part) => part.value > 0);
+    return {
+      slip,
+      parts: [
+        {
+          value: net,
+          color: theme.net,
+          // More columns are too narrow for a number, which would be cut short.
+          ...(payslips.length <= 12 && { text: number(net, 0) }),
+        },
+        ...taken.map((part) => ({ value: part.value, color: theme[part.color] })),
+      ],
+      details: [
+        { name: "Netto", value: euro(net), color: theme.net },
+        ...taken.map((part) => ({
+          name: part.name,
+          value: euro(part.value),
+          color: theme[part.color],
+        })),
+        {
+          name: "Totale",
+          value: euro(sum([net, ...taken.map((part) => part.value)])),
+          strong: true,
+        },
+      ],
+    };
+  });
+  const legend = [{ name: "Netto", color: "net" as const }, ...STACK].map(({ color, name }) =>
+    h.row.key(name).style({ gap: 6 }).children(swatch(h, theme[color]), name),
+  );
+  return h.column
+    .style({ gap: 12 })
+    .children(
+      h.row
+        .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
+        .children(legend),
+      columns(h, theme, months, { height: 280, format: euroRounded, selected }),
+    );
+};
+
+/** The steps from one month's net to another's. */
+export const waterfall = (
+  h: H,
+  theme: Theme,
+  comparison: Comparison,
+  from: Payslip,
+  to: Payslip,
+) => {
+  const steps: Array<Change & { readonly start: number; readonly end: number }> = [];
+  let at = comparison.netBefore;
+  for (const change of comparison.changes) {
+    if (change.effect === 0) continue;
+    const end = round(at + change.effect);
+    steps.push({ ...change, start: at, end });
+    at = end;
+  }
+  const levels = [comparison.netBefore, comparison.netAfter, ...steps.map((step) => step.end)];
+  const low = Math.min(...levels);
+  const high = Math.max(...levels);
+  const margin = (high - low || 100) * 0.04;
+  const x = (value: number) => (value - low + margin) / (high - low + 2 * margin);
+
+  const row = (
+    label: string,
+    amount: string,
+    color: Color,
+    strong: boolean,
+    mark: Mark,
+    details: ReadonlyArray<Detail>,
+  ) =>
+    h.row
+      .key(label)
+      .style({ h: 32, gap: 16, relative: true })
+      .children(
+        h.div
+          .style({
+            w: 232,
+            flex_none: true,
+            truncate: true,
+            ...(strong && { font_semibold: true }),
+          })
+          .children(label),
+        h.div.style({ flex_1: true, h_full: true, relative: true }).children(
+          h.div.style({
+            absolute: true,
+            left: percent(mark.left),
+            w: percent(mark.width),
+            min_w: strong ? 12 : 2,
+            top: strong ? 10 : 8,
+            h: strong ? 12 : 16,
+            rounded: strong ? 6 : 3,
+            bg: color,
+            ...(strong && { ml: -6 }),
+          }),
+        ),
+        h.row
+          .style({
+            w: 92,
+            flex_none: true,
+            justify_end: true,
+            whitespace_nowrap: true,
+            ...(strong && { font_semibold: true }),
+            text_color: strong ? theme.ink : color,
+          })
+          .children(amount),
+        hint(h, label, details),
+      );
+  const end = (slip: Payslip, net: number) =>
+    row(`Netto di ${monthName(slip)}`, euro(net), theme.net, true, { left: x(net), width: 0 }, [
+      { name: "Netto", value: euro(net), color: theme.net },
+    ]);
+
+  return h.column.style({ text_size: 13 }).children(
+    end(from, comparison.netBefore),
+    ...steps.map((step) =>
+      row(
+        step.label,
+        euroSigned(step.effect),
+        toneOf(theme, step.effect),
+        false,
+        {
+          left: x(Math.min(step.start, step.end)),
+          width: x(Math.max(step.start, step.end)) - x(Math.min(step.start, step.end)),
+        },
+        [
+          { name: monthTitle(from), value: euro(step.before) },
+          { name: monthTitle(to), value: euro(step.after) },
+          {
+            name: "Effetto sul netto",
+            value: euroSigned(step.effect),
+            color: toneOf(theme, step.effect),
+            strong: true,
+          },
+        ],
+      ),
+    ),
+    end(to, comparison.netAfter),
+  );
+};
+
+interface Mark {
+  readonly left: number;
+  readonly width: number;
+}

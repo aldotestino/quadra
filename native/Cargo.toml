@@ -1,0 +1,30 @@
+[package]
+name = "buste-paga-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+effect-gpui-host = { git = "https://github.com/utopyin/effect-gpui", rev = "d5bf4f8" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+notify = "9"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-pdf-kit = "0.3"
+serde_json = "1"
+smallvec = "1"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[dev-dependencies]
+gpui-kit = { version = "=0.13.0", default-features = false, features = [
+  "gpui-fast",
+  "component",
+  "assets",
+  "test-support",
+] }

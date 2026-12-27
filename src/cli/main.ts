@@ -1,0 +1,224 @@
+import { BunRuntime, BunServices } from "@effect/platform-bun";
+import { Console, Effect, Layer, Logger, Option, Path, Schema } from "effect";
+import { Argument, Command, Flag } from "effect/cli";
+import { Comparison, FonteYear, YearTotals } from "../domain/Analysis.ts";
+import { Status, View } from "../domain/Control.ts";
+import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
+import { Payslip } from "../domain/Payslip.ts";
+import * as Mcp from "./Mcp.ts";
+import * as Output from "./Output.ts";
+import { Payslips } from "./Payslips.ts";
+
+const VERSION = "0.1.0";
+
+const json = Flag.Boolean("json").pipe(
+  Flag.withDescription("Print JSON instead of text"),
+  Flag.withDefault(false),
+);
+const month = Argument.String("month").pipe(
+  Argument.withDescription("A month, written YYYY-MM. The latest by default"),
+  Argument.optional,
+);
+
+/** Prints `value` as JSON or with `text`. */
+const print = <A, I>(
+  schema: Schema.Codec<A, I>,
+  value: A,
+  asJson: boolean,
+  text: (value: A) => string,
+) =>
+  asJson
+    ? Schema.encodeEffect(Schema.fromJsonString(schema, { space: 2 }))(value).pipe(
+        Effect.flatMap(Console.log),
+      )
+    : Console.log(text(value));
+
+const list = Command.make(
+  "list",
+  { json },
+  Effect.fn("cli.list")(function* ({ json }) {
+    const { payslips, problems } = yield* (yield* Payslips).library;
+    yield* json
+      ? print(Schema.Array(Output.Summary), payslips.map(Output.summarize), true, String)
+      : Console.log(Output.list(payslips));
+    yield* Effect.forEach(problems, (problem) => Console.error(`⚠︎ ${problem}`));
+  }),
+).pipe(Command.withDescription("List every payslip"));
+
+const show = Command.make(
+  "show",
+  { month, json },
+  Effect.fn("cli.show")(function* ({ json, month }) {
+    yield* print(Payslip, yield* (yield* Payslips).month(month), json, Output.details);
+  }),
+).pipe(Command.withDescription("Print every line of a payslip"));
+
+const text = Command.make(
+  "text",
+  { month },
+  Effect.fn("cli.text")(function* ({ month }) {
+    yield* Console.log(yield* (yield* Payslips).text(month));
+  }),
+).pipe(Command.withDescription("Print the raw text of a payslip's PDF"));
+
+const compare = Command.make(
+  "compare",
+  {
+    to: month,
+    from: Flag.String("with").pipe(
+      Flag.withDescription("The month to compare with. The one before by default"),
+      Flag.optional,
+    ),
+    json,
+  },
+  Effect.fn("cli.compare")(function* ({ from, json, to }) {
+    const value = yield* (yield* Payslips).comparison(from, to);
+    yield* print(Comparison, value, json, Output.comparison);
+  }),
+).pipe(Command.withDescription("Explain why the net changed"));
+
+const years = Command.make(
+  "years",
+  { json },
+  Effect.fn("cli.years")(function* ({ json }) {
+    const value = yield* (yield* Payslips).years;
+    yield* print(Schema.Array(YearTotals), value, json, Output.yearTotals);
+  }),
+).pipe(Command.withDescription("Print the totals of each year"));
+
+const fonte = Command.make(
+  "fonte",
+  { year: Argument.Int("year").pipe(Argument.optional), json },
+  Effect.fn("cli.fonte")(function* ({ json, year }) {
+    const value = yield* (yield* Payslips).fonteYear(year);
+    yield* print(FonteYear, value, json, Output.fonteYear);
+  }),
+).pipe(Command.withDescription("Check Fon.Te. contributions against the deductible limit"));
+
+const add = Command.make(
+  "add",
+  {
+    files: Argument.String("pdf").pipe(Argument.atLeast(1)),
+    replace: Flag.Boolean("replace").pipe(
+      Flag.withDescription("Replace a month's PDF. The old one goes to the Trash"),
+      Flag.withDefault(false),
+    ),
+  },
+  Effect.fn("cli.add")(function* ({ files, replace }) {
+    const path = yield* Path.Path;
+    const added = yield* (yield* Payslips).add(
+      files.map((file) => path.resolve(file)),
+      replace,
+    );
+    yield* Console.log([...added.messages, ...added.problems.map((p) => `⚠︎ ${p}`)].join("\n"));
+  }),
+).pipe(Command.withDescription("Copy payslip PDFs into the folder"));
+
+const sync = Command.make(
+  "sync",
+  {
+    replace: Flag.Boolean("replace").pipe(
+      Flag.withDescription("Replace PDFs that differ from Deel's. The old ones go to the Trash"),
+      Flag.withDefault(false),
+    ),
+  },
+  Effect.fn("cli.sync")(function* ({ replace }) {
+    const added = yield* (yield* Payslips).sync(replace);
+    yield* Console.log([...added.messages, ...added.problems.map((p) => `⚠︎ ${p}`)].join("\n"));
+  }),
+).pipe(Command.withDescription("Download new payslips from Deel, through Deel's own command"));
+
+const describeDeel = ({ account, error, node, version }: DeelStatus) =>
+  [
+    `Node.js: ${node ?? `non trovato (serve ${NODE} o successivo)`}`,
+    `CLI di Deel: ${version ?? `non installata. Installala con: ${INSTALL}`}`,
+    `Accesso: ${account === null ? `non effettuato. Accedi con: ${LOGIN}` : `${account.name}, ${account.organization}`}`,
+    ...(error === null ? [] : [`⚠︎ ${error}`]),
+  ].join("\n");
+
+const deel = Command.make(
+  "deel",
+  { json },
+  Effect.fn("cli.deel")(function* ({ json }) {
+    yield* print(DeelStatus, yield* (yield* Payslips).deel, json, describeDeel);
+  }),
+).pipe(Command.withDescription("Check what `sync` needs"));
+
+const describe = (status: Status) =>
+  !status.loaded
+    ? "L'app non ha ancora letto la cartella. Se macOS chiede l'accesso a Documenti, scegli Consenti."
+    : [
+        `Vista: ${status.view}`,
+        `Mese: ${status.month ?? "–"} (confronto con ${status.compareWith ?? "–"})`,
+        `Buste paga: ${status.payslips} in ${status.folder}`,
+        ...status.problems.map((problem) => `⚠︎ ${problem}`),
+      ].join("\n");
+
+const open = Command.make(
+  "open",
+  {
+    month,
+    view: Flag.Literals("view", View.literals).pipe(
+      Flag.withDescription("What to show"),
+      Flag.optional,
+    ),
+    compareWith: Flag.String("with").pipe(
+      Flag.withDescription("The month to compare with"),
+      Flag.optional,
+    ),
+    json,
+  },
+  Effect.fn("cli.open")(function* ({ compareWith, json, month, view }) {
+    const status = yield* (yield* Payslips).control(
+      {
+        type: "show",
+        month: Option.getOrUndefined(month),
+        view: Option.getOrUndefined(view),
+        compareWith: Option.getOrUndefined(compareWith),
+      },
+      true,
+    );
+    yield* print(Status, status, json, describe);
+  }),
+).pipe(Command.withDescription("Show a month in the app, opening it if needed"));
+
+const status = Command.make(
+  "status",
+  { json },
+  Effect.fn("cli.status")(function* ({ json }) {
+    const value = yield* (yield* Payslips).control({ type: "status" }, false);
+    yield* print(Status, value, json, describe);
+  }),
+).pipe(Command.withDescription("Print what the open window shows"));
+
+const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(VERSION))).pipe(
+  Command.withDescription("Run the MCP server over stdin and stdout"),
+);
+
+Command.make("buste-paga").pipe(
+  Command.withDescription("Read your payslips and drive the Buste Paga app"),
+  Command.withSubcommands([
+    list,
+    show,
+    text,
+    compare,
+    years,
+    fonte,
+    add,
+    sync,
+    deel,
+    open,
+    status,
+    mcp,
+  ]),
+  Command.run({ version: VERSION }),
+  // Standard output belongs to results and to the MCP protocol.
+  Effect.catch((error) =>
+    Console.error(`buste-paga: ${error.message}`).pipe(
+      Effect.andThen(Effect.failSync(() => error)),
+    ),
+  ),
+  Effect.provide(Payslips.layer.pipe(Layer.provideMerge(BunServices.layer))),
+  Effect.provideService(Logger.LogToStderr, true),
+  BunRuntime.runMain({ disableErrorReporting: true }),
+);

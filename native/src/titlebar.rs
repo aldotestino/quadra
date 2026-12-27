@@ -1,0 +1,42 @@
+//! The `titlebar` element: moves the window when dragged.
+//!
+//! effect-gpui's own `dragRegion()` only marks an area, which does nothing on
+//! macOS: the host opens windows whose app starts the move itself.
+
+use effect_gpui::{
+    Custom,
+    gpui_kit::{
+        AnyElement, App, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Window, div,
+    },
+};
+
+pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElement {
+    // Whether the next movement starts a move.
+    let pressed = window.use_keyed_state(custom.id.clone(), cx, |_, _| false);
+    let (moved, released) = (pressed.clone(), pressed.clone());
+
+    custom
+        .style(div())
+        .id(custom.id)
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            // A button inside took the press.
+            if window.default_prevented() {
+                return;
+            }
+            if event.click_count == 2 {
+                window.titlebar_double_click();
+            }
+            pressed.write(cx, event.click_count == 1);
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| released.write(cx, false))
+        .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+            if *moved.read(cx) {
+                moved.write(cx, false);
+                if event.pressed_button == Some(MouseButton::Left) {
+                    window.start_window_move();
+                }
+            }
+        })
+        .children(custom.children)
+        .into_any_element()
+}

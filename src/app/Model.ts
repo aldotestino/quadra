@@ -1,0 +1,224 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Request, View } from "../domain/Control.ts";
+import { DeelStatus, Fetched } from "../domain/Deel.ts";
+import { Extraction } from "../domain/Pdf.ts";
+import { Copy } from "../domain/Import.ts";
+import { Payslip } from "../domain/Payslip.ts";
+
+/** How the PDF page fills its pane. "custom" keeps the chosen scale. */
+export const Fit = Schema.Literals(["page", "width", "custom"]);
+
+/** "system" follows the Mac. */
+export const ThemeChoice = Schema.Literals(["system", "light", "dark"]);
+export type ThemeChoice = typeof ThemeChoice.Type;
+
+export const Settings = Schema.Struct({ theme: ThemeChoice, autoSync: Schema.Boolean });
+export type Settings = typeof Settings.Type;
+
+/** AI assistants that the app can connect to its MCP server. */
+export const AgentId = Schema.Literals(["claude", "codex", "opencode", "vscode"]);
+export type AgentId = typeof AgentId.Type;
+/** The ones installed on this Mac. */
+export const Agents = Schema.Array(Schema.Struct({ id: AgentId, connected: Schema.Boolean }));
+
+/** A request to the native side, which runs each `id` once. */
+export const Action = Schema.Struct({
+  id: Schema.Number,
+  type: Schema.Literals([
+    "choose",
+    "import",
+    "reveal",
+    "open",
+    "theme",
+    "copy",
+    "deel-check",
+    "deel-import",
+    "auto-sync",
+    "decline",
+    "agents-check",
+    "agent-connect",
+  ]),
+  path: Schema.optional(Schema.String),
+  from: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  replace: Schema.optional(Schema.Boolean),
+  theme: Schema.optional(ThemeChoice),
+  text: Schema.optional(Schema.String),
+  on: Schema.optional(Schema.Boolean),
+  /** Started by the app: takes only payslips it never saw. */
+  auto: Schema.optional(Schema.Boolean),
+});
+export type Action = typeof Action.Type;
+
+export const Notice = Schema.Struct({
+  tone: Schema.Literals(["good", "bad"]),
+  text: Schema.String,
+});
+export type Notice = typeof Notice.Type;
+
+export const Controlled = Schema.Struct({ seq: Schema.Number, request: Request });
+
+export const Model = Schema.Struct({
+  /** Null until the native side says, so the wrong colours never flash. */
+  dark: Schema.NullOr(Schema.Boolean),
+  theme: ThemeChoice,
+  loaded: Schema.Boolean,
+  folder: Schema.String,
+  folderError: Schema.NullOr(Schema.String),
+  payslips: Schema.Array(Payslip),
+  problems: Schema.Array(Schema.String),
+  view: View,
+  month: Schema.NullOr(Schema.String),
+  compareWith: Schema.NullOr(Schema.String),
+  /** Years whose months the sidebar lists. */
+  openYears: Schema.Array(Schema.Number),
+  /** Months in the overview's main chart: "all", "12" or a year. */
+  span: Schema.String,
+  /** Index of the line highlighted in the PDF. */
+  item: Schema.NullOr(Schema.Number),
+  /** The PDF page being read, which follows the scrolling. */
+  page: Schema.Number,
+  /** The last page asked for. A new id scrolls to it. */
+  jump: Schema.Struct({ id: Schema.Number, page: Schema.Number }),
+  fit: Fit,
+  /** Pixels per PDF point. The native side reports it when the page is fitted. */
+  scale: Schema.Number,
+  actions: Schema.Array(Action),
+  nextAction: Schema.Number,
+  /** Dropped PDFs whose month is already in the folder, waiting for a yes. */
+  replacements: Schema.Array(Copy),
+  notices: Schema.Array(Notice),
+  /** The last text copied from the settings. */
+  copied: Schema.NullOr(Schema.String),
+  deel: Schema.Struct({
+    /** Null until the first check. */
+    status: Schema.NullOr(DeelStatus),
+    checking: Schema.Boolean,
+    importing: Schema.Boolean,
+    /** What the last import found. */
+    notice: Schema.NullOr(Notice),
+    /** Whether to look for new payslips without being asked. */
+    auto: Schema.Boolean,
+    /** The time, in milliseconds, when it was last told. */
+    now: Schema.NullOr(Schema.Number),
+    /** When the last check that worked ended, and when the next one is due. */
+    checkedAt: Schema.NullOr(Schema.Number),
+    next: Schema.Number,
+  }),
+  /** Null until the first check. */
+  agents: Schema.NullOr(Agents),
+  /** The assistant being connected. */
+  connecting: Schema.NullOr(AgentId),
+  /** A command-line request that came before the payslips were read. */
+  waiting: Schema.NullOr(Controlled),
+  /** The last command-line request handled, and why it failed. */
+  answered: Schema.Number,
+  controlError: Schema.NullOr(Schema.String),
+});
+export type Model = typeof Model.Type;
+
+export const initial: Model = {
+  dark: null,
+  theme: "system",
+  loaded: false,
+  folder: "",
+  folderError: null,
+  payslips: [],
+  problems: [],
+  view: "overview",
+  month: null,
+  compareWith: null,
+  openYears: [],
+  span: "all",
+  item: null,
+  page: 0,
+  jump: { id: 0, page: 0 },
+  fit: "page",
+  scale: 1,
+  actions: [],
+  nextAction: 1,
+  replacements: [],
+  notices: [],
+  copied: null,
+  deel: {
+    status: null,
+    checking: false,
+    importing: false,
+    notice: null,
+    auto: false,
+    now: null,
+    checkedAt: null,
+    next: 0,
+  },
+  agents: null,
+  connecting: null,
+  waiting: null,
+  answered: 0,
+  controlError: null,
+};
+
+export const LoadedLibrary = Schema.Struct({
+  ...Extraction.fields,
+  folder: Schema.String,
+  error: Schema.NullOr(Schema.String),
+});
+export const DeelImport = Schema.Struct({
+  fetched: Schema.NullOr(Fetched),
+  error: Schema.NullOr(Schema.String),
+  /** Whether it will keep failing until the person does something. */
+  lasting: Schema.Boolean,
+  auto: Schema.Boolean,
+  /** When it ended. */
+  at: Schema.Number,
+});
+export type DeelImport = typeof DeelImport.Type;
+export const FinishedAction = Schema.Struct({
+  id: Schema.Number,
+  error: Schema.NullOr(Schema.String),
+});
+
+export const Message = UiSchema.TaggedEnum({
+  // From the native side.
+  ChangedAppearance: { dark: Schema.Boolean },
+  LoadedSettings: Settings.fields,
+  LoadedLibrary: LoadedLibrary.fields,
+  OfferedFiles: Extraction.fields,
+  LoadedDeel: DeelStatus.fields,
+  FetchedFromDeel: DeelImport.fields,
+  FinishedAction: FinishedAction.fields,
+  FoundAgents: { agents: Agents },
+  ToldTime: { now: Schema.Number },
+  Controlled: Controlled.fields,
+  FailedEvent: { error: Schema.String },
+  // From the person.
+  ChoseView: { view: View },
+  ToggledYear: { year: Schema.Number },
+  ChoseMonth: { key: Schema.String },
+  SteppedMonth: { by: Schema.Number },
+  SteppedComparison: { by: Schema.Number },
+  ComparedYearAgo: {},
+  ChoseSpan: { span: Schema.String },
+  ChoseTheme: { theme: ThemeChoice },
+  ChoseItem: { index: Schema.Number },
+  ReachedPage: { page: Schema.Number },
+  TurnedPage: { by: Schema.Number },
+  ChoseFit: { fit: Fit },
+  Scaled: { scale: Schema.Number },
+  /** To the next or previous step. */
+  Zoomed: { by: Schema.Number },
+  Pinched: { delta: Schema.Number },
+  CheckedDeel: {},
+  ImportedFromDeel: {},
+  ConnectedAgent: { id: AgentId },
+  ChoseAutoSync: { on: Schema.Boolean },
+  OpenedNodeSite: {},
+  CopiedText: { text: Schema.String },
+  RequestedFiles: {},
+  ConfirmedReplacements: {},
+  CancelledReplacements: {},
+  DismissedNotices: {},
+  RevealedFile: {},
+  OpenedFile: {},
+});
+export type Message = typeof Message.Type;

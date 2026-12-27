@@ -1,0 +1,489 @@
+import { Schema } from "effect";
+import { Gpui } from "effect-gpui";
+import * as Desktop from "effect-gpui/desktop";
+import { netOf, yearsOf } from "../domain/Analysis.ts";
+import { DeelStatus } from "../domain/Deel.ts";
+import { euro, monthShort, monthTitle } from "../domain/Format.ts";
+import {
+  Agents,
+  DeelImport,
+  Controlled,
+  FinishedAction,
+  initial,
+  LoadedLibrary,
+  Message,
+  Model,
+  Settings,
+} from "./Model.ts";
+import { changes, pdf } from "./Month.ts";
+import { overview } from "./Overview.ts";
+import { receive } from "./Receive.ts";
+import { settings } from "./Settings.ts";
+import * as State from "./State.ts";
+import { type Theme, themeOf } from "./Theme.ts";
+import { button, card, type H, icon, segments, small, space } from "./Widgets.ts";
+import { Extraction } from "../domain/Pdf.ts";
+
+const onAppearance = receive(Schema.Boolean, (dark) => Message.ChangedAppearance({ dark }));
+const onSettings = receive(Settings, (saved) => Message.LoadedSettings(saved));
+const onDeel = receive(DeelStatus, (status) => Message.LoadedDeel(status));
+const onDeelImport = receive(DeelImport, (result) => Message.FetchedFromDeel(result));
+const onAgents = receive(Agents, (agents) => Message.FoundAgents({ agents }));
+const onClock = receive(Schema.Number, (now) => Message.ToldTime({ now }));
+const onLibrary = receive(LoadedLibrary, (library) => Message.LoadedLibrary(library));
+const onOffered = receive(Extraction, (files) => Message.OfferedFiles(files));
+const onDone = receive(FinishedAction, (result) => Message.FinishedAction(result));
+const onControl = receive(Controlled, (control) => Message.Controlled(control));
+
+/** Moves the window when dragged, unlike the library's own `dragRegion()`. */
+const titlebar = (h: H, style: Gpui.Style) => h.el("titlebar").prop("style", style);
+
+const sidebar = (h: H, theme: Theme, model: Model) => {
+  const entry = (
+    key: string,
+    name: string,
+    value: string,
+    selected: boolean,
+    message: Message,
+    glyph?: string,
+  ) =>
+    h.button
+      .key(key)
+      .label(`${name} ${value}`)
+      .on("click", message)
+      .hover({ bg: selected ? theme.selected : theme.hover })
+      .style({
+        flex: true,
+        flex_none: true,
+        justify_between: true,
+        // Months line up with the names beside the icons.
+        pl: glyph === undefined ? 34 : 10,
+        pr: 10,
+        h: 30,
+        items_center: true,
+        rounded: 8,
+        text_size: 13,
+        ...(selected && { bg: theme.selected, font_medium: true }),
+      })
+      .children(
+        h.row
+          .style({ gap: 9 })
+          .children(
+            glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
+            h.div.children(name),
+          ),
+        h.div.style({ ...small, text_color: theme.muted }).children(value),
+      );
+
+  const shown = model.view === "changes" || model.view === "pdf" ? model.month : null;
+
+  return h
+    .el("dropzone")
+    .prop("title", "Rilascia qui i PDF")
+    .prop("note", "Ogni busta paga va da sola nel suo mese")
+    .prop("accent", theme.net)
+    .prop("background", theme.sidebar)
+    .prop("muted", theme.muted)
+    .prop("style", {
+      w: 232,
+      flex: true,
+      flex_col: true,
+      flex_none: true,
+      h_full: true,
+      bg: theme.sidebar,
+      border_r: 1,
+      border_color: theme.line,
+    })
+    .children(
+      titlebar(h, { h: 52, flex_none: true }),
+      h.column
+        .id("mesi")
+        .style({ flex_1: true, min_h: 0, overflow_y_scroll: true, px: 12, pb: 12, gap: 1 })
+        .children(
+          entry(
+            "overview",
+            "Panoramica",
+            "",
+            model.view === "overview",
+            Message.ChoseView({ view: "overview" }),
+            "layout-dashboard",
+          ),
+          ...yearsOf(model.payslips)
+            .toReversed()
+            .flatMap((year) => {
+              const slips = model.payslips.filter((slip) => slip.year === year).toReversed();
+              const open = model.openYears.includes(year);
+              const inside = shown !== null && slips.some((slip) => slip.key === shown);
+              const header = h.button
+                .key(`year-${year}`)
+                .label(`${year}, ${open ? "aperto" : "chiuso"}`)
+                .on("click", Message.ToggledYear({ year }))
+                .hover({ bg: theme.hover })
+                .style({
+                  flex: true,
+                  flex_none: true,
+                  items_center: true,
+                  justify_start: true,
+                  gap: 9,
+                  mt: 12,
+                  px: 10,
+                  h: 30,
+                  rounded: 8,
+                  text_size: 13,
+                  font_medium: true,
+                  // A closed year still shows that the month on screen is in it.
+                  text_color: inside && !open ? theme.ink : theme.muted,
+                })
+                .children(
+                  icon(h, open ? "chevron-down" : "chevron-right", theme.muted),
+                  h.div.children(String(year)),
+                );
+              if (!open) return [header];
+              return [
+                header,
+                ...slips.map((slip) =>
+                  entry(
+                    slip.key,
+                    slip.reconciles ? monthShort(slip) : `${monthShort(slip)} ⚠︎`,
+                    euro(netOf(slip)),
+                    slip.key === shown,
+                    Message.ChoseMonth({ key: slip.key }),
+                  ),
+                ),
+              ];
+            }),
+        ),
+      h.column
+        .style({ p: 12, gap: 8, flex_none: true, border_t: 1, border_color: theme.line })
+        .children(
+          entry(
+            "settings",
+            "Impostazioni",
+            "",
+            model.view === "settings",
+            Message.ChoseView({ view: "settings" }),
+            "settings",
+          ),
+          button(h, theme, "Aggiungi PDF", Message.RequestedFiles(), { primary: true }).children(
+            h.row
+              .style({ gap: 6 })
+              .children(icon(h, "plus", "#FFFFFF"), h.div.children("Aggiungi PDF…")),
+          ),
+        ),
+    );
+};
+
+const banners = (h: H, theme: Theme, model: Model) => {
+  const banner = (color: `#${string}`) =>
+    h.row.style({
+      flex_none: true,
+      justify_between: true,
+      gap: 16,
+      px: space.parts,
+      py: 12,
+      rounded: 12,
+      bg: theme.card,
+      border: 1,
+      border_color: color,
+      text_size: 13,
+    });
+  const months = model.replacements.flatMap(({ key }) => {
+    const slip = model.payslips.find((known) => known.key === key);
+    return slip === undefined ? [] : monthTitle(slip);
+  });
+  const bad = model.notices.some((notice) => notice.tone === "bad");
+  return [
+    model.replacements.length > 0 &&
+      banner(theme.local)
+        .key("replace")
+        .children(
+          h.div
+            .style({ flex_1: true, min_w: 0 })
+            .children(
+              `${months.join(", ")}: c'è già un PDF diverso. Vuoi sostituirlo? Il vecchio file va nel Cestino.`,
+            ),
+          h.row.style({ gap: space.controls }).children(
+            button(h, theme, "Annulla", Message.CancelledReplacements()).children("Annulla"),
+            button(h, theme, "Sostituisci", Message.ConfirmedReplacements(), {
+              primary: true,
+            }).children("Sostituisci"),
+          ),
+        ),
+    model.notices.length > 0 &&
+      banner(bad ? theme.down : theme.up)
+        .key("notices")
+        .children(
+          h.column
+            .style({ flex_1: true, min_w: 0, gap: 4 })
+            .children(model.notices.map((notice) => h.div.children(notice.text))),
+          button(h, theme, "Chiudi", Message.DismissedNotices()).children("OK"),
+        ),
+    model.problems.length > 0 &&
+      card(h, theme)
+        .key("problems")
+        .style({ border_color: theme.down, gap: 4, p: space.parts, text_size: 13 })
+        .children(
+          h.div.style({ font_semibold: true }).children("Da controllare"),
+          ...model.problems.map((problem) => h.div.children(problem)),
+        ),
+  ];
+};
+
+const empty = (h: H, theme: Theme, model: Model) => {
+  const [title, note] = !model.loaded
+    ? [
+        "Leggo le buste paga…",
+        "Se macOS chiede l'accesso alla cartella Documenti, scegli Consenti.",
+      ]
+    : model.folderError !== null
+      ? ["Non riesco a leggere la cartella", `${model.folder}: ${model.folderError}`]
+      : ["Nessuna busta paga", `Trascina qui un PDF. Verrà copiato in ${model.folder}.`];
+  return h.column
+    .style({ flex_1: true, items_center: true, justify_center: true })
+    .children(
+      h.column
+        .style({ items_center: true, gap: 6, max_w: 420, pb: 52 })
+        .children(
+          h.svg
+            .path("icons/inbox.svg")
+            .style({ size: 32, mb: 8, flex_none: true, text_color: theme.muted }),
+          h.div.style({ text_size: 15, font_semibold: true }).children(title),
+          h.div.style({ text_size: 13, text_center: true, text_color: theme.muted }).children(note),
+        ),
+    );
+};
+
+const main = (h: H, theme: Theme, model: Model) => {
+  const slip = State.selected(model);
+  const place = model.view === "settings" ? "Impostazioni" : "Panoramica";
+  const month =
+    (model.view === "changes" || model.view === "pdf") && slip !== undefined ? slip : undefined;
+  const first = model.payslips[0];
+  const last = model.payslips.at(-1);
+  const good = model.payslips.filter((known) => known.reconciles).length;
+  if (first === undefined || last === undefined) {
+    return h.column
+      .style({ flex_1: true, min_w: 0, h_full: true, px: space.page, gap: space.cards })
+      .children(
+        titlebar(h, { h: 52, flex_none: true }),
+        ...banners(h, theme, model),
+        model.view === "settings" ? settings(h, theme, model) : empty(h, theme, model),
+      );
+  }
+  const header = titlebar(h, {
+    h: 76,
+    px: space.page,
+    flex: true,
+    items_center: true,
+    justify_between: true,
+    flex_none: true,
+  }).children(
+    h.column
+      .style({ flex_1: true, min_w: 0, h_full: true, justify_center: true, gap: 2 })
+      .children(
+        h.div
+          .style({ text_size: 20, line_height: "26px", font_semibold: true })
+          .children(month ? monthTitle(month) : place),
+        h.div
+          .style({ ...small, text_color: theme.muted })
+          .children(
+            month
+              ? `Netto ${euro(netOf(month))} · ${month.reconciles ? "le voci tornano al centesimo" : "le voci non tornano con il netto"}`
+              : model.view === "settings"
+                ? "Aspetto e collegamenti"
+                : `Da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()} · ${good} su ${model.payslips.length} tornano al centesimo`,
+          ),
+      ),
+    month &&
+      segments(h, theme, [
+        {
+          name: "Cosa è cambiato",
+          selected: model.view === "changes",
+          message: Message.ChoseView({ view: "changes" }),
+        },
+        {
+          name: "PDF e voci",
+          selected: model.view === "pdf",
+          message: Message.ChoseView({ view: "pdf" }),
+        },
+      ]),
+  );
+  const notes = banners(h, theme, model).filter((note) => note !== false);
+  return h.column.style({ flex_1: true, min_w: 0, h_full: true }).children(
+    header,
+    model.view === "pdf" && month
+      ? h.column
+          .key("pdf")
+          .style({ flex_1: true, min_h: 0 })
+          .children(
+            notes.length > 0 &&
+              h.column
+                .style({ px: space.page, pb: space.cards, gap: 12, flex_none: true })
+                .children(...notes),
+            pdf(h, theme, model, month),
+          )
+      : h.column
+          .key(month?.key ?? model.view)
+          .id(`contenuto-${month?.key ?? model.view}`)
+          .style({
+            flex_1: true,
+            min_h: 0,
+            overflow_y_scroll: true,
+            px: space.page,
+            pb: space.page,
+            gap: space.cards,
+          })
+          .children(
+            ...notes,
+            month
+              ? changes(h, theme, model, month)
+              : model.view === "settings"
+                ? settings(h, theme, model)
+                : overview(h, theme, model),
+          ),
+  );
+};
+
+export const App = Gpui.component({
+  name: "BustePaga",
+  model: Model,
+  message: Message,
+  // The native side sends the folder again after a reload.
+  restore: false,
+}).make({
+  init: () => initial,
+
+  update: {
+    ChangedAppearance: ($, { dark }) => $.evolve({ dark }),
+    LoadedSettings: ($, saved) => State.restored($.model, saved),
+    LoadedLibrary: ($, library) => State.loaded($.model, library),
+    OfferedFiles: ($, files) => State.offered($.model, files),
+    LoadedDeel: ($, status) => State.deelChecked($.model, status),
+    FetchedFromDeel: ($, result) => State.deelImported($.model, result),
+    FoundAgents: ($, { agents }) => $.evolve({ agents, connecting: null }),
+    ToldTime: ($, { now }) => State.told($.model, now),
+    FinishedAction: ($, { error, id }) => State.finished($.model, id, error),
+    Controlled: ($, { request, seq }) => {
+      const next = $.set(State.controlled($.model, seq, request));
+      return request.type === "show" ? next.run(Desktop.Visible.set(true)) : next;
+    },
+    FailedEvent: ($, { error }) => $.evolve({ notices: [{ tone: "bad" as const, text: error }] }),
+
+    ChoseView: ($, { view }) => State.visit($.model, view),
+    ToggledYear: ($, { year }) => State.toggleYear($.model, year),
+    ChoseMonth: ($, { key }) => State.select($.model, key),
+    SteppedMonth: ($, { by }) => State.stepMonth($.model, by),
+    SteppedComparison: ($, { by }) => State.stepComparison($.model, by),
+    ComparedYearAgo: ($) =>
+      $.evolve({ compareWith: State.yearAgo($.model)?.key ?? $.model.compareWith }),
+    ChoseSpan: ($, { span }) => $.evolve({ span }),
+    ChoseTheme: ($, { theme }) => State.act({ ...$.model, theme }, { type: "theme", theme }),
+    ChoseItem: ($, { index }) => $.evolve({ item: $.model.item === index ? null : index }),
+    ReachedPage: ($, { page }) => $.evolve({ page }),
+    TurnedPage: ($, { by }) => State.turn($.model, by),
+    ChoseFit: ($, { fit }) => $.evolve({ fit }),
+    Scaled: ($, { scale }) => $.evolve({ scale }),
+    Zoomed: ($, { by }) => State.zoom($.model, by),
+    Pinched: ($, { delta }) => State.scaleTo($.model, $.model.scale * (1 + delta)),
+
+    CheckedDeel: ($) => State.checkDeel($.model),
+    ImportedFromDeel: ($) => State.importFromDeel($.model),
+    ConnectedAgent: ($, { id }) => State.connectAgent($.model, id),
+    ChoseAutoSync: ($, { on }) => State.setAutoSync($.model, on),
+    OpenedNodeSite: ($) => State.act($.model, { type: "open", path: "https://nodejs.org" }),
+    CopiedText: ($, { text }) => State.act({ ...$.model, copied: text }, { type: "copy", text }),
+    RequestedFiles: ($) => State.act($.model, { type: "choose" }),
+    ConfirmedReplacements: ($) => State.replace($.model),
+    CancelledReplacements: ($) => State.decline($.model),
+    DismissedNotices: ($) => $.evolve({ notices: [] }),
+    RevealedFile: ($) => {
+      const slip = State.selected($.model);
+      return slip ? State.act($.model, { type: "reveal", path: slip.path }) : $.model;
+    },
+    OpenedFile: ($) => {
+      const slip = State.selected($.model);
+      return slip ? State.act($.model, { type: "open", path: slip.path }) : $.model;
+    },
+  },
+
+  view: (h, model) => {
+    const theme = themeOf(model.dark ?? false);
+    return h
+      .el("library")
+      .prop("style", { size_full: true })
+      .prop("actions", model.actions)
+      .prop("status", State.statusOf(model))
+      .on("appearance", onAppearance)
+      .on("settings", onSettings)
+      .on("library", onLibrary)
+      .on("offered", onOffered)
+      .on("deel", onDeel)
+      .on("deel-imported", onDeelImport)
+      .on("agents", onAgents)
+      .on("clock", onClock)
+      .on("done", onDone)
+      .on("control", onControl)
+      .children(
+        model.dark !== null &&
+          h.div
+            .id("finestra")
+            .tabStop(false)
+            .focused(true)
+            .keys({
+              keys: [
+                "up",
+                "down",
+                "cmd-o",
+                "cmd-1",
+                "cmd-2",
+                "cmd-3",
+                "cmd-,",
+                "cmd-=",
+                "cmd-+",
+                "cmd-shift-=",
+                "cmd--",
+                "cmd-0",
+                "cmd-9",
+              ],
+            })
+            .on("key_down", ({ keystroke }) => {
+              switch (keystroke) {
+                case "up":
+                  return Message.SteppedMonth({ by: 1 });
+                case "down":
+                  return Message.SteppedMonth({ by: -1 });
+                case "cmd-1":
+                  return Message.ChoseView({ view: "overview" });
+                case "cmd-2":
+                  return Message.ChoseView({ view: "changes" });
+                case "cmd-3":
+                  return Message.ChoseView({ view: "pdf" });
+                case "cmd-=":
+                case "cmd-+":
+                case "cmd-shift-=":
+                  return Message.Zoomed({ by: 1 });
+                case "cmd--":
+                  return Message.Zoomed({ by: -1 });
+                case "cmd-0":
+                  return Message.ChoseFit({ fit: "page" });
+                case "cmd-9":
+                  return Message.ChoseFit({ fit: "width" });
+                case "cmd-,":
+                  return Message.ChoseView({ view: "settings" });
+                default:
+                  return Message.RequestedFiles();
+              }
+            })
+            .style({
+              size_full: true,
+              flex: true,
+              bg: theme.background,
+              text_color: theme.ink,
+              font_family: ".SystemUIFont",
+              text_size: 14,
+              line_height: "20px",
+            })
+            .children(sidebar(h, theme, model), main(h, theme, model)),
+      );
+  },
+});

@@ -1,0 +1,219 @@
+import { expect, test } from "bun:test";
+import { type DeelImport, initial, type Model } from "../src/app/Model.ts";
+import { nodeWorks } from "../src/domain/Deel.ts";
+import * as State from "../src/app/State.ts";
+import type { Document } from "../src/domain/Pdf.ts";
+import { simple } from "./fixtures.ts";
+
+const load = (model: Model, documents: ReadonlyArray<Document>) =>
+  State.loaded(model, { documents, unreadable: [], folder: "/tmp", error: null });
+
+const autumn = [simple("Ottobre 2026"), simple("Novembre 2026"), simple("Dicembre 2026")];
+
+test("starts on the overview, with the latest month ready", () => {
+  const model = load(initial, autumn);
+  expect(model).toMatchObject({ view: "overview", month: "2026-12", compareWith: "2026-11" });
+  expect(model.notices).toEqual([]);
+});
+
+test("shows a payslip that appears in the folder", () => {
+  const model = load(load(initial, autumn), [...autumn, simple("Gennaio 2027")]);
+  expect(model).toMatchObject({ view: "changes", month: "2027-01", compareWith: "2026-12" });
+  expect(model.notices[0]?.text).toContain("Gennaio 2027 aggiunta");
+});
+
+test("keeps the month on screen when nothing new appears", () => {
+  const model = load(State.select(load(initial, autumn), "2026-11"), autumn);
+  expect(model).toMatchObject({ month: "2026-11", compareWith: "2026-10" });
+});
+
+test("moves to the latest month when the one on screen is gone", () => {
+  const model = load(State.select(load(initial, autumn), "2026-12"), autumn.slice(0, 2));
+  expect(model).toMatchObject({ month: "2026-11", compareWith: "2026-10" });
+});
+
+test("copies a dropped payslip, and asks before replacing one", () => {
+  const model = State.offered(load(initial, autumn), {
+    documents: [simple("Gennaio 2027"), simple("Dicembre 2026", "corrected")],
+    unreadable: [],
+  });
+  expect(model.actions).toEqual([
+    { id: 1, type: "import", from: "/tmp/cedolino.pdf", name: "2027-01.pdf" },
+  ]);
+  expect(model.replacements.map((copy) => copy.key)).toEqual(["2026-12"]);
+
+  const confirmed = State.replace(model);
+  expect(confirmed.replacements).toEqual([]);
+  expect(confirmed.actions.at(-1)).toMatchObject({ id: 2, replace: true });
+  expect(State.finished(confirmed, 1, null).actions).toHaveLength(1);
+});
+
+test("never compares a month with itself", () => {
+  const model = State.select(load(initial, autumn), "2026-11");
+  expect(State.stepComparison(model, 1).compareWith).toBe("2026-12");
+  expect(State.stepComparison(State.stepComparison(model, 1), 1).compareWith).toBe("2026-12");
+});
+
+test("answers the command line", () => {
+  const model = load(initial, autumn);
+  expect(State.controlled(model, 1, { type: "show", month: "2026-11", view: "pdf" })).toMatchObject(
+    { answered: 1, month: "2026-11", view: "pdf", controlError: null },
+  );
+  const missing = State.controlled(model, 2, { type: "show", month: "2020-01" });
+  expect(missing).toMatchObject({ answered: 2, month: "2026-12" });
+  expect(State.statusOf(missing).error).toContain("2020-01");
+});
+
+test("answers a request once the payslips are read", () => {
+  const early = State.controlled(initial, 1, { type: "show", month: "2026-11", view: "pdf" });
+  expect(State.statusOf(early)).toMatchObject({ answered: 0, loaded: false });
+  const model = load(early, autumn);
+  expect(model).toMatchObject({ answered: 1, month: "2026-11", view: "pdf", waiting: null });
+});
+
+test("leaves the settings for a month, and survives an empty folder there", () => {
+  const model: Model = { ...load(initial, autumn), view: "settings" };
+  expect(load(model, autumn).view).toBe("settings");
+  expect(State.select(model, "2026-11").view).toBe("changes");
+  expect(load(model, []).view).toBe("settings");
+});
+
+test("zooms in steps from a fitted page", () => {
+  const fitted: Model = { ...initial, fit: "page", scale: 0.89 };
+  expect(State.zoom(fitted, 1)).toMatchObject({ fit: "custom", scale: 1 });
+  expect(State.zoom(fitted, -1)).toMatchObject({ fit: "custom", scale: 0.75 });
+  expect(State.zoom({ ...fitted, scale: 3 }, 1).scale).toBe(3);
+  expect(State.scaleTo(fitted, 9).scale).toBe(3);
+});
+
+test("jumps between the pages, starting from the one scrolled to", () => {
+  const slips = autumn.map((slip) => ({ ...slip, pages: [slip.pages[0]!, slip.pages[0]!] }));
+  const model = load(initial, slips);
+  const next = State.turn(model, 1);
+  expect(next).toMatchObject({ page: 1, jump: { id: 1, page: 1 } });
+  expect(State.turn(next, 1)).toBe(next);
+  // Scrolled back up by hand.
+  expect(State.turn({ ...next, page: 0 }, 1).jump).toEqual({ id: 2, page: 1 });
+});
+
+const signedIn = {
+  node: "26.9.0",
+  version: "0.4.0",
+  error: null,
+  account: { name: "Ada", organization: "Acme" },
+};
+
+const types = (model: Model) => model.actions.map((action) => action.type);
+const nothing = { documents: [], unreadable: [], total: 2, same: 2, failed: [] };
+const result = (part: Partial<DeelImport>): DeelImport => ({
+  fetched: null,
+  error: null,
+  lasting: false,
+  auto: false,
+  at: 0,
+  ...part,
+});
+
+test("checks Deel when the settings open, until it works", () => {
+  const opened = State.visit(load(initial, autumn), "settings");
+  expect(opened.actions.map((action) => action.type)).toEqual(["agents-check", "deel-check"]);
+  expect(State.importFromDeel(opened).deel.importing).toBe(false);
+  const ready = State.deelChecked({ ...opened, actions: [] }, signedIn);
+  expect(types(State.visit(ready, "settings"))).toEqual(["agents-check"]);
+  expect(State.importFromDeel(ready).actions.map((action) => action.type)).toEqual(["deel-import"]);
+});
+
+test("says what an import from Deel found", () => {
+  const model = State.deelChecked(load(initial, autumn), signedIn);
+  expect(State.deelImported(model, result({ fetched: nothing })).deel.notice).toEqual({
+    tone: "good",
+    text: "Su Deel ci sono 2 buste paga: le hai già tutte.",
+  });
+  const fetched = { ...nothing, same: 1, failed: ["2026-12"] };
+  const partly = State.deelImported(model, result({ fetched }));
+  expect(partly.deel.notice?.tone).toBe("bad");
+  expect(partly.deel.notice?.text).toContain("1 non scaricate (2026-12)");
+  const failed = State.deelImported(model, result({ error: "Deel non risponde." }));
+  expect(failed.deel.notice?.tone).toBe("bad");
+});
+
+const HOUR = 3_600_000;
+
+/** Automatic sync on, and its first check running since time 0. */
+const checking = () =>
+  State.told(State.restored(load(initial, autumn), { theme: "system", autoSync: true }), 0);
+
+test("syncs by itself when the app opens, then once a day", () => {
+  // Whatever comes first, it waits for the folder, the settings and the time.
+  const early = State.told(State.restored(initial, { theme: "dark", autoSync: true }), 0);
+  expect(early.actions).toEqual([]);
+  expect(types(load(early, autumn))).toEqual(["deel-import"]);
+  expect(State.told(load(initial, autumn), 0).actions).toEqual([]);
+
+  const first = checking();
+  expect(first.actions).toMatchObject([{ type: "deel-import", auto: true }]);
+  expect(State.told(first, HOUR).actions).toHaveLength(1);
+
+  const done = State.deelImported(first, result({ auto: true, fetched: nothing, at: 5 }));
+  expect(done).toMatchObject({ notices: [], deel: { notice: null, checkedAt: 5 } });
+  expect(State.told(done, 23 * HOUR).actions).toHaveLength(1);
+  expect(State.told(done, 24 * HOUR + 5).actions).toHaveLength(2);
+});
+
+test("adds what automatic sync finds, and asks before replacing", () => {
+  const january = { ...simple("Gennaio 2027"), path: "/deel/new.pdf" };
+  const december = { ...simple("Dicembre 2026"), path: "/deel/other.pdf", hash: "other" };
+  const fetched = { ...nothing, total: 5, documents: [january, december] };
+  const found = State.deelImported(checking(), result({ auto: true, fetched }));
+  expect(found.actions.at(-1)).toMatchObject({ type: "import", from: january.path });
+  expect(found.replacements).toMatchObject([{ key: "2026-12", from: december.path }]);
+  // The next check would delete the file the question is about.
+  expect(State.told(found, 48 * HOUR).actions).toHaveLength(found.actions.length);
+
+  const declined = State.decline(found);
+  expect(declined.replacements).toEqual([]);
+  expect(declined.actions.at(-1)).toMatchObject({ type: "decline", from: december.path });
+});
+
+test("only speaks up when automatic sync needs help", () => {
+  const offline = State.deelImported(checking(), result({ auto: true, error: "Timeout" }));
+  expect(offline).toMatchObject({ notices: [], deel: { notice: null, checkedAt: null } });
+  expect(State.told(offline, HOUR).actions).toHaveLength(2);
+
+  const expired = result({ auto: true, error: "Accedi di nuovo.", lasting: true });
+  const stuck = State.deelImported(State.deelChecked(checking(), signedIn), expired);
+  expect(stuck.notices).toMatchObject([{ tone: "bad" }]);
+  expect(State.deelImported(stuck, expired).notices).toHaveLength(1);
+  expect(State.told(stuck, HOUR).actions).toHaveLength(1);
+  expect(types(State.visit(stuck, "settings"))).toContain("deel-check");
+});
+
+test("checks right away when automatic sync is turned on", () => {
+  const model = State.told(load(initial, autumn), 0);
+  expect(types(State.setAutoSync(model, true))).toEqual(["auto-sync", "deel-import"]);
+  expect(types(State.setAutoSync(model, false))).toEqual(["auto-sync"]);
+});
+
+test("connects one assistant at a time", () => {
+  const model = State.connectAgent(load(initial, autumn), "claude");
+  expect(model.actions).toMatchObject([{ type: "agent-connect", name: "claude" }]);
+  expect(State.connectAgent(model, "codex")).toBe(model);
+});
+
+test("knows which Node.js versions are recent enough", () => {
+  expect([null, "20.19.0", "22.17.1", "22.18.0", "26.9.0"].map(nodeWorks)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    true,
+  ]);
+});
+
+test("opens the latest year, and the year of a chosen month", () => {
+  const model = load(initial, [simple("Dicembre 2025"), simple("Gennaio 2026")]);
+  expect(model.openYears).toEqual([2026]);
+  const older = State.select(model, "2025-12");
+  expect(older.openYears).toEqual([2026, 2025]);
+  expect(State.toggleYear(older, 2026).openYears).toEqual([2025]);
+});

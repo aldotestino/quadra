@@ -1,0 +1,110 @@
+//! What the person chose, kept in Application Support.
+
+use std::path::{Path, PathBuf};
+
+use effect_gpui::gpui_kit::{App, Window, WindowAppearance};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+use serde_json::{Value, json};
+
+use crate::control;
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "system" => Self::System,
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub fn is_dark(self, window: &Window) -> bool {
+        match self {
+            Self::System => matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark),
+            Self::Light => false,
+            Self::Dark => true,
+        }
+    }
+
+    /// Makes the window's buttons and the system's dialogs match.
+    pub fn apply(self, cx: &App) {
+        // AppKit calls back into GPUI, so wait until GPUI is done with this turn.
+        cx.spawn(async move |cx| {
+            // SAFETY: AppKit's own constants.
+            let name = unsafe {
+                match self {
+                    Self::System => None,
+                    Self::Light => Some(NSAppearanceNameAqua),
+                    Self::Dark => Some(NSAppearanceNameDarkAqua),
+                }
+            };
+            if let Some(main) = MainThreadMarker::new() {
+                let appearance = name.and_then(NSAppearance::appearanceNamed);
+                NSApplication::sharedApplication(main).setAppearance(appearance.as_deref());
+            }
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Settings {
+    pub theme: Theme,
+    /// Whether to look for new payslips on Deel without being asked.
+    pub auto_sync: bool,
+}
+
+/// A file next to the settings.
+pub fn beside(name: &str) -> PathBuf {
+    control::path().with_file_name(name)
+}
+
+/// Writes a file next to the settings, whole or not at all.
+pub fn write(path: &Path, content: &Value) -> Result<(), String> {
+    let staged = path.with_extension("tmp");
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&staged, content.to_string()))
+        .and_then(|()| std::fs::rename(&staged, path))
+        .map_err(|error| error.to_string())
+}
+
+impl Settings {
+    /// What was saved. Anything missing or unreadable gets its default.
+    pub fn load() -> Self {
+        let saved = std::fs::read_to_string(beside("settings.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .unwrap_or_default();
+        Self {
+            theme: saved["theme"].as_str().and_then(Theme::parse).unwrap_or_default(),
+            auto_sync: saved["autoSync"].as_bool().unwrap_or_default(),
+        }
+    }
+
+    pub fn json(self) -> Value {
+        json!({ "theme": self.theme.name(), "autoSync": self.auto_sync })
+    }
+
+    pub fn save(self) -> Result<(), String> {
+        write(&beside("settings.json"), &self.json())
+    }
+}

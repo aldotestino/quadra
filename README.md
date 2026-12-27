@@ -1,0 +1,81 @@
+# Buste Paga
+
+A native Mac app for Italian payslips. Drop a PDF on the window: it's copied
+into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart updates. Changes
+made to the folder in Finder show up too. Payslips stay on this Mac.
+
+It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI
+through [effect-gpui](https://github.com/utopyin/effect-gpui).
+
+## Install
+
+```bash
+bun install
+bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
+```
+
+Needs Rust through `rustup`, which picks the version in
+`native/rust-toolchain.toml`. The app is signed for this Mac only, so macOS asks
+again for access to Documents after each install.
+
+## Deel
+
+The settings can download payslips from Deel. This needs an employee (EOR)
+contract with Deel, a company enabled for Deel's API, Node.js 22.18 or later, and:
+
+```bash
+npm install -g @deel-org/cli
+deel auth login --read-only
+```
+
+"Importa buste paga" downloads all the payslips and keeps those whose exact PDF
+isn't in the folder. A month with a different PDF is only replaced after a yes. The app
+runs the `deel` command (`native/src/deel.rs`) and never sees the login, which
+that command keeps in the Keychain.
+
+With "Sincronizzazione automatica" on, the app also looks for new payslips when it
+opens and then once a day. It only downloads the ones it never saw: their IDs are in
+`~/Library/Application Support/Buste Paga/deel-seen.json`. So a payslip deleted from
+the folder, or a replacement turned down, only comes back with "Importa buste paga".
+
+## Keys
+
+- `↑` `↓`: previous and next month. `⌘1` `⌘2` `⌘3`: the three views. `⌘,`: settings.
+- On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
+
+## Command line and MCP
+
+```bash
+buste-paga list                          # every month
+buste-paga show 2026-12                  # every line of a payslip
+buste-paga compare 2026-12 --with 2025-12
+buste-paga years
+buste-paga fonte                         # pension fund against the deductible limit
+buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
+buste-paga sync                          # download new payslips from Deel
+buste-paga deel                          # check what `sync` needs
+buste-paga open 2026-12 --view pdf       # drives the window
+buste-paga mcp                           # the same, as an MCP server over stdio
+```
+
+Most commands take `--json`. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
+(`native/src/agents.rs`). An assistant connected to it sees the
+payslips it asks for, so they reach that assistant's provider.
+
+## Code
+
+- `src/domain`: the parser and every calculation. The app and the command share it.
+- `src/app`: the window. `State.ts` holds the logic, the rest draws it.
+- `src/cli`: the command and the MCP server.
+- `native`: the Rust host. It watches the folder, reads and draws PDFs with
+  PDFKit, takes dropped files, and listens on a local socket for the command.
+
+A line the parser doesn't know counts as "Altro" and shows up under "Da
+controllare". Teach it with a rule in `src/domain/Payslip.ts`.
+
+`BUSTE_PAGA_DIR` points everything at another folder.
+
+```bash
+bun run dev         # hot reload, after `bun run host`
+bun run typecheck && bun run lint && bun run fmt:check && bun run test
+```

@@ -1,0 +1,361 @@
+//! The payslip folder: watches it, reads new files, and copies PDFs in.
+//!
+//! The `library` element wraps the whole window. Its events carry documents
+//! to the app; its `actions` prop carries the app's requests back.
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, OnceLock, mpsc},
+    time::{Duration, SystemTime},
+};
+
+use effect_gpui::{
+    Custom, Emitter,
+    gpui_kit::{
+        AnyElement, App, AppContext as _, ClipboardItem, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
+        PathPromptOptions, Window,
+        component::{Theme as Widgets, ThemeMode}, div,
+    },
+};
+use notify::{RecursiveMode, Watcher};
+use objc2_foundation::{NSFileManager, NSString, NSURL};
+use serde_json::{Value, json};
+
+use crate::{
+    agents, control, deel, pdf,
+    settings::{Settings, Theme},
+};
+
+type Stamp = (SystemTime, u64);
+
+#[derive(Default)]
+struct State {
+    /// The node that listens now. A hot reload replaces it.
+    node: Option<u64>,
+    emit: Option<Emitter>,
+    dark: Option<bool>,
+    settings: Settings,
+    files: BTreeMap<String, (Stamp, Value)>,
+    handled: HashSet<u64>,
+}
+
+fn state() -> MutexGuard<'static, State> {
+    static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+    STATE.get_or_init(Mutex::default).lock().expect("library state poisoned")
+}
+
+pub fn emit(name: &str, payload: Value) {
+    let emitter = state().emit.clone();
+    if let Some(emitter) = emitter {
+        emitter.emit(name, payload);
+    }
+}
+
+/// `BUSTE_PAGA_DIR`, else `~/Documents/payslips`.
+pub fn folder() -> PathBuf {
+    std::env::var_os("BUSTE_PAGA_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        std::env::home_dir().unwrap_or_default().join("Documents/payslips")
+    })
+}
+
+pub fn is_pdf(path: &Path) -> bool {
+    let hidden = path.file_name().is_none_or(|name| name.to_string_lossy().starts_with('.'));
+    !hidden && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+}
+
+pub fn pdfs(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| is_pdf(path))
+        .collect();
+    paths.sort();
+    Ok(paths)
+}
+
+/// Reads new and changed files, then sends the folder's contents. Unless
+/// `force` is set, nothing is sent when nothing changed.
+fn scan(force: bool) {
+    let folder = folder();
+    let paths = match pdfs(&folder) {
+        Ok(paths) => paths,
+        Err(error) => {
+            emit("library", json!({ "folder": folder, "error": error.to_string(), "documents": [], "unreadable": [] }));
+            return;
+        }
+    };
+
+    let mut known = std::mem::take(&mut state().files);
+    let mut files = BTreeMap::new();
+    let mut changed = force;
+    for path in paths {
+        let Ok(meta) = path.metadata() else { continue };
+        let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len());
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let entry = match known.remove(&name) {
+            Some(entry) if entry.0 == stamp => entry,
+            _ => {
+                changed = true;
+                (stamp, pdf::read(&path).unwrap_or(Value::Null))
+            }
+        };
+        files.insert(name, entry);
+    }
+    changed |= !known.is_empty();
+
+    let payload = changed.then(|| {
+        let documents: Vec<&Value> = files.values().map(|(_, value)| value).filter(|value| !value.is_null()).collect();
+        let unreadable: Vec<&String> =
+            files.iter().filter(|(_, (_, value))| value.is_null()).map(|(name, _)| name).collect();
+        json!({ "folder": folder, "error": null, "documents": documents, "unreadable": unreadable })
+    });
+    state().files = files;
+    if let Some(payload) = payload {
+        emit("library", payload);
+    }
+}
+
+/// Asks the folder's thread for a scan. The first call starts the thread.
+fn request_scan(force: bool) {
+    static SCANS: OnceLock<mpsc::Sender<bool>> = OnceLock::new();
+    let sender = SCANS.get_or_init(|| {
+        let (sender, scans) = mpsc::channel::<bool>();
+        let changes = sender.clone();
+        std::thread::Builder::new()
+            .name("library".into())
+            .spawn(move || {
+                let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                    if event.is_ok() {
+                        let _ = changes.send(false);
+                    }
+                });
+                let mut watcher = watcher.inspect_err(|error| eprintln!("cannot watch: {error}")).ok();
+                let mut watching = false;
+                loop {
+                    if let (false, Some(watcher)) = (watching, watcher.as_mut()) {
+                        watching = watcher.watch(&folder(), RecursiveMode::NonRecursive).is_ok();
+                    }
+                    let Ok(mut force) = scans.recv() else { return };
+                    // Let a burst of writes settle, such as a copy in Finder.
+                    while let Ok(more) = scans.recv_timeout(Duration::from_millis(250)) {
+                        force |= more;
+                    }
+                    scan(force);
+                }
+            })
+            .expect("failed to start the library thread");
+        sender
+    });
+    let _ = sender.send(force);
+}
+
+/// Reads PDFs from outside the folder and offers them to the app.
+pub fn offer(paths: Vec<PathBuf>) {
+    std::thread::spawn(move || {
+        let (mut documents, mut unreadable) = (Vec::new(), Vec::new());
+        for path in paths {
+            match is_pdf(&path).then(|| pdf::read(&path)).flatten() {
+                Some(document) => documents.push(document),
+                None => unreadable.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned()),
+            }
+        }
+        emit("offered", json!({ "documents": documents, "unreadable": unreadable }));
+    });
+}
+
+/// Copies `from` into the folder as `name`. A replaced file goes to the Trash.
+pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
+    if name.contains('/') {
+        return Err("nome non valido".into());
+    }
+    let to = folder().join(name);
+    std::fs::create_dir_all(folder()).map_err(|error| error.to_string())?;
+    let staged = folder().join(format!(".{name}.tmp"));
+    std::fs::copy(from, &staged).map_err(|error| error.to_string())?;
+    let result = (|| {
+        if to.exists() {
+            if !replace {
+                return Err(format!("{name} esiste già"));
+            }
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
+            NSFileManager::defaultManager()
+                .trashItemAtURL_resultingItemURL_error(&url, None)
+                .map_err(|error| error.localizedDescription().to_string())?;
+        }
+        std::fs::rename(&staged, &to).map_err(|error| error.to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&staged);
+    } else {
+        deel::settle(from);
+    }
+    result
+}
+
+fn change_settings(change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let mut state = state();
+    change(&mut state.settings);
+    state.settings.save()
+}
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+/// Tells the app the time now and then, so it knows when to check Deel. The
+/// system's clock keeps going while the Mac sleeps.
+fn tick() {
+    std::thread::spawn(|| {
+        loop {
+            emit("clock", json!(now()));
+            std::thread::sleep(Duration::from_secs(5 * 60));
+        }
+    });
+}
+
+fn act(id: u64, action: &Value, cx: &mut App) {
+    let text = |name: &str| action.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
+    let done = move |result: Result<(), String>| {
+        emit("done", json!({ "id": id, "error": result.err() }));
+    };
+    match action.get("type").and_then(Value::as_str) {
+        Some("choose") => {
+            let chosen = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: true,
+                prompt: Some("Aggiungi".into()),
+            });
+            cx.background_spawn(async move {
+                if let Ok(Ok(Some(paths))) = chosen.await {
+                    offer(paths);
+                }
+                done(Ok(()));
+            })
+            .detach();
+        }
+        Some("import") => {
+            let replace = action.get("replace").and_then(Value::as_bool).unwrap_or(false);
+            done(import(Path::new(&text("from")), &text("name"), replace));
+            request_scan(false);
+        }
+        Some("reveal") => {
+            cx.reveal_path(Path::new(&text("path")));
+            done(Ok(()));
+        }
+        Some("open") => {
+            let opened = std::process::Command::new("/usr/bin/open").arg(text("path")).spawn();
+            done(opened.map(|_| ()).map_err(|error| error.to_string()));
+        }
+        Some("copy") => {
+            cx.write_to_clipboard(ClipboardItem::new_string(text("text")));
+            done(Ok(()));
+        }
+        Some("deel-check") => {
+            std::thread::spawn(move || {
+                emit("deel", deel::status());
+                done(Ok(()));
+            });
+        }
+        Some("deel-import") => {
+            let auto = action["auto"] == true;
+            std::thread::spawn(move || {
+                let result = deel::fetch(&deel::downloads(), auto);
+                let failure = result.as_ref().err();
+                emit(
+                    "deel-imported",
+                    json!({
+                        "auto": auto,
+                        "at": now(),
+                        "error": failure.map(deel::Failure::text),
+                        "lasting": failure.is_some_and(deel::Failure::lasting),
+                        "fetched": result.ok(),
+                    }),
+                );
+                done(Ok(()));
+            });
+        }
+        Some("theme") => {
+            let theme = Theme::parse(&text("theme")).unwrap_or_default();
+            theme.apply(cx);
+            done(change_settings(|settings| settings.theme = theme));
+        }
+        Some("auto-sync") => done(change_settings(|settings| settings.auto_sync = action["on"] == true)),
+        Some("agents-check") => {
+            std::thread::spawn(move || {
+                emit("agents", agents::status());
+                done(Ok(()));
+            });
+        }
+        Some("agent-connect") => {
+            let id = text("name");
+            std::thread::spawn(move || {
+                let result = agents::connect(&id);
+                emit("agents", agents::status());
+                done(result);
+            });
+        }
+        Some("decline") => {
+            deel::settle(Path::new(&text("from")));
+            done(Ok(()));
+        }
+        _ => done(Err("azione sconosciuta".into())),
+    }
+}
+
+/// The `library` element.
+pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElement {
+    let (first, connected, recolored, dark, settings) = {
+        let mut state = state();
+        let first = state.node.is_none();
+        if first {
+            state.settings = Settings::load();
+        }
+        let settings = state.settings;
+        let dark = settings.theme.is_dark(window);
+        let connected = state.node != Some(custom.record.id);
+        if connected {
+            state.node = Some(custom.record.id);
+            state.emit = Some(custom.emit.clone());
+            state.handled.clear();
+        }
+        let recolored = state.dark.replace(dark) != Some(dark);
+        (first, connected, recolored, dark, settings)
+    };
+    if first {
+        window.observe_window_appearance(|window, _| window.refresh()).detach();
+        settings.theme.apply(cx);
+        // Left by an import that was never confirmed.
+        let _ = std::fs::remove_dir_all(deel::downloads());
+        control::listen();
+        tick();
+    }
+    if recolored {
+        Widgets::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, Some(window), cx);
+    }
+    if connected || recolored {
+        custom.emit.emit("appearance", json!(dark));
+    }
+    if connected {
+        custom.emit.emit("settings", settings.json());
+        request_scan(true);
+    }
+
+    if let Some(status) = custom.record.prop("status") {
+        control::publish(status);
+    }
+    for action in custom.record.prop("actions").and_then(Value::as_array).into_iter().flatten() {
+        let Some(id) = action.get("id").and_then(Value::as_u64) else { continue };
+        if state().handled.insert(id) {
+            act(id, action, cx);
+        }
+    }
+
+    custom
+        .style(div())
+        .id(custom.id)
+        .on_drop(|paths: &ExternalPaths, _, _| offer(paths.paths().to_vec()))
+        .children(custom.children)
+        .into_any_element()
+}
