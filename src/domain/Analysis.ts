@@ -46,6 +46,55 @@ export const netOf = (slip: Payslip) => slip.net ?? slip.computedNet;
 export const grossOf = (slip: Payslip) => total(slip, "pay", "holiday");
 export const deductionsOf = (slip: Payslip) => -total(slip, ...DEDUCTIONS);
 
+/** What can be followed over time. Fon.Te. is missing because it's savings, not a tax. */
+export const Measure = Schema.Literals(["net", "taxes", "irpef", "social", "local", "tax730"]);
+export type Measure = typeof Measure.Type;
+
+const TAXES = {
+  irpef: ["irpef", "yearEnd"],
+  social: ["social"],
+  local: ["local"],
+  tax730: ["tax730"],
+} as const satisfies Record<string, ReadonlyArray<Category>>;
+
+/** Taxes are positive when paid, and negative in a month that gives some back. */
+export const measure = (slip: Payslip, what: Measure) =>
+  what === "net"
+    ? netOf(slip)
+    : 0 - total(slip, ...(what === "taxes" ? Object.values(TAXES).flat() : TAXES[what]));
+
+/** One point per month, one per year, or everything added up so far. */
+export const Pace = Schema.Literals(["month", "year", "total"]);
+export type Pace = typeof Pace.Type;
+
+export interface Point {
+  /** The month's or the year's last payslip. */
+  readonly slip: Payslip;
+  /** How many payslips it adds up. */
+  readonly months: number;
+  readonly value: number;
+}
+
+export const trend = (
+  payslips: ReadonlyArray<Payslip>,
+  what: Measure,
+  pace: Pace,
+): ReadonlyArray<Point> => {
+  const points: Array<Point> = [];
+  for (const slip of payslips) {
+    const last = points.at(-1);
+    const value = measure(slip, what);
+    const goesOn = pace === "total" || (pace === "year" && last?.slip.year === slip.year);
+    const point =
+      last !== undefined && goesOn
+        ? { slip, months: last.months + 1, value: round(last.value + value) }
+        : { slip, months: 1, value };
+    if (pace === "year" && goesOn) points.pop();
+    points.push(point);
+  }
+  return points;
+};
+
 /** The folder's payslips, one per month in order, and what needs attention. */
 export const Library = Schema.Struct({
   payslips: Schema.Array(Payslip),

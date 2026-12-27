@@ -7,8 +7,9 @@ use effect_gpui::{
     Custom,
     gpui_kit::{
         AnyElement, App, Bounds, Corners, InteractiveElement, IntoElement, ParentElement, Pixels, RenderImage, ScrollHandle,
-        Size, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, rgba,
+        Size, StatefulInteractiveElement, Styled, Window, canvas, div, point, px,
     },
+    style,
 };
 use image::{Frame, RgbaImage};
 use serde_json::{Value, json};
@@ -141,8 +142,8 @@ struct Pane {
 const MARK: f32 = 14.;
 
 /// The `pdf` element. `pages` lists every page's size, `mark` highlights a line
-/// (`page`, and `y` from the page's bottom) and scrolls to it, and a new `id` in
-/// `jump` scrolls to its `page`.
+/// (`page`, and `y` from the page's bottom) in the `accent` color and scrolls to
+/// it, and a new `id` in `jump` scrolls to its `page`.
 ///
 /// Sends `scaled` with the pages' scale, `turned` with the page being read and
 /// `pinched` with each step of a trackpad pinch.
@@ -171,6 +172,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         .as_ref()
         .and_then(|mark| Some((number(mark, "page")? as usize, number(mark, "y")?)))
         .filter(|(page, _)| *page < sizes.len());
+    let accent = record.prop("accent").and_then(style::color).unwrap_or_default().opacity(0.3);
     let jump = record.prop("jump").and_then(|jump| {
         Some((jump.get("id")?.as_u64()?, jump.get("page")?.as_u64()? as usize))
     });
@@ -264,7 +266,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
                 .top(px(middle - MARK * scale / 2.))
                 .h(px(MARK * scale))
                 .rounded(px(3.))
-                .bg(rgba(0xFFD60A59))
+                .bg(accent)
         });
         div()
             .absolute()

@@ -78,6 +78,22 @@ test("leaves the settings for a month, and survives an empty folder there", () =
   expect(load(model, []).view).toBe("settings");
 });
 
+test("starts over when another folder is chosen", () => {
+  const before: Model = { ...load(initial, autumn), view: "settings", span: "2026" };
+  const move = (documents: ReadonlyArray<Document>, error: string | null) =>
+    State.loaded(before, { documents, unreadable: [], folder: "/other", error });
+  // Its payslips were already there, so they aren't news.
+  expect(move([simple("Marzo 2025")], null)).toMatchObject({
+    folder: "/other",
+    view: "settings",
+    month: "2025-03",
+    openYears: [2025],
+    span: "all",
+    notices: [],
+  });
+  expect(move([], "denied")).toMatchObject({ payslips: [], month: null, folderError: "denied" });
+});
+
 test("zooms in steps from a fitted page", () => {
   const fitted: Model = { ...initial, fit: "page", scale: 0.89 };
   expect(State.zoom(fitted, 1)).toMatchObject({ fit: "custom", scale: 1 });

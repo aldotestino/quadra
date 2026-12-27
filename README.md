@@ -1,8 +1,9 @@
 # Buste Paga
 
 A native Mac app for Italian payslips. Drop a PDF on the window: it's copied
-into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart updates. Changes
-made to the folder in Finder show up too. Payslips stay on this Mac.
+into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart updates. The app
+creates that folder if it's missing, and the settings can choose another one.
+Changes made to the folder in Finder show up too. Payslips stay on this Mac.
 
 It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI
 through [effect-gpui](https://github.com/utopyin/effect-gpui).
@@ -88,7 +89,7 @@ payslips it asks for, so they reach that assistant's provider.
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in `src/domain/Payslip.ts`.
 
-`BUSTE_PAGA_DIR` points everything at another folder.
+`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.
 
 ```bash
 bun run dev         # hot reload, after `bun run host`

@@ -90,7 +90,24 @@ const announce = (added: ReadonlyArray<Payslip>): ReadonlyArray<Notice> => {
 
 type Folder = Extraction & { readonly folder: string; readonly error: string | null };
 
-const refreshed = (model: Model, library: Folder): Model => {
+/** Forgets the payslips of the old folder when another one is chosen. */
+const moved = (model: Model, folder: string): Model =>
+  model.folder === folder
+    ? model
+    : {
+        ...model,
+        loaded: false,
+        payslips: [],
+        problems: [],
+        month: null,
+        compareWith: null,
+        openYears: [],
+        span: "all",
+        replacements: [],
+      };
+
+const refreshed = (before: Model, library: Folder): Model => {
+  const model = moved(before, library.folder);
   if (library.error !== null) {
     return { ...model, loaded: true, folder: library.folder, folderError: library.error };
   }

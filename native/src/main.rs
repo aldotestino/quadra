@@ -60,6 +60,14 @@ fn import(arguments: &[String]) -> Result<(), String> {
     library::import(Path::new(from), name, rest.iter().any(|argument| argument == "--replace"))
 }
 
+/// `folder`: prints where the payslips are, after making sure it exists.
+fn folder() -> Result<(), String> {
+    let folder = library::folder();
+    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    println!("{}", folder.display());
+    Ok(())
+}
+
 /// `control <json>`: sends a request to the open window and prints its reply.
 fn control(arguments: &[String]) -> Result<(), String> {
     let request = arguments.first().ok_or("usage: control <json>")?;
@@ -87,10 +95,7 @@ fn main() {
         Some("import") => import(&arguments[1..]),
         Some("control") => control(&arguments[1..]),
         Some("deel") => deel(&arguments[1..]),
-        Some("folder") => {
-            println!("{}", library::folder().display());
-            Ok(())
-        }
+        Some("folder") => folder(),
         _ => effect_gpui::Host::new()
             .element("library", library::element)
             .element("pdf", viewer::element)

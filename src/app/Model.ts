@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
+import { Measure, Pace } from "../domain/Analysis.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -27,6 +28,7 @@ export const Action = Schema.Struct({
   id: Schema.Number,
   type: Schema.Literals([
     "choose",
+    "choose-folder",
     "import",
     "reveal",
     "open",
@@ -75,6 +77,9 @@ export const Model = Schema.Struct({
   openYears: Schema.Array(Schema.Number),
   /** Months in the overview's main chart: "all", "12" or a year. */
   span: Schema.String,
+  /** What the overview's line follows, and how. */
+  measure: Measure,
+  pace: Pace,
   /** Index of the line highlighted in the PDF. */
   item: Schema.NullOr(Schema.Number),
   /** The PDF page being read, which follows the scrolling. */
@@ -131,6 +136,8 @@ export const initial: Model = {
   compareWith: null,
   openYears: [],
   span: "all",
+  measure: "net",
+  pace: "month",
   item: null,
   page: 0,
   jump: { id: 0, page: 0 },
@@ -199,6 +206,8 @@ export const Message = UiSchema.TaggedEnum({
   SteppedComparison: { by: Schema.Number },
   ComparedYearAgo: {},
   ChoseSpan: { span: Schema.String },
+  ChoseMeasure: { measure: Measure },
+  ChosePace: { pace: Pace },
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },
   ReachedPage: { page: Schema.Number },
@@ -215,6 +224,7 @@ export const Message = UiSchema.TaggedEnum({
   OpenedNodeSite: {},
   CopiedText: { text: Schema.String },
   RequestedFiles: {},
+  RequestedFolder: {},
   ConfirmedReplacements: {},
   CancelledReplacements: {},
   DismissedNotices: {},
