@@ -4,8 +4,11 @@ import {
   fonte,
   fonteLimit,
   grossOf,
+  type Measure,
   netOf,
+  type Pace,
   total,
+  trend,
   years,
   yearsOf,
 } from "../domain/Analysis.ts";
@@ -14,15 +17,16 @@ import {
   euroRounded,
   euroSigned,
   hours,
+  monthName,
   monthOnly,
   number,
   percent,
 } from "../domain/Format.ts";
 import { type Payslip, round } from "../domain/Payslip.ts";
-import { columns, monthly } from "./Charts.ts";
+import { columns, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
-import { card, cell, type H, heading, segments, small, space, toneOf } from "./Widgets.ts";
+import { card, cell, type H, heading, segments, small, space, swatch, toneOf } from "./Widgets.ts";
 
 /** The latest month at a glance: one card, on more lines when the window is narrow. */
 const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined) => {
@@ -60,6 +64,93 @@ const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined
   return card(h, theme)
     .style({ flex: true, flex_row: true, flex_wrap: true, gap: space.card })
     .children(parts);
+};
+
+const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Theme]> = [
+  ["net", "Netto", "net"],
+  ["taxes", "Tasse e contributi", "ink"],
+  ["irpef", "IRPEF", "irpef"],
+  ["social", "Contributi INPS", "social"],
+  ["local", "Addizionali", "local"],
+  ["tax730", "Rate del 730", "tax730"],
+];
+
+const PACES: ReadonlyArray<readonly [Pace, string]> = [
+  ["month", "Mese per mese"],
+  ["year", "Anno per anno"],
+  ["total", "Totale nel tempo"],
+];
+
+/** The net and every tax: the total of all payslips, and a line for the chosen one. */
+const trends = (h: H, theme: Theme, model: Model) => {
+  const { pace, payslips } = model;
+  const [first, last] = [payslips[0], payslips.at(-1)];
+  if (first === undefined || last === undefined) return h.div;
+  const shown = MEASURES.flatMap(([measure, name, color]) => {
+    const points = trend(payslips, measure, pace);
+    const used = trend(payslips, measure, "month").some((point) => point.value !== 0);
+    const all = trend(payslips, measure, "total").at(-1)?.value ?? 0;
+    return used ? { measure, name, color: theme[color], points, all } : [];
+  });
+  const chosen = shown.find(({ measure }) => measure === model.measure) ?? shown[0];
+  if (chosen === undefined) return h.div;
+
+  const tile = ({ all, color, measure, name }: (typeof shown)[number]) => {
+    const selected = measure === chosen.measure;
+    return h.button
+      .key(measure)
+      .label(`${name}, ${euro(all)} in tutto`)
+      .on("click", Message.ChoseMeasure({ measure }))
+      .hover({ bg: theme.hover })
+      .style({
+        flex: true,
+        flex_col: true,
+        items_start: true,
+        flex_1: true,
+        min_w: 132,
+        gap: 2,
+        px: 12,
+        py: 10,
+        rounded: 8,
+        border: 1,
+        border_color: selected ? color : theme.line,
+        ...(selected && { bg: theme.background }),
+        whitespace_nowrap: true,
+      })
+      .children(
+        h.row.style({ gap: 6, ...small, text_color: theme.muted }).children(swatch(h, color), name),
+        h.div
+          .style({ text_size: 17, line_height: "24px", font_semibold: true })
+          .children(euroRounded(all)),
+        h.div
+          .style({ ...small, text_color: theme.muted })
+          .children(`${euroRounded(all / payslips.length)} al mese`),
+      );
+  };
+
+  return card(h, theme)
+    .key("trends")
+    .children(
+      h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
+        heading(
+          h,
+          theme,
+          "Netto e tasse nel tempo",
+          `Totali di ${payslips.length} buste paga, da ${monthName(first)} a ${monthName(last)}.`,
+        ),
+        segments(
+          h,
+          theme,
+          PACES.map(([choice, name]) => ({
+            name,
+            selected: pace === choice,
+            message: Message.ChosePace({ pace: choice }),
+          })),
+        ),
+      ),
+      h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(shown.map(tile)),
+      timeline(h, theme, chosen.points, { name: chosen.name, color: chosen.color, pace }),
+    );
 };
 
 const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
@@ -195,6 +286,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     glance(h, theme, latest, payslips.at(-2)),
+    trends(h, theme, model),
     card(h, theme).children(
       h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
         heading(

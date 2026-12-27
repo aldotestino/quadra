@@ -36,7 +36,8 @@ struct State {
     emit: Option<Emitter>,
     dark: Option<bool>,
     settings: Settings,
-    files: BTreeMap<String, (Stamp, Value)>,
+    /// By path, because another folder can have a file with the same name.
+    files: BTreeMap<PathBuf, (Stamp, Value)>,
     handled: HashSet<u64>,
 }
 
@@ -52,11 +53,20 @@ pub fn emit(name: &str, payload: Value) {
     }
 }
 
-/// `BUSTE_PAGA_DIR`, else `~/Documents/payslips`.
+/// `BUSTE_PAGA_DIR`, else the folder chosen in the settings, else
+/// `~/Documents/payslips`. The command line reads the same settings.
 pub fn folder() -> PathBuf {
-    std::env::var_os("BUSTE_PAGA_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        std::env::home_dir().unwrap_or_default().join("Documents/payslips")
-    })
+    std::env::var_os("BUSTE_PAGA_DIR")
+        .map(PathBuf::from)
+        .or_else(|| Settings::load().folder)
+        .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join("Documents/payslips"))
+}
+
+/// Reads the payslips from another folder from now on. No file is moved.
+pub fn move_to(folder: PathBuf) -> Result<(), String> {
+    change_settings(|settings| settings.folder = Some(folder))?;
+    request_scan(true);
+    Ok(())
 }
 
 pub fn is_pdf(path: &Path) -> bool {
@@ -75,9 +85,8 @@ pub fn pdfs(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 
 /// Reads new and changed files, then sends the folder's contents. Unless
 /// `force` is set, nothing is sent when nothing changed.
-fn scan(force: bool) {
-    let folder = folder();
-    let paths = match pdfs(&folder) {
+fn scan(folder: &Path, paths: std::io::Result<Vec<PathBuf>>, force: bool) {
+    let paths = match paths {
         Ok(paths) => paths,
         Err(error) => {
             emit("library", json!({ "folder": folder, "error": error.to_string(), "documents": [], "unreadable": [] }));
@@ -91,22 +100,24 @@ fn scan(force: bool) {
     for path in paths {
         let Ok(meta) = path.metadata() else { continue };
         let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len());
-        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let entry = match known.remove(&name) {
+        let entry = match known.remove(&path) {
             Some(entry) if entry.0 == stamp => entry,
             _ => {
                 changed = true;
                 (stamp, pdf::read(&path).unwrap_or(Value::Null))
             }
         };
-        files.insert(name, entry);
+        files.insert(path, entry);
     }
     changed |= !known.is_empty();
 
     let payload = changed.then(|| {
         let documents: Vec<&Value> = files.values().map(|(_, value)| value).filter(|value| !value.is_null()).collect();
-        let unreadable: Vec<&String> =
-            files.iter().filter(|(_, (_, value))| value.is_null()).map(|(name, _)| name).collect();
+        let unreadable: Vec<_> = files
+            .iter()
+            .filter(|(_, (_, value))| value.is_null())
+            .map(|(path, _)| path.file_name().unwrap_or_default().to_string_lossy())
+            .collect();
         json!({ "folder": folder, "error": null, "documents": documents, "unreadable": unreadable })
     });
     state().files = files;
@@ -130,17 +141,23 @@ fn request_scan(force: bool) {
                     }
                 });
                 let mut watcher = watcher.inspect_err(|error| eprintln!("cannot watch: {error}")).ok();
-                let mut watching = false;
+                let mut watched: Option<PathBuf> = None;
                 loop {
-                    if let (false, Some(watcher)) = (watching, watcher.as_mut()) {
-                        watching = watcher.watch(&folder(), RecursiveMode::NonRecursive).is_ok();
-                    }
                     let Ok(mut force) = scans.recv() else { return };
                     // Let a burst of writes settle, such as a copy in Finder.
                     while let Ok(more) = scans.recv_timeout(Duration::from_millis(250)) {
                         force |= more;
                     }
-                    scan(force);
+                    let folder = folder();
+                    let ready = std::fs::create_dir_all(&folder);
+                    if let Some(watcher) = watcher.as_mut().filter(|_| watched.as_ref() != Some(&folder)) {
+                        if let Some(old) = watched.take() {
+                            let _ = watcher.unwatch(&old);
+                        }
+                        let watching = watcher.watch(&folder, RecursiveMode::NonRecursive).is_ok();
+                        watched = watching.then(|| folder.clone());
+                    }
+                    scan(&folder, ready.and_then(|()| pdfs(&folder)), force);
                 }
             })
             .expect("failed to start the library thread");
@@ -235,6 +252,25 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             })
             .detach();
         }
+        Some("choose-folder") => {
+            if std::env::var_os("BUSTE_PAGA_DIR").is_some() {
+                return done(Err("la cartella è decisa da BUSTE_PAGA_DIR".into()));
+            }
+            let chosen = cx.prompt_for_paths(PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some("Scegli".into()),
+            });
+            cx.background_spawn(async move {
+                let folder = match chosen.await {
+                    Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                    _ => None,
+                };
+                done(folder.map_or(Ok(()), move_to));
+            })
+            .detach();
+        }
         Some("import") => {
             let replace = action.get("replace").and_then(Value::as_bool).unwrap_or(false);
             done(import(Path::new(&text("from")), &text("name"), replace));
@@ -312,7 +348,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         if first {
             state.settings = Settings::load();
         }
-        let settings = state.settings;
+        let settings = state.settings.clone();
         let dark = settings.theme.is_dark(window);
         let connected = state.node != Some(custom.record.id);
         if connected {

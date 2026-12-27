@@ -2,7 +2,7 @@ import { CATEGORIES, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
 import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
-import { waterfall } from "./Charts.ts";
+import { groupColor, groupDot, waterfall } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import { receive } from "./Receive.ts";
 import { compared, indexOf, MAX_SCALE, MIN_SCALE, yearAgo } from "./State.ts";
@@ -29,11 +29,15 @@ const onPinched = receive(Schema.Number, (delta) => Message.Pinched({ delta }));
 
 const lines = (h: H, theme: Theme, a: Payslip, b: Payslip) => {
   const { changes, effect } = compare(a, b);
-  const line = (name: string, before: string, after: string, change: string) =>
+  const line = (name: string, before: string, after: string, change: string, group?: string) =>
     h.row
       .style({ py: 8, border_t: 1, border_color: theme.line })
       .children(
-        cell(h, name),
+        group === undefined
+          ? cell(h, name)
+          : h.row
+              .style({ flex_1: true, min_w: 0, gap: 8 })
+              .children(groupDot(h, theme, group), h.div.children(name)),
         cell(h, before, COLUMN),
         cell(h, after, COLUMN),
         cell(h, change, COLUMN),
@@ -61,6 +65,7 @@ const lines = (h: H, theme: Theme, a: Payslip, b: Payslip) => {
           euro(change.before),
           euro(change.after),
           change.effect === 0 ? "–" : euroSigned(change.effect),
+          change.category,
         ).style({ font_medium: true }),
         ...[...labels].map((label) =>
           line(
@@ -72,7 +77,7 @@ const lines = (h: H, theme: Theme, a: Payslip, b: Payslip) => {
         ),
       ];
     }),
-    line("Netto", euro(netOf(a)), euro(netOf(b)), euroSigned(effect)).style({
+    line("Netto", euro(netOf(a)), euro(netOf(b)), euroSigned(effect), "net").style({
       font_semibold: true,
       pb: 0,
     }),
@@ -222,9 +227,19 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
             .key(category)
             .style({ flex_none: true })
             .children(
-              h.div
-                .style({ px: 12, pb: 4, ...small, text_color: theme.muted, font_medium: true })
-                .children(name),
+              h.row
+                .style({
+                  px: 12,
+                  pb: 4,
+                  gap: 8,
+                  ...small,
+                  text_color: theme.muted,
+                  font_medium: true,
+                })
+                .children(
+                  groupDot(h, theme, category),
+                  h.div.style({ flex_1: true, min_w: 0 }).children(name),
+                ),
               ...items,
             )
         );
@@ -240,7 +255,10 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
           text_size: 14,
           flex_none: true,
         })
-        .children(h.div.children("Netto"), h.div.children(euro(netOf(slip)))),
+        .children(
+          h.row.style({ gap: 8 }).children(groupDot(h, theme, "net"), h.div.children("Netto")),
+          h.div.children(euro(netOf(slip))),
+        ),
     );
 };
 
@@ -255,6 +273,7 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
     .prop("hash", slip.hash)
     .prop("pages", slip.pages)
     .prop("mark", item === undefined ? null : { page: item.page, y: item.y })
+    .prop("accent", (item && groupColor(theme, item.category)) ?? theme.muted)
     .prop("jump", model.jump)
     .prop("fit", model.fit)
     .prop("scale", model.scale)

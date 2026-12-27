@@ -290,7 +290,7 @@ const main = (h: H, theme: Theme, model: Model) => {
             month
               ? `Netto ${euro(netOf(month))} · ${month.reconciles ? "le voci tornano al centesimo" : "le voci non tornano con il netto"}`
               : model.view === "settings"
-                ? "Aspetto e collegamenti"
+                ? "Cartella, aspetto e collegamenti"
                 : `Da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
@@ -377,6 +377,8 @@ export const App = Gpui.component({
     ComparedYearAgo: ($) =>
       $.evolve({ compareWith: State.yearAgo($.model)?.key ?? $.model.compareWith }),
     ChoseSpan: ($, { span }) => $.evolve({ span }),
+    ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
+    ChosePace: ($, { pace }) => $.evolve({ pace }),
     ChoseTheme: ($, { theme }) => State.act({ ...$.model, theme }, { type: "theme", theme }),
     ChoseItem: ($, { index }) => $.evolve({ item: $.model.item === index ? null : index }),
     ReachedPage: ($, { page }) => $.evolve({ page }),
@@ -393,6 +395,7 @@ export const App = Gpui.component({
     OpenedNodeSite: ($) => State.act($.model, { type: "open", path: "https://nodejs.org" }),
     CopiedText: ($, { text }) => State.act({ ...$.model, copied: text }, { type: "copy", text }),
     RequestedFiles: ($) => State.act($.model, { type: "choose" }),
+    RequestedFolder: ($) => State.act($.model, { type: "choose-folder" }),
     ConfirmedReplacements: ($) => State.replace($.model),
     CancelledReplacements: ($) => State.decline($.model),
     DismissedNotices: ($) => $.evolve({ notices: [] }),

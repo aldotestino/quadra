@@ -104,14 +104,15 @@ fn reads_and_draws_a_pdf() {
 // One test, because the folder is chosen once per process.
 #[gpui_kit::test]
 fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
-    let library = folder("library");
+    let home = folder("home");
+    let library = home.join("Documents/payslips");
     let outside = folder("outside").join("cedolino.pdf");
-    std::fs::write(library.join("2026-12.pdf"), sample("Dicembre 2026")).unwrap();
     std::fs::write(&outside, sample("Gennaio 2027")).unwrap();
     // SAFETY: no other thread of this test reads the environment yet.
     unsafe {
-        std::env::set_var("BUSTE_PAGA_DIR", &library);
-        std::env::set_var("BUSTE_PAGA_SOCKET", library.join("control.sock"));
+        std::env::remove_var("BUSTE_PAGA_DIR");
+        std::env::set_var("HOME", &home);
+        std::env::set_var("BUSTE_PAGA_SOCKET", home.join("control.sock"));
     }
 
     cx.update(gpui_kit::init);
@@ -138,8 +139,11 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     };
     view.update_in(cx, |view, window, cx| view.apply(show(json!([])), window, cx));
     cx.run_until_parked();
+    // The folder is created when it's missing, and watched from then on.
     let found = events.next("library");
-    assert_eq!(found["documents"].as_array().unwrap().len(), 1);
+    assert_eq!((&found["error"], &found["documents"]), (&Value::Null, &json!([])));
+    std::fs::write(library.join("2026-12.pdf"), sample("Dicembre 2026")).unwrap();
+    assert_eq!(events.next("library")["documents"].as_array().unwrap().len(), 1);
 
     // The page fills the pane's width, less the margins.
     let scale = events.next("scaled").as_f64().unwrap();
@@ -182,7 +186,7 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     let auto = json!([{ "id": 3, "type": "auto-sync", "on": true }]);
     view.update_in(cx, |view, window, cx| view.apply(show(auto), window, cx));
     cx.run_until_parked();
-    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true });
+    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, folder: None });
 
     // An automatic check skips a payslip from Deel that was turned down.
     let cli = fake_deel(
@@ -211,6 +215,20 @@ esac"#,
     // A file already there stays as it is.
     assert!(library::import(&outside, "2026-12.pdf", false).is_err());
     assert_eq!(std::fs::read(library.join("2026-12.pdf")).unwrap(), sample("Dicembre 2026"));
+
+    // Another folder can have the same file, down to its date, and is watched too.
+    let other = folder("other");
+    let copied = std::process::Command::new("/bin/cp").arg("-p").arg(library.join("2026-12.pdf")).arg(&other).status();
+    assert!(copied.unwrap().success());
+    library::move_to(other.clone()).unwrap();
+    assert_eq!(library::folder(), other);
+    let moved = events.next("library");
+    assert_eq!(moved["folder"], json!(other));
+    assert_eq!(moved["documents"].as_array().unwrap().len(), 1);
+    assert_eq!(moved["documents"][0]["path"], json!(other.join("2026-12.pdf")));
+    std::fs::write(other.join("2027-01.pdf"), sample("Gennaio 2027")).unwrap();
+    assert_eq!(events.next("library")["documents"].as_array().unwrap().len(), 2);
+    assert!(library.join("2027-01.pdf").exists());
 }
 
 #[test]
@@ -346,6 +364,65 @@ fn a_line_goes_through_the_middle_of_its_columns() {
     let expected = [(35., 120.), (85., 70.), (135., 20.), (185., 95.)].map(|(x, y)| point(px(x), px(y)));
     assert_eq!(line, expected);
     assert!(area::points(&[], bounds).is_empty());
+}
+
+#[gpui_kit::test]
+fn hovering_marks_a_point_of_the_line(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, _receiver) = channel();
+    let mut registry = Registry::default();
+    registry.insert("area", area::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [{ "id": 1, "tag": "area", "style": { "w": 200, "h": 100 },
+                     "props": { "values": [0.25, 0.75], "color": "#2A6FC9" } }],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.run_until_parked();
+    let mut dots = |x: f32, y: f32| {
+        cx.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::default());
+        cx.run_until_parked();
+        ["dot-0", "dot-1"].map(|dot| cx.debug_bounds(dot).map(|bounds| bounds.center()))
+    };
+    // Anywhere in a column marks its point.
+    assert_eq!(dots(10., 5.), [Some(point(px(50.), px(75.))), None]);
+    assert_eq!(dots(120., 90.), [None, Some(point(px(150.), px(25.)))]);
+    assert_eq!(dots(300., 90.), [None, None]);
+}
+
+#[gpui_kit::test]
+fn a_line_lets_the_pointer_reach_the_columns_under_it(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("hint", hint::element);
+    registry.insert("area", area::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let cover = json!({ "absolute": true, "top": 0, "left": 0, "w": 100, "h": 100 });
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [
+            { "id": 1, "tag": "div", "children": [2, 4], "style": { "relative": true, "w": 100, "h": 100 } },
+            { "id": 2, "tag": "div", "children": [3], "style": cover, "events": ["click"] },
+            { "id": 3, "tag": "hint", "style": cover, "props": { "title": "Maggio 2026", "rows": [] } },
+            { "id": 4, "tag": "area", "style": cover, "props": { "values": [0.5], "color": "#2A6FC9" } },
+        ],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.run_until_parked();
+    let position = point(px(50.), px(50.));
+    cx.simulate_mouse_move(position, None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dot-0").is_some() && cx.debug_bounds("hint").is_some());
+    cx.simulate_click(position, Modifiers::default());
+    events.next("click");
 }
 
 #[gpui_kit::test]

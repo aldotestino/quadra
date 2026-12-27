@@ -40,6 +40,27 @@ const appearance = (h: H, theme: Theme, model: Model) =>
       ),
     );
 
+const folder = (h: H, theme: Theme, model: Model) =>
+  card(h, theme)
+    .key("folder")
+    .children(
+      h.row.style({ justify_between: true, gap: 16 }).children(
+        heading(
+          h,
+          theme,
+          "Cartella delle buste paga",
+          `${model.folder}. Se la cambi, i PDF che ci sono già restano dove sono.`,
+        ),
+        button(h, theme, "Cambia cartella", Message.RequestedFolder(), {
+          disabled: model.deel.importing,
+        }).children("Cambia…"),
+      ),
+      model.folderError !== null &&
+        h.div
+          .style({ text_size: 13, text_color: theme.down })
+          .children(`Non riesco a leggere la cartella: ${model.folderError}`),
+    );
+
 /** One thing to set up, with the terminal command that does it. */
 const step = (
   h: H,
@@ -218,6 +239,7 @@ export const settings = (h: H, theme: Theme, model: Model) =>
     .key("settings")
     .style({ gap: space.cards, flex_none: true })
     .children(
+      folder(h, theme, model),
       appearance(h, theme, model),
       deel(h, theme, model),
       assistants(h, theme, model),

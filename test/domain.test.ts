@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { compare, fonte as fonteYear, read, years } from "../src/domain/Analysis.ts";
+import {
+  compare,
+  fonte as fonteYear,
+  type Measure,
+  type Pace,
+  read,
+  trend,
+  years,
+} from "../src/domain/Analysis.ts";
 import { euro, euroSigned, inMonth, number } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse, type Payslip } from "../src/domain/Payslip.ts";
@@ -150,6 +158,42 @@ describe("analysis", () => {
     expect(fonteYear(payslips, 2027)).toMatchObject({ limit: 5300, paid: 5400, over: 100 });
     expect(years(payslips)).toMatchObject([{ year: 2027, months: 2, net: 4400 }]);
   });
+});
+
+test("follows the net and the taxes by month, by year and in total", () => {
+  const refund = zucchetti({
+    month: "Gennaio 2027",
+    lines: [pay("1.000,00"), { ...irpef("50,00"), at: "pay" }, fonte("100,00", "10,00000")],
+    net: "950,00",
+  });
+  const { payslips } = read([simple("Novembre 2026"), simple("Dicembre 2026"), refund], []);
+  const values = (measure: Measure, pace: Pace) =>
+    trend(payslips, measure, pace).map(({ months, value }) => [months, value]);
+  expect(values("net", "month")).toEqual([
+    [1, 800],
+    [1, 800],
+    [1, 950],
+  ]);
+  expect(values("net", "year")).toEqual([
+    [2, 1600],
+    [1, 950],
+  ]);
+  expect(values("net", "total")).toEqual([
+    [1, 800],
+    [2, 1600],
+    [3, 2550],
+  ]);
+  // Fon.Te. isn't a tax, and a refund lowers the total.
+  expect(values("taxes", "month")).toEqual([
+    [1, 200],
+    [1, 200],
+    [1, -50],
+  ]);
+  expect(values("irpef", "total").at(-1)).toEqual([3, 350]);
+  expect(values("local", "year")).toEqual([
+    [2, 0],
+    [1, 0],
+  ]);
 });
 
 test("plans which files to copy", () => {
