@@ -9,6 +9,21 @@ through [effect-gpui](https://github.com/utopyin/effect-gpui).
 
 ## Install
 
+Download the `.dmg` from the
+[latest release](https://github.com/aldotestino/buste-paga/releases/latest), open it
+and drag Buste Paga to Applications. It's for Macs with Apple silicon. Apple hasn't
+checked the app, so macOS stops it the first time: open it once, then choose **Open
+Anyway** in System Settings → Privacy & Security.
+
+The `buste-paga` command is inside the app. To use it in a terminal:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s "/Applications/Buste Paga.app/Contents/MacOS/buste-paga" ~/.local/bin/buste-paga
+```
+
+Or build it all from here:
+
 ```bash
 bun install
 bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
@@ -79,3 +94,12 @@ controllare". Teach it with a rule in `src/domain/Payslip.ts`.
 bun run dev         # hot reload, after `bun run host`
 bun run typecheck && bun run lint && bun run fmt:check && bun run test
 ```
+
+## Releases
+
+A pull request that changes the app comes with a changeset, made by
+`bun run changeset`. Once on `main`, it goes into a "chore: version packages" pull
+request. Merging that one builds the disk image and releases it on GitHub.
+
+`bun run dmg` builds the same disk image here. It needs
+[uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.

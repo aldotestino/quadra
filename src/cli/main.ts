@@ -1,3 +1,4 @@
+import { version } from "../../package.json" with { type: "json" };
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, Layer, Logger, Option, Path, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
@@ -8,8 +9,6 @@ import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
-
-const VERSION = "0.1.0";
 
 const json = Flag.Boolean("json").pipe(
   Flag.withDescription("Print JSON instead of text"),
@@ -191,7 +190,7 @@ const status = Command.make(
   }),
 ).pipe(Command.withDescription("Print what the open window shows"));
 
-const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(VERSION))).pipe(
+const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(version))).pipe(
   Command.withDescription("Run the MCP server over stdin and stdout"),
 );
 
@@ -211,7 +210,7 @@ Command.make("buste-paga").pipe(
     status,
     mcp,
   ]),
-  Command.run({ version: VERSION }),
+  Command.run({ version }),
   // Standard output belongs to results and to the MCP protocol.
   Effect.catch((error) =>
     Console.error(`buste-paga: ${error.message}`).pipe(
