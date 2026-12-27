@@ -2,6 +2,7 @@ import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem } from "effect";
 import { defineApp } from "effect-gpui/build";
 import * as Cli from "effect-gpui/cli";
+import { version } from "./package.json" with { type: "json" };
 
 // Icons the toolkit's built-in set leaves out.
 const icons = ["circle", "zoom-in", "zoom-out", "fullscreen", "move-horizontal"];
@@ -19,7 +20,7 @@ const assets = Effect.gen(function* () {
 const app = defineApp({
   name: "Buste Paga",
   id: "ai.aldotestino.buste-paga",
-  version: "0.1.0",
+  version,
   entry: "src/app/main.ts",
   icon: "assets/icon.png",
   assets: () => Effect.runPromise(Effect.provide(assets, BunServices.layer)),

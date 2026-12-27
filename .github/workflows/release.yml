@@ -1,0 +1,82 @@
+name: Release
+
+# Every push to main:
+#   - with changesets: opens or updates the "chore: version packages" pull request.
+#   - without (that pull request was just merged): builds the disk image and
+#     releases it as v<version>, unless that version is out already.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+
+      - name: Open the version pull request
+        id: changesets
+        uses: changesets/action@v2
+        with:
+          version-script: bun run version-packages
+          commit-message: "chore: version packages"
+          pr-title: "chore: version packages"
+
+      - name: Find what to release
+        id: next
+        if: steps.changesets.outputs.has-changesets == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"
+          else
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  dmg:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/dmg.yml
+
+  # Last, so that a release never lacks its disk image.
+  publish:
+    needs: [version, dmg]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+          path: dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" dist/*.dmg --target "$GITHUB_SHA" \
+            --title "Buste Paga $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

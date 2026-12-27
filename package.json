@@ -9,6 +9,7 @@
     "start": "bun build.ts start",
     "check": "bun build.ts check",
     "install-app": "scripts/install.sh",
+    "dmg": "scripts/dmg.sh",
     "cli": "bun src/cli/main.ts",
     "test": "bun test && cd native && cargo test",
     "typecheck": "tsrs --noEmit",
@@ -16,6 +17,8 @@
     "lint:fix": "effect-tsgo --tsrs-lint oxlint --fix",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
+    "changeset": "changeset",
+    "version-packages": "changeset version && oxfmt",
     "prepare": "effect-tsgo patch --typescript --oxlint --tsrs"
   },
   "dependencies": {
@@ -23,6 +26,7 @@
     "effect-gpui": "0.5.1"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@effect/platform-bun": "4.2.1",
     "@effect/tsgo": "0.74.2",
     "@types/bun": "1.4.5",
