@@ -1,5 +1,12 @@
 # buste-paga
 
+## 0.2.0
+
+### Minor Changes
+
+- f798de0: The payslip folder is created when it's missing, and the settings can choose another one.
+- f798de0: The overview follows the net and each tax over time, by month, by year or added up, with the total of the whole period. Pointing at a line marks the month with a dot. A month's groups have the overview's colors, and so does the line highlighted in the PDF.
+
 ## 0.1.0
 
 ### Minor Changes
