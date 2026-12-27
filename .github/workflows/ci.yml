@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  # The native side only builds on a Mac: see dmg.yml.
+  # The native side only builds on a Mac. Its tests run before each release: see
+  # release.yml.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10

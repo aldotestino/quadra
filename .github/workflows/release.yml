@@ -54,10 +54,33 @@ jobs:
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
+  # Mac runners use up minutes ten times as fast, so this only runs for a release.
   dmg:
     needs: version
     if: needs.version.outputs.version != ''
-    uses: ./.github/workflows/dmg.yml
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: bun install --frozen-lockfile
+      - run: cargo test
+        working-directory: native
+      - run: scripts/dmg.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+          # It is compressed already.
+          compression-level: 0
+          retention-days: 7
 
   # Last, so that a release never lacks its disk image.
   publish:
