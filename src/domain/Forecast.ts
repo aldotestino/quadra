@@ -8,6 +8,18 @@ import { type Country, type Payslip, salaried, sum } from "./Payslip.ts";
 
 export type Profile = ItalianProfile | SpanishProfile;
 
+/** The years whose rules the forecast has. Later ones go on with the last. */
+interface Rules {
+  readonly first: number;
+  readonly last: number;
+  /** The last year whose rules are final. After it they come from a draft. */
+  readonly final: number;
+}
+export const RULES: Readonly<Record<Country, Rules>> = {
+  it: { first: 2026, last: 2026, final: 2026 },
+  es: { first: 2026, last: 2027, final: 2026 },
+};
+
 const from = (payslips: ReadonlyArray<Payslip>, country: Country) =>
   payslips.filter((slip) => slip.country === country);
 
