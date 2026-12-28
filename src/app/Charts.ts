@@ -12,12 +12,13 @@ import {
   euroRounded,
   euroSigned,
   monthName,
+  monthOnly,
   monthShort,
   monthTitle,
   number,
 } from "../domain/Format.ts";
 import type { Brief } from "../domain/Brief.ts";
-import { type Category, type Payslip, round, sum } from "../domain/Payslip.ts";
+import { type Category, monthKey, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { Message } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
 import { type H, small, swatch, toneOf } from "./Widgets.ts";
@@ -115,6 +116,10 @@ interface Options {
   readonly choose?: (key: string) => Message;
 }
 
+/** Whether a column starts a month. One with two payslips is named once. */
+const opensMonth = (slip: Payslip, previous: Payslip | undefined) =>
+  previous === undefined || monthKey(slip) !== monthKey(previous);
+
 const percent = (ratio: number) => `${ratio * 100}%` as const;
 
 /** Covers the element it's in, and shows the details when hovered. */
@@ -129,13 +134,14 @@ const hint = (h: H, title: string, details: ReadonlyArray<Detail>, note = "") =>
 const spoken = (title: string, details: ReadonlyArray<Detail>) =>
   [title, ...details.map(({ name, value }) => `${name}: ${value}`)].join("\n");
 
-/** Columns or a line, with one value per month, over a zero-based scale. */
+/** Columns or a line, with one value per payslip, over a zero-based scale. */
 export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, options: Options) => {
   const heights = months.map((month) => sum(month.parts.map((part) => part.value)));
   const scale = ticks(Math.max(...heights, options.limit?.value ?? 0));
   const max = scale.at(-1) ?? 1;
   const step = namesEvery(months.length, options.names);
-  const named = ({ slip }: Column) => (slip.month - 1) % step === 0;
+  const named = ({ slip }: Column, i: number) =>
+    opensMonth(slip, months[i - 1]?.slip) && (slip.month - 1) % step === 0;
   const first = months.findIndex(named);
 
   const choose = options.choose ?? ((key) => Message.ChoseMonth({ key }));
@@ -253,10 +259,14 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
             text_color: current ? theme.ink : theme.muted,
             ...(current && { font_bold: true }),
           })
-          .children(named(column) ? monthShort(slip) : ""),
+          .children(named(column, i) ? monthShort(slip) : ""),
         h.div
           .style({ font_semibold: true })
-          .children(i === first || slip.month === 1 ? String(slip.year) : ""),
+          .children(
+            i === first || (i > first && slip.year !== months[i - 1]?.slip.year)
+              ? String(slip.year)
+              : "",
+          ),
       );
   });
 
@@ -317,7 +327,7 @@ export const timeline = (
   const labelled = (i: number) => i === end || (pace === "month" && i === highest && end - i > 4);
   const step = namesEvery(points.length);
 
-  const columnOf = ({ months, slip, value }: Point) => {
+  const columnOf = ({ count, months, slip, value }: Point) => {
     const title = monthTitle(slip);
     const details: ReadonlyArray<Detail> = [
       { name: pace === "total" ? `${name} fin qui` : name, value: euro(value), color },
@@ -325,7 +335,7 @@ export const timeline = (
         ? []
         : [
             { name: "In media al mese", value: euro(value / months) },
-            { name: "Buste paga", value: String(months) },
+            { name: "Buste paga", value: String(count) },
           ]),
     ];
     return h.div
@@ -382,10 +392,14 @@ export const timeline = (
         text_color: theme.muted,
       })
       .children(
-        h.div.children((slip.month - 1) % step === 0 ? monthShort(slip) : ""),
+        h.div.children(
+          opensMonth(slip, points[i - 1]?.slip) && (slip.month - 1) % step === 0
+            ? monthShort(slip)
+            : "",
+        ),
         h.div
           .style({ font_semibold: true, text_color: theme.ink })
-          .children(i === 0 || slip.month === 1 ? String(slip.year) : ""),
+          .children(slip.year === points[i - 1]?.slip.year ? "" : String(slip.year)),
       ),
   );
 
@@ -419,7 +433,11 @@ const STACK: ReadonlyArray<{
   { name: "IRPEF", color: "irpef", categories: ["irpef", "yearEnd"] },
   { name: "Addizionali", color: "local", categories: ["local"] },
   { name: "730", color: "tax730", categories: ["tax730"] },
-  { name: "Restituzione bonus, altro", color: "one", categories: ["bonus", "other"] },
+  {
+    name: "Restituzioni, altro",
+    color: "one",
+    categories: ["bonus", "expenses", "tfr", "other"],
+  },
 ];
 
 const SPANISH_NAMES: Partial<Record<keyof Theme, string>> = { irpef: "IRPF", one: "Altro" };
@@ -780,7 +798,8 @@ export const waterfall = (
   const end = (slip: Payslip, net: number) =>
     row(
       "net",
-      `Netto di ${monthName(slip)}`,
+      // The year is only worth its room when it differs.
+      `Netto di ${from.year === to.year ? monthOnly(slip) : monthName(slip)}`,
       euro(net),
       theme.net,
       true,

@@ -128,7 +128,7 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
             .tooltip("Mese prima")
             .children(icon(h, "chevron-left", theme.ink)),
           h.row
-            .style({ w: 112, justify_center: true, text_size: 13, font_medium: true })
+            .style({ min_w: 112, justify_center: true, text_size: 13, font_medium: true })
             .children(monthTitle(from)),
           button(h, theme, "Mese dopo", Message.SteppedComparison({ by: 1 }), {
             quiet: true,

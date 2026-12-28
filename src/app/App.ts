@@ -3,7 +3,7 @@ import { Gpui } from "effect-gpui";
 import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
-import { euro, monthShort, monthTitle } from "../domain/Format.ts";
+import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
 import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
@@ -70,16 +70,16 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
         items_center: true,
         rounded: 8,
         text_size: 13,
+        line_height: "18px",
         ...(selected && { bg: theme.selected, font_medium: true }),
       })
       .children(
-        h.row
-          .style({ gap: 9 })
-          .children(
-            glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
-            h.div.children(name),
-          ),
-        h.div.style({ ...small, text_color: theme.muted }).children(value),
+        h.row.style({ gap: 9, flex_1: true, min_w: 0 }).children(
+          glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
+          // An employer's name can be long.
+          h.div.style({ min_w: 0, flex_1: true, truncate: true }).children(name),
+        ),
+        h.div.style({ ...small, flex_none: true, pl: 6, text_color: theme.muted }).children(value),
       );
 
   const shown = State.isMonthly(model.view) ? model.month : null;
@@ -159,7 +159,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
                 ...slips.map((slip) =>
                   entry(
                     slip.key,
-                    slip.reconciles ? monthShort(slip) : `${monthShort(slip)} ⚠︎`,
+                    `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}${slip.tag === null ? "" : `, ${slip.tag}`}`,
                     euro(netOf(slip)),
                     slip.key === shown,
                     Message.ChoseMonth({ key: slip.key }),
@@ -202,8 +202,8 @@ const banners = (h: H, theme: Theme, model: Model) => {
       border_color: color,
       text_size: 13,
     });
-  const months = model.replacements.flatMap(({ key }) => {
-    const slip = model.payslips.find((known) => known.key === key);
+  const months = model.replacements.flatMap(({ name }) => {
+    const slip = model.payslips.find((known) => known.file === name);
     return slip === undefined ? [] : monthTitle(slip);
   });
   const bad = model.notices.some((notice) => notice.tone === "bad");
@@ -337,7 +337,7 @@ const main = (h: H, theme: Theme, model: Model) => {
                 ? "Cartella, aspetto e collegamenti"
                 : model.view === "forecast"
                   ? "Una stima delle prossime buste paga, dalle tue e dalle regole fiscali"
-                  : `Da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()} · ${good} su ${model.payslips.length} tornano al centesimo`,
+                  : `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
     month &&

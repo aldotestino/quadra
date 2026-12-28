@@ -1,6 +1,14 @@
 import { fonteLimit, netOf, total } from "./Analysis.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
-import { type Category, type Item, type Payslip, round, sum } from "./Payslip.ts";
+import {
+  type Category,
+  type Item,
+  monthKey,
+  monthsIn,
+  type Payslip,
+  round,
+  sum,
+} from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
 // What the next payslips should say, worked out the way payroll does it. The rules
@@ -124,11 +132,11 @@ interface Year {
 const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fonte: 0, advance: 0 };
 
 const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
-  months: slips.length,
+  months: monthsIn(slips),
   gross: sum(slips.map((slip) => total(slip, "pay", "holiday"))),
   extra: -named(slips, /IVS agg/i),
   taxable: taxableOf(slips),
-  tax: -named(slips, /Ritenute IRPEF|IRPEF netta/i),
+  tax: -named(slips, /Ritenute IRPEF|IRPEF netta(?! TFR)/i),
   fonte: sum(slips.map((slip) => total(slip, "memoEmployer") - total(slip, "fonte"))),
   advance: -named(slips, /^Acconto addiz/i),
 });
@@ -222,7 +230,7 @@ export const forecast = (
     const items = [
       ...item("pay", "Stipendio", ral / SALARIES_PER_YEAR),
       ...item("pay", "13ma e 14ma Mensilita'", gross - ral / SALARIES_PER_YEAR),
-      ...item("bonus", "Bonus cuneo fiscale", bonus(income) * days),
+      ...item("bonus", "Bonus fiscali", bonus(income) * days),
       ...item("social", "Contributi INPS e fondo EST", -social),
       ...item("fonte", "Fon.Te.", -own),
       ...item("irpef", "IRPEF", -tax),
@@ -236,13 +244,15 @@ export const forecast = (
     );
     return {
       country: "it",
-      key: `${calendar}-${String(month).padStart(2, "0")}`,
+      key: monthKey({ year: calendar, month }),
       year: calendar,
       month,
       file: "",
       path: "",
       hash: "",
       pages: [],
+      employer: null,
+      tag: null,
       items,
       unknown: [],
       net,

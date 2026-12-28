@@ -18,14 +18,19 @@ export const MONTHS = [
 interface Period {
   readonly year: number;
   readonly month: number;
+  /** Tells apart the payslips of one month. */
+  readonly tag?: string | null;
 }
+
+const tagged = (name: string, { tag }: Period) => (tag == null ? name : `${name} (${tag})`);
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** `dicembre 2026` */
-export const monthName = ({ month, year }: Period) => `${MONTHS[month - 1]} ${year}`;
+/** `dicembre 2026`, or `dicembre 2026 (Acme)` when the month has more payslips. */
+export const monthName = (period: Period) =>
+  tagged(`${MONTHS[period.month - 1]} ${period.year}`, period);
 /** `dicembre` */
-export const monthOnly = ({ month }: Period) => MONTHS[month - 1] ?? "";
+export const monthOnly = (period: Period) => tagged(MONTHS[period.month - 1] ?? "", period);
 /** `Dicembre 2026` */
 export const monthTitle = (period: Period) => capitalize(monthName(period));
 /** `Dic` */
@@ -60,6 +65,8 @@ export const euro = (value: number) => `${number(value, 2, true)} €`;
 export const euroRounded = (value: number) => `${number(value, 0)} €`;
 /** `+49,88 €` */
 export const euroSigned = (value: number) => (value > 0 ? "+" : "") + euro(value);
+/** `12 mesi` */
+export const months = (count: number) => (count === 1 ? "1 mese" : `${count} mesi`);
 /** `151 ore` */
 export const hours = (value: number) => `${number(value, 0)} ore`;
 /** `10%` */

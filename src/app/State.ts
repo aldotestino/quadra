@@ -1,10 +1,10 @@
-import { netOf, read } from "../domain/Analysis.ts";
+import { before, netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
 import { forecast, italian, type Profile, profileOf } from "../domain/Forecast.ts";
-import { euro, monthTitle } from "../domain/Format.ts";
+import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
-import type { Payslip } from "../domain/Payslip.ts";
+import { type Payslip, sameEmployer } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
@@ -31,15 +31,14 @@ export const toggleYear = (model: Model, year: number): Model => ({
 export const isMonthly = (view: Model["view"]) =>
   view === "summary" || view === "changes" || view === "pdf";
 
-/** Selects a month and compares it with the one before it. */
+/** Selects a payslip and compares it with the one before it. */
 export const select = (model: Model, key: string): Model => {
-  const at = indexOf(model, key);
-  const slip = model.payslips[at];
+  const slip = model.payslips[indexOf(model, key)];
   if (slip === undefined) return model;
   return {
     ...(model.openYears.includes(slip.year) ? model : toggleYear(model, slip.year)),
     month: key,
-    compareWith: model.payslips[at - 1]?.key ?? null,
+    compareWith: before(model.payslips, slip)?.key ?? null,
     item: null,
     page: model.month === key ? model.page : 0,
     view: isMonthly(model.view) ? model.view : "changes",
@@ -108,7 +107,10 @@ export const stepComparison = (model: Model, by: number): Model => {
 
 export const yearAgo = (model: Model) => {
   const slip = selected(model);
-  return slip && model.payslips.find((s) => s.year === slip.year - 1 && s.month === slip.month);
+  const then = model.payslips.filter(
+    (other) => slip && other.year === slip.year - 1 && other.month === slip.month,
+  );
+  return then.find((other) => slip && sameEmployer(other, slip)) ?? then[0];
 };
 
 export const act = (model: Model, ...actions: ReadonlyArray<Omit<Action, "id">>): Model => ({
@@ -135,7 +137,7 @@ const announce = (added: ReadonlyArray<Payslip>): ReadonlyArray<Notice> => {
   return [
     {
       tone: odd === 0 ? "good" : "bad",
-      text: `${added.length} buste paga aggiunte, da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()}: ${odd === 0 ? "le voci tornano al centesimo" : `${odd} da controllare`}.`,
+      text: `${added.length} buste paga aggiunte, da ${monthName(first)} a ${monthName(last)}: ${odd === 0 ? "le voci tornano al centesimo" : `${odd} da controllare`}.`,
     },
   ];
 };

@@ -10,7 +10,16 @@ import {
 } from "./Format.ts";
 import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
-import { type Category, Payslip, round, sum } from "./Payslip.ts";
+import {
+  type Category,
+  isSame,
+  monthKey,
+  monthsIn,
+  Payslip,
+  round,
+  sameEmployer,
+  sum,
+} from "./Payslip.ts";
 
 /** Yearly limit for deductible pension contributions. */
 export const fonteLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
@@ -19,15 +28,16 @@ export const fonteLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
 const CATEGORIES = [
   ["pay", "Stipendio, con 13ª e 14ª"],
   ["holiday", "Festività non godute"],
-  ["expenses", "Rimborsi spese"],
-  ["bonus", "Bonus cuneo fiscale (L.207/24)"],
-  ["social", "Contributi INPS e fondo EST"],
+  ["expenses", "Rimborsi spese e buoni pasto"],
+  ["tfr", "TFR liquidato"],
+  ["bonus", "Bonus fiscali (L.207/24 e L.21/20)"],
+  ["social", "Contributi INPS e di categoria"],
   ["fonte", "Fon.Te., quota tua"],
   ["irpef", "IRPEF"],
-  ["yearEnd", "Conguaglio IRPEF di fine anno"],
+  ["yearEnd", "Conguaglio IRPEF"],
   ["local", "Addizionali regionale e comunale"],
   ["tax730", "Rate del 730"],
-  ["other", "Altro (non riconosciuto)"],
+  ["other", "Altro"],
 ] as const satisfies ReadonlyArray<readonly [Category, string]>;
 
 type Names = Partial<Record<Category, string>>;
@@ -95,7 +105,8 @@ export type Pace = typeof Pace.Type;
 
 export interface Point {
   readonly slip: Payslip;
-  /** How many payslips it adds up. */
+  /** How many payslips it adds up, and how many months they are about. */
+  readonly count: number;
   readonly months: number;
   readonly value: number;
 }
@@ -109,35 +120,68 @@ export const trend = (
   return payslips.map((slip, i) => {
     const value = measure(slip, what);
     sofar = round(sofar + value);
-    return pace === "total" ? { slip, months: i + 1, value: sofar } : { slip, months: 1, value };
+    return pace === "total"
+      ? { slip, count: i + 1, months: monthsIn(payslips.slice(0, i + 1)), value: sofar }
+      : { slip, count: 1, months: 1, value };
   });
 };
 
-/** The folder's payslips, one per month in order, and what needs attention. */
+/** The folder's payslips in order, and what needs attention. */
 export const Library = Schema.Struct({
   payslips: Schema.Array(Payslip),
   problems: Schema.Array(Schema.String),
 });
 export type Library = typeof Library.Type;
 
+/** Sorts payslips, and names the ones that share a month: whoever changes job, or has
+ * two, gets one from each employer. */
+const arrange = (found: ReadonlyArray<Payslip>): ReadonlyArray<Payslip> => {
+  // The earlier employer goes first, so the new one's payslip is the latest.
+  const orderOf = (slip: Payslip) => {
+    const months = found
+      .filter((other) => sameEmployer(other, slip))
+      .map(monthKey)
+      .sort();
+    // Without its ending, `2026-11` sorts before `2026-11-2`.
+    const file = slip.file.replace(/\.pdf$/i, "");
+    return [monthKey(slip), months[0], months.at(-1), file].join(" ");
+  };
+  const sorted = found
+    .map((slip) => ({ slip, order: orderOf(slip) }))
+    .sort((a, b) => (a.order < b.order ? -1 : 1))
+    .map(({ slip }) => slip);
+  return sorted.map((slip) => {
+    const together = sorted.filter((other) => monthKey(other) === monthKey(slip));
+    if (together.length === 1) return slip;
+    const place = together.indexOf(slip) + 1;
+    const name = slip.employer?.name ?? null;
+    const isAlone = together.filter((other) => other.employer?.name === name).length === 1;
+    return {
+      ...slip,
+      key: place === 1 ? slip.key : `${slip.key}-${place}`,
+      tag: name !== null && isAlone ? name : String(place),
+    };
+  });
+};
+
 export const read = (
   documents: ReadonlyArray<Document>,
   unreadable: ReadonlyArray<string>,
 ): Library => {
-  const byMonth = new Map<string, Payslip>();
+  const found: Array<Payslip> = [];
   const problems = unreadable.map((file) => `${file}: non è un PDF leggibile.`);
   for (const document of documents) {
     const slip = parse(document);
-    const same = slip && byMonth.get(slip.key);
+    const same = slip && found.find((other) => isSame(other, slip));
     if (slip === undefined) {
       problems.push(`${document.file}: non sembra una busta paga, quindi è stato ignorato.`);
     } else if (same) {
       problems.push(`${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`);
     } else {
-      byMonth.set(slip.key, slip);
+      found.push(slip);
     }
   }
-  const payslips = [...byMonth.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+  const payslips = arrange(found);
   payslips.forEach((slip, i) => {
     if (!slip.reconciles) {
       const printed = slip.net === null ? "non è leggibile" : `è ${euro(slip.net)}`;
@@ -156,6 +200,27 @@ export const read = (
     }
   });
   return { payslips, problems };
+};
+
+/** The payslip that one is compared with at first: its employer's in the month before, or
+ * else the one just before it. */
+export const before = (payslips: ReadonlyArray<Payslip>, slip: Payslip) => {
+  const earlier = payslips.slice(
+    0,
+    payslips.findIndex((other) => other.key === slip.key),
+  );
+  const last = earlier.findLast((other) => monthKey(other) !== monthKey(slip));
+  const own = earlier.find(
+    (other) =>
+      last !== undefined && monthKey(other) === monthKey(last) && sameEmployer(other, slip),
+  );
+  return own ?? earlier.at(-1);
+};
+
+/** The payslips of the last `count` months that have any. */
+export const lastMonths = (payslips: ReadonlyArray<Payslip>, count: number) => {
+  const first = [...new Set(payslips.map(monthKey))].slice(-count)[0];
+  return first === undefined ? [] : payslips.filter((slip) => monthKey(slip) >= first);
 };
 
 export const Change = Schema.Struct({
@@ -192,7 +257,9 @@ export const causeOf = (category: string, a: Payslip, b: Payslip) => {
         ? `La RAL è passata da ${euroRounded(a.ral)} a ${euroRounded(b.ral)}.`
         : "";
     case "yearEnd":
-      return "Succede una volta l'anno, quando l'IRPEF viene ricalcolata sull'intero anno.";
+      return "Succede a fine anno, o quando finisce il lavoro: l'IRPEF viene ricalcolata sull'intero anno.";
+    case "tfr":
+      return "È la liquidazione, pagata quando finisce il lavoro.";
     case "other":
       return "La busta paga contiene una voce che l'app non conosce ancora.";
     default:
@@ -207,9 +274,9 @@ const explain = (change: Change, a: Payslip, b: Payslip) => {
   const now = `${show(after)} ${inMonth(b)}`;
   const text =
     before === 0
-      ? `voce nuova (${now})`
+      ? `voce nuova, ${now}`
       : after === 0
-        ? `non c'è più (era ${was})`
+        ? `non c'è più, era ${was}`
         : `${was}, ${now}`;
   const cause = causeOf(category, a, b);
   return cause === "" ? `${text}.` : `${text}. ${cause}`;
@@ -298,7 +365,7 @@ export const years = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<YearTotal
     const add = (value: (slip: Payslip) => number) => sum(slips.map(value));
     return {
       year,
-      months: slips.length,
+      months: monthsIn(slips),
       categories: used.map(([category, label]) => ({
         category,
         label,

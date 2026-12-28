@@ -8,13 +8,14 @@ import {
   netOf,
   type YearTotals,
 } from "../domain/Analysis.ts";
-import { euro, euroSigned, hours, monthTitle, percent } from "../domain/Format.ts";
+import { euro, euroSigned, hours, months, monthTitle, percent } from "../domain/Format.ts";
 import { Country, type Payslip } from "../domain/Payslip.ts";
 
 /** One payslip without its lines. */
 export const Summary = Schema.Struct({
   month: Schema.String,
   country: Country,
+  employer: Schema.NullOr(Schema.String),
   net: Schema.Number,
   gross: Schema.Number,
   deductions: Schema.Number,
@@ -29,6 +30,7 @@ export type Summary = typeof Summary.Type;
 export const summarize = (slip: Payslip): Summary => ({
   month: slip.key,
   country: slip.country,
+  employer: slip.employer?.name ?? null,
   net: netOf(slip),
   gross: grossOf(slip),
   deductions: deductionsOf(slip),
@@ -60,7 +62,7 @@ export const list = (payslips: ReadonlyArray<Payslip>) =>
   table([
     ["Mese", "Netto", "Lordo", "Trattenute", "RAL", "Fon.Te.", "Ferie"],
     ...payslips.map((slip) => [
-      slip.key,
+      slip.tag === null ? slip.key : `${slip.key} (${slip.tag})`,
       euro(netOf(slip)),
       euro(grossOf(slip)),
       euro(deductionsOf(slip)),
@@ -107,7 +109,7 @@ export const comparison = (value: Comparison) =>
 
 export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
   table([
-    ["", ...values.map((year) => `${year.year} (${year.months} mesi)`)],
+    ["", ...values.map((year) => `${year.year} (${months(year.months)})`)],
     ...(values[0]?.categories ?? []).map(({ label }, i) => [
       label,
       ...values.map((year) => euro(year.categories[i]?.amount ?? 0)),
