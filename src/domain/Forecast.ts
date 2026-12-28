@@ -7,6 +7,7 @@ import {
   monthsIn,
   type Payslip,
   round,
+  salaried,
   sameEmployer,
   sum,
 } from "./Payslip.ts";
@@ -126,7 +127,7 @@ export const italian = (payslips: ReadonlyArray<Payslip>) =>
 
 /** The latest salary, pension contribution and town. */
 export const profileOf = (payslips: ReadonlyArray<Payslip>): Profile | undefined => {
-  const paid = payslips.findLast((slip) => slip.ral !== null);
+  const paid = salaried(payslips);
   return paid === undefined || paid.ral === null
     ? undefined
     : {
@@ -136,6 +137,12 @@ export const profileOf = (payslips: ReadonlyArray<Payslip>): Profile | undefined
         place: placeOf(payslips),
       };
 };
+
+/** What a month pays, and what December adds to it. */
+export const paydays = ({ ral, salaries }: Pick<Profile, "ral" | "salaries">) =>
+  salaries === SALARIES_PER_YEAR
+    ? { month: ral / 12, december: 0 }
+    : { month: ral / salaries, december: ral - (ral / salaries) * 12 };
 
 /** What the year has added up to. */
 interface Year {
@@ -191,8 +198,8 @@ export const forecast = (
 
     const monthly = ral / salaries;
     const spread = salaries === SALARIES_PER_YEAR;
-    const extraPay = spread ? ral / 12 - monthly : month === 12 ? ral - monthly * 12 : 0;
-    const gross = monthly + extraPay;
+    const usual = paydays(profile);
+    const gross = usual.month + (month === 12 ? usual.december : 0);
     const base = Math.round(gross);
     const pensionable = Math.min(base, Math.max(0, CEILING - year.gross));
     let extra = Math.min(pensionable, Math.max(0, base - Math.floor(THRESHOLD / 12))) * IVS_EXTRA;
@@ -252,7 +259,7 @@ export const forecast = (
         : [{ code: "", label, category, amount: round(amount), page: 0, y: 0 }];
     const items = [
       ...item("pay", "Stipendio", monthly),
-      ...item("pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", extraPay),
+      ...item("pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - monthly),
       ...item("bonus", "Bonus fiscali", bonus(income) * days),
       ...item("social", "Contributi INPS e fondo EST", -social),
       ...item("fonte", "Fon.Te.", -own),

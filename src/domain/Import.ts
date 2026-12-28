@@ -64,6 +64,8 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
         ok: false,
         text: `${slip.file}: non dice di quale azienda è, e a ${monthName(slip)} ce n'è più di una. È stato ignorato.`,
       });
+      // It would count as a twin of the month's other PDFs.
+      continue;
     } else if (existing) {
       // Keep the old file's name, so the payslip doesn't end up there twice.
       replacements.push({ key: existing.key, from: slip.path, name: existing.file });

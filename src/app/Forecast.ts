@@ -1,6 +1,6 @@
 import { fonte, fonteLimit, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
-import { netTotal } from "../domain/Forecast.ts";
+import { netTotal, paydays } from "../domain/Forecast.ts";
 import { euroRounded, monthName, monthTitle, number } from "../domain/Format.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
@@ -82,6 +82,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const { changed, months, own, profile, unchanged, wrong } = plan;
   const { place } = profile;
   const { search } = model.plan;
+  const usual = paydays(profile);
   const net = netTotal(months);
   const chosen = months.find((slip) => slip.key === model.ahead) ?? first;
 
@@ -134,7 +135,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
           unit: "€",
           note: wrong.ral
             ? "Scrivi un importo, come 45.000."
-            : `${euroRounded(profile.ral / 12)} lordi al mese`,
+            : `${euroRounded(usual.month)} lordi al mese${usual.december > 0 ? ", più la 13ª a dicembre" : ""}`,
           wrong: wrong.ral,
           change: (text) => Message.EditedSalary({ text }),
         }),

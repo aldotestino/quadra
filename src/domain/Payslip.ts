@@ -88,6 +88,13 @@ export const sameEmployer = (a: Payslip, b: Payslip) =>
   a.country === b.country &&
   (a.employer === null || b.employer === null || a.employer.id === b.employer.id);
 
+/** The last payslip that tells the salary of the last job. Undefined when only another
+ * employer's does, such as after a first month that isn't whole. */
+export const salaried = (payslips: ReadonlyArray<Payslip>) => {
+  const last = payslips.at(-1);
+  return last && payslips.findLast((slip) => slip.ral !== null && sameEmployer(slip, last));
+};
+
 /** Whether two payslips are the same one, such as a copy or a corrected version. */
 export const isSame = (a: Payslip, b: Payslip) => monthKey(a) === monthKey(b) && sameEmployer(a, b);
 
