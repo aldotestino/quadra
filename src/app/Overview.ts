@@ -7,7 +7,6 @@ import {
   type Measure,
   netOf,
   type Pace,
-  total,
   trend,
   years,
   yearsOf,
@@ -22,13 +21,27 @@ import {
   number,
   percent,
 } from "../domain/Format.ts";
-import { type Payslip, round } from "../domain/Payslip.ts";
+import { type Payslip, round, sum } from "../domain/Payslip.ts";
 import { columns, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
 import { card, cell, type H, heading, segments, small, space, swatch, toneOf } from "./Widgets.ts";
 
-/** The latest month at a glance: one card, on more lines when the window is narrow. */
+/** A chart's heading, with its latest value beside it. */
+const latestOf = (h: H, theme: Theme, title: string, note: string, value: string, detail: string) =>
+  h.div
+    .style({ flex: true, items_start: true, justify_between: true, gap: 16 })
+    .children(
+      heading(h, theme, title, note),
+      h.column
+        .style({ flex_none: true, items_end: true, gap: 3, whitespace_nowrap: true })
+        .children(
+          h.div.style({ text_size: 17, line_height: "20px", font_semibold: true }).children(value),
+          h.div.style({ ...small, text_color: theme.muted }).children(detail),
+        ),
+    );
+
+/** The latest month at a glance. */
 const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined) => {
   const part = (name: string, value: string, note: string, color: Color = theme.muted) =>
     h.column
@@ -40,7 +53,6 @@ const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined
         h.div.style({ ...small, text_color: color }).children(note),
       );
   const change = previous ? round(netOf(slip) - netOf(previous)) : 0;
-  const { fonteRate, leave, ral } = slip;
   const parts = [
     part(
       `Netto di ${monthOnly(slip)}`,
@@ -49,17 +61,6 @@ const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined
       toneOf(theme, change),
     ),
     part("Lordo", euro(grossOf(slip)), `${euro(deductionsOf(slip))} trattenuti`),
-    part("RAL", ral === null ? "–" : euroRounded(ral), "lordo mensile × 14"),
-    part(
-      "La tua quota Fon.Te.",
-      fonteRate === null ? "–" : percent(fonteRate),
-      `${euro(-total(slip, "fonte"))} al mese`,
-    ),
-    part(
-      "Ferie residue",
-      leave === null ? "–" : hours(leave),
-      leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
-    ),
   ];
   return card(h, theme)
     .style({ flex: true, flex_row: true, flex_wrap: true, gap: space.card })
@@ -68,37 +69,43 @@ const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined
 
 const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Theme]> = [
   ["net", "Netto", "net"],
-  ["taxes", "Tasse e contributi", "ink"],
+  ["taxes", "Tasse in tutto", "ink"],
   ["irpef", "IRPEF", "irpef"],
-  ["social", "Contributi INPS", "social"],
+  ["social", "Contributi", "social"],
   ["local", "Addizionali", "local"],
-  ["tax730", "Rate del 730", "tax730"],
+  ["tax730", "730", "tax730"],
 ];
 
 const PACES: ReadonlyArray<readonly [Pace, string]> = [
   ["month", "Mese per mese"],
-  ["year", "Anno per anno"],
   ["total", "Totale nel tempo"],
 ];
 
-/** The net and every tax: the total of all payslips, and a line for the chosen one. */
-const trends = (h: H, theme: Theme, model: Model) => {
-  const { pace, payslips } = model;
+const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
+  span === "all"
+    ? payslips
+    : span === "12"
+      ? payslips.slice(-12)
+      : payslips.filter((slip) => slip.year === Number(span));
+
+/** Where the money goes: everything stacked by month, or one amount as a line. */
+const money = (h: H, theme: Theme, model: Model) => {
+  const { pace } = model;
+  const payslips = inSpan(model.payslips, model.span);
   const [first, last] = [payslips[0], payslips.at(-1)];
   if (first === undefined || last === undefined) return h.div;
   const shown = MEASURES.flatMap(([measure, name, color]) => {
-    const points = trend(payslips, measure, pace);
-    const used = trend(payslips, measure, "month").some((point) => point.value !== 0);
+    const used = payslips.some((slip) => trend([slip], measure, "month")[0]?.value !== 0);
     const all = trend(payslips, measure, "total").at(-1)?.value ?? 0;
-    return used ? { measure, name, color: theme[color], points, all } : [];
+    return used ? { measure, name, color: theme[color], all } : [];
   });
-  const chosen = shown.find(({ measure }) => measure === model.measure) ?? shown[0];
-  if (chosen === undefined) return h.div;
+  const chosen = shown.find(({ measure }) => measure === model.measure);
+  const gross = sum(payslips.map(grossOf));
 
-  const tile = ({ all, color, measure, name }: (typeof shown)[number]) => {
-    const selected = measure === chosen.measure;
+  const tile = (measure: Measure | null, name: string, all: number, color: Color) => {
+    const selected = measure === (chosen?.measure ?? null);
     return h.button
-      .key(measure)
+      .key(name)
       .label(`${name}, ${euro(all)} in tutto`)
       .on("click", Message.ChoseMeasure({ measure }))
       .hover({ bg: theme.hover })
@@ -107,7 +114,7 @@ const trends = (h: H, theme: Theme, model: Model) => {
         flex_col: true,
         items_start: true,
         flex_1: true,
-        min_w: 132,
+        min_w: 118,
         gap: 2,
         px: 12,
         py: 10,
@@ -128,37 +135,59 @@ const trends = (h: H, theme: Theme, model: Model) => {
       );
   };
 
+  const spans = [
+    ["all", "Tutti"],
+    ["12", "Ultimi 12"],
+    ...yearsOf(model.payslips).map((y) => [`${y}`, `${y}`]),
+  ];
+  const months = payslips.length === 1 ? "1 busta paga" : `${payslips.length} buste paga`;
   return card(h, theme)
-    .key("trends")
+    .key("money")
     .children(
       h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
         heading(
           h,
           theme,
-          "Netto e tasse nel tempo",
-          `Totali di ${payslips.length} buste paga, da ${monthName(first)} a ${monthName(last)}.`,
+          "Dove vanno i soldi",
+          `Totali di ${months}, da ${monthName(first)} a ${monthName(last)}. Scegli un importo per seguirlo nel tempo.`,
         ),
         segments(
           h,
           theme,
-          PACES.map(([choice, name]) => ({
+          spans.map(([span = "", name = ""]) => ({
             name,
-            selected: pace === choice,
-            message: Message.ChosePace({ pace: choice }),
+            selected: model.span === span,
+            message: Message.ChoseSpan({ span }),
           })),
         ),
       ),
-      h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(shown.map(tile)),
-      timeline(h, theme, chosen.points, { name: chosen.name, color: chosen.color, pace }),
+      h.div
+        .style({ flex: true, flex_wrap: true, gap: space.controls })
+        .children(
+          tile(null, "Tutto il lordo", gross, theme.one),
+          ...shown.map(({ all, color, measure, name }) => tile(measure, name, all, color)),
+        ),
+      chosen !== undefined &&
+        h.row.children(
+          segments(
+            h,
+            theme,
+            PACES.map(([choice, name]) => ({
+              name,
+              selected: pace === choice,
+              message: Message.ChosePace({ pace: choice }),
+            })),
+          ),
+        ),
+      chosen === undefined
+        ? monthly(h, theme, payslips, null)
+        : timeline(h, theme, trend(payslips, chosen.measure, pace), {
+            name: chosen.name,
+            color: chosen.color,
+            pace,
+          }),
     );
 };
-
-const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
-  span === "all"
-    ? payslips
-    : span === "12"
-      ? payslips.slice(-12)
-      : payslips.filter((slip) => slip.year === Number(span));
 
 const fonteCard = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, year: number) => {
   const { limit, months, over, paid } = fonte(payslips, year);
@@ -166,10 +195,18 @@ const fonteCard = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, year: n
     over > 0 ? `${euro(over)} oltre il limite` : `${euro(-over)} sotto il limite`
   }.`;
   const slips = payslips.filter((slip) => slip.year === year);
+  const rate = slips.at(-1)?.fonteRate ?? null;
   return card(h, theme)
     .style({ flex_1: true, min_w: 0 })
     .children(
-      heading(h, theme, "Fon.Te. e limite deducibile", note),
+      latestOf(
+        h,
+        theme,
+        "Fon.Te. e limite deducibile",
+        note,
+        rate === null ? "–" : percent(rate),
+        "la tua quota",
+      ),
       columns(
         h,
         theme,
@@ -278,35 +315,11 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   const { payslips } = model;
   const latest = payslips.at(-1);
   if (latest === undefined) return h.div;
-  const spans = [
-    ["all", "Tutti"],
-    ["12", "Ultimi 12"],
-    ...yearsOf(payslips).map((y) => [`${y}`, `${y}`]),
-  ];
+  const { leave } = latest;
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     glance(h, theme, latest, payslips.at(-2)),
-    trends(h, theme, model),
-    card(h, theme).children(
-      h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
-        heading(
-          h,
-          theme,
-          "Dove vanno i soldi ogni mese",
-          "Netto e trattenute. Clicca un mese per vedere cosa è cambiato.",
-        ),
-        segments(
-          h,
-          theme,
-          spans.map(([span = "", name = ""]) => ({
-            name,
-            selected: model.span === span,
-            message: Message.ChoseSpan({ span }),
-          })),
-        ),
-      ),
-      monthly(h, theme, inSpan(payslips, model.span), null),
-    ),
+    money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(
       fonteCard(h, theme, payslips, latest.year),
       card(h, theme)
@@ -320,7 +333,14 @@ export const overview = (h: H, theme: Theme, model: Model) => {
         ),
     ),
     card(h, theme).children(
-      heading(h, theme, "Ore di ferie residue", "8 ore sono 1 giorno."),
+      latestOf(
+        h,
+        theme,
+        "Ore di ferie residue",
+        "8 ore sono 1 giorno.",
+        leave === null ? "–" : hours(leave),
+        leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
+      ),
       history(h, theme, payslips, "Ferie residue", (slip) => slip.leave, theme.social, hours),
     ),
     card(h, theme).children(heading(h, theme, "Totali per anno", ""), totals(h, theme, payslips)),

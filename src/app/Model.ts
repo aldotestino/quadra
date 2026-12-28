@@ -101,11 +101,13 @@ export const Model = Schema.Struct({
   openYears: Schema.Array(Schema.Number),
   /** Months in the overview's main chart: "all", "12" or a year. */
   span: Schema.String,
-  /** What the overview's line follows, and how. */
-  measure: Measure,
+  /** What the overview's chart follows, and how. Null is everything, stacked. */
+  measure: Schema.NullOr(Measure),
   pace: Pace,
   /** What the forecast assumes, as typed. Null follows the payslips. */
   plan: Plan,
+  /** Whether the comparison lists every line of the two payslips. */
+  allLines: Schema.Boolean,
   /** The forecast month in detail. Null is the first. */
   ahead: Schema.NullOr(Schema.String),
   /** Index of the line highlighted in the PDF. */
@@ -169,9 +171,10 @@ export const initial: Model = {
   compareWith: null,
   openYears: [],
   span: "all",
-  measure: "net",
+  measure: null,
   pace: "month",
   plan: NO_PLAN,
+  allLines: false,
   ahead: null,
   item: null,
   page: 0,
@@ -243,7 +246,7 @@ export const Message = UiSchema.TaggedEnum({
   SteppedComparison: { by: Schema.Number },
   ComparedYearAgo: {},
   ChoseSpan: { span: Schema.String },
-  ChoseMeasure: { measure: Measure },
+  ChoseMeasure: { measure: Schema.NullOr(Measure) },
   ChosePace: { pace: Pace },
   EditedSalary: { text: Schema.String },
   EditedFonte: { text: Schema.String },
@@ -251,6 +254,7 @@ export const Message = UiSchema.TaggedEnum({
   ChoseTown: { id: Schema.String },
   ClearedPlan: {},
   ChoseAhead: { key: Schema.String },
+  ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },
   ReachedPage: { page: Schema.Number },

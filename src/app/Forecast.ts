@@ -1,7 +1,7 @@
 import { fonte, fonteLimit, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { netTotal } from "../domain/Forecast.ts";
-import { euroRounded, monthName, monthOnly, monthTitle, number } from "../domain/Format.ts";
+import { euroRounded, monthName, monthTitle, number } from "../domain/Format.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
@@ -197,7 +197,6 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             comparable ? `${signed(gain)} ${reference.text}` : "",
             toneOf(theme, gain),
           ),
-          tile(`Netto di ${monthOnly(first)}`, euroRounded(netOf(first)), "la prossima busta paga"),
         ),
     ),
     card(h, theme).children(
@@ -213,7 +212,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       h,
       theme,
       `${monthTitle(chosen)}, dal lordo al netto`,
-      "Una stima: la busta paga vera può avere altre voci.",
+      "Una stima: la busta paga vera può avere altre voci. Passa su una voce per sapere cos'è.",
       brief(chosen),
     ),
     card(h, theme).children(

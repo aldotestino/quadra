@@ -434,6 +434,7 @@ export const App = Gpui.component({
       $.evolve({ compareWith: State.yearAgo($.model)?.key ?? $.model.compareWith }),
     ChoseSpan: ($, { span }) => $.evolve({ span }),
     ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
+    ToggledLines: ($) => $.evolve({ allLines: !$.model.allLines }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
     EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text } }),
     EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),
