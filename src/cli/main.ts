@@ -80,12 +80,15 @@ const compare = Command.make(
 
 const years = Command.make(
   "years",
-  { json },
-  Effect.fn("cli.years")(function* ({ json }) {
-    const value = yield* (yield* Payslips).years;
-    yield* print(Schema.Array(YearTotals), value, json, Output.yearTotals);
+  { year: Argument.Int("year").pipe(Argument.optional), json },
+  Effect.fn("cli.years")(function* ({ json, year }) {
+    const value = yield* (yield* Payslips).years(year);
+    const text = Option.isSome(year)
+      ? (values: typeof value) => values.map(Output.yearSplit).join("\n")
+      : Output.yearTotals;
+    yield* print(Schema.Array(YearTotals), value, json, text);
   }),
-).pipe(Command.withDescription("Print the totals of each year"));
+).pipe(Command.withDescription("Print the totals of each year, or of one year by employer"));
 
 const fonte = Command.make(
   "fonte",

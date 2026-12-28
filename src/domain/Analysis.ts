@@ -13,6 +13,7 @@ import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
 import {
   type Category,
+  Country,
   isSame,
   monthKey,
   monthsIn,
@@ -327,8 +328,7 @@ export const fonte = (payslips: ReadonlyArray<Payslip>, year: number): FonteYear
   return { year, limit, paid: paidSoFar, over: round(paidSoFar - limit), months };
 };
 
-export const YearTotals = Schema.Struct({
-  year: Schema.Number,
+const totals = {
   months: Schema.Number,
   categories: Schema.Array(
     Schema.Struct({ category: Schema.String, label: Schema.String, amount: Schema.Number }),
@@ -336,6 +336,25 @@ export const YearTotals = Schema.Struct({
   net: Schema.Number,
   fonteEmployer: Schema.Number,
   fonteTfr: Schema.Number,
+};
+
+/** What one employer paid in a year, with its country's names and only what it has. */
+export const EmployerTotals = Schema.Struct({
+  country: Country,
+  /** Numbered when another one of the year has the same name. */
+  employer: Schema.NullOr(Schema.String),
+  ...totals,
+  /** Null when its payslips never have it. */
+  fonteEmployer: Schema.NullOr(Schema.Number),
+  fonteTfr: Schema.NullOr(Schema.Number),
+});
+export type EmployerTotals = typeof EmployerTotals.Type;
+
+/** Every year has the same categories, so that they line up. */
+export const YearTotals = Schema.Struct({
+  year: Schema.Number,
+  ...totals,
+  employers: Schema.Array(EmployerTotals),
 });
 export type YearTotals = typeof YearTotals.Type;
 
@@ -343,24 +362,87 @@ export const yearsOf = (payslips: ReadonlyArray<Payslip>) => [
   ...new Set(payslips.map((slip) => slip.year)),
 ];
 
+/** Each employer's payslips, the earliest employer first. */
+const byEmployer = (payslips: ReadonlyArray<Payslip>) => {
+  const jobs: Array<[Payslip, ...Array<Payslip>]> = [];
+  for (const slip of payslips) {
+    // One that doesn't name its employer fits any of its country, so the whole job has to agree.
+    const job = jobs.findLast((slips) => slips.every((other) => sameEmployer(other, slip)));
+    if (job === undefined) jobs.push([slip]);
+    else job.push(slip);
+  }
+  return jobs;
+};
+
+const nameOf = (job: ReadonlyArray<Payslip>) =>
+  job.findLast((slip) => slip.employer?.name)?.employer?.name ?? null;
+
+const employersIn = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<EmployerTotals> => {
+  const jobs = byEmployer(payslips);
+  return jobs.map((job) => {
+    const name = nameOf(job);
+    const namesakes = jobs.filter((other) => nameOf(other) === name);
+    // A line of zero counts: it's there, unlike one that its payslips never have.
+    const has = (category: Category) =>
+      job.some((slip) => slip.items.some((item) => item.category === category));
+    const known = totalsOf(
+      job,
+      categoriesOf(job).filter(([category]) => has(category)),
+    );
+    return {
+      country: job[0].country,
+      employer:
+        name === null || namesakes.length === 1 ? name : `${name} (${namesakes.indexOf(job) + 1})`,
+      ...known,
+      fonteEmployer: has("memoEmployer") ? known.fonteEmployer : null,
+      fonteTfr: has("memoTfr") ? known.fonteTfr : null,
+    };
+  });
+};
+
+const totalsOf = (
+  payslips: ReadonlyArray<Payslip>,
+  categories: ReadonlyArray<readonly [Category, string]>,
+) => {
+  const add = (value: (slip: Payslip) => number) => sum(payslips.map(value));
+  return {
+    months: monthsIn(payslips),
+    categories: categories.map(([category, label]) => ({
+      category,
+      label,
+      amount: add((slip) => total(slip, category)),
+    })),
+    net: add(netOf),
+    fonteEmployer: add((slip) => total(slip, "memoEmployer")),
+    fonteTfr: add((slip) => total(slip, "memoTfr")),
+  };
+};
+
 export const years = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<YearTotals> => {
   const used = categoriesOf(payslips).filter(([category]) =>
     payslips.some((slip) => total(slip, category)),
   );
   return yearsOf(payslips).map((year) => {
     const slips = payslips.filter((slip) => slip.year === year);
-    const add = (value: (slip: Payslip) => number) => sum(slips.map(value));
     return {
       year,
-      months: monthsIn(slips),
-      categories: used.map(([category, label]) => ({
-        category,
-        label,
-        amount: add((slip) => total(slip, category)),
-      })),
-      net: add(netOf),
-      fonteEmployer: add((slip) => total(slip, "memoEmployer")),
-      fonteTfr: add((slip) => total(slip, "memoTfr")),
+      ...totalsOf(slips, used),
+      employers: employersIn(slips),
     };
   });
 };
+
+/** A year's categories, with what each employer paid of them and then the total. Null is
+ * for an employer that never has that category. */
+export const split = ({ categories, employers }: YearTotals) =>
+  categories.flatMap(({ amount, category, label }) => {
+    const own = employers.map((job) => job.categories.find((one) => one.category === category));
+    const [name, ...others] = new Set(own.flatMap((one) => (one ? [one.label] : [])));
+    return name === undefined
+      ? []
+      : {
+          // The common name is only for countries that disagree.
+          label: others.length === 0 ? name : label,
+          amounts: [...own.map((one) => one?.amount ?? null), amount],
+        };
+  });

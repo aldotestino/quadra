@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { stackOf, takenBy } from "../src/app/Charts.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
-import { before, lastMonths, read, total, trend, years } from "../src/domain/Analysis.ts";
+import { yearSplit } from "../src/cli/Output.ts";
+import { before, lastMonths, read, split, total, trend, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { forecast, profileOf } from "../src/domain/Forecast.ts";
 import { paydays } from "../src/domain/ForecastItaly.ts";
@@ -248,6 +249,45 @@ describe("two payslips in a month", () => {
     ]);
   });
 
+  test("splits the year by employer", () => {
+    const [april, , old, february] = move as [Document, Document, Document, Document];
+    const { payslips } = read(move, []);
+    expect(years(payslips)[0]?.employers).toMatchObject([
+      { country: "it", employer: "Vecchia", months: 2, net: 1600 },
+      { country: "it", employer: "Nuova Italia", months: 2, net: 1600 },
+    ]);
+    // One that doesn't say its employer goes with the job of its time.
+    const unnamed = [simple("Gennaio 2027"), simple("Maggio 2027")];
+    const some = read([february, old, april, ...unnamed], []).payslips;
+    expect(years(some)[0]?.employers).toMatchObject([
+      { employer: "Vecchia", months: 3 },
+      { employer: "Nuova Italia", months: 2 },
+    ]);
+  });
+
+  test("tells a zero from what an employer never has", () => {
+    const zeros = zucchetti({
+      month: "Febbraio 2027",
+      employer: OLD,
+      lines: [
+        pay("1.000,00"),
+        irpef("0,00"),
+        { code: "Z20001", label: "FONTE C/Ditta", amount: "0,00", at: "info" },
+        { code: "Z20002", label: "T.F.R. trasferito", amount: "0,00", at: "info" },
+      ],
+      net: "1.000,00",
+    });
+    const [year] = years(read([zeros, from(NEW, "Marzo 2027")], []).payslips);
+    if (year === undefined) throw new Error("no year");
+    expect(year.employers).toMatchObject([
+      { employer: "Vecchia", fonteEmployer: 0, fonteTfr: 0 },
+      { employer: "Nuova Italia", fonteEmployer: null, fonteTfr: null },
+    ]);
+    expect(split(year).at(-1)).toEqual({ label: "IRPEF", amounts: [0, -200, -200] });
+    const printed = yearSplit(year).split("\n");
+    expect(printed.find((line) => line.startsWith("TFR a Fon.Te."))).toMatch(/0,00.*–.*0,00/);
+  });
+
   test("still ignores a second version from the same employer", () => {
     const { payslips, problems } = read([...move, from(OLD, "Marzo 2027", "copia")], []);
     expect(payslips).toHaveLength(4);
@@ -260,6 +300,10 @@ describe("two payslips in a month", () => {
     const twin = from("11111111111 \nVecchia S.R.L.", "Febbraio 2027", "b");
     const { payslips } = read([from(OLD, "Febbraio 2027", "a"), twin], []);
     expect(payslips.map(monthTitle)).toEqual(["Febbraio 2027 (1)", "Febbraio 2027 (2)"]);
+    expect(years(payslips)[0]?.employers.map((job) => job.employer)).toEqual([
+      "Vecchia (1)",
+      "Vecchia (2)",
+    ]);
   });
 
   test("compares each with its employer's last one", () => {
