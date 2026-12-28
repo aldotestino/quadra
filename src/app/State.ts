@@ -5,7 +5,7 @@ import { euro, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import type { Payslip } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
-import type { Action, AgentId, DeelImport, Model, Notice, Settings } from "./Model.ts";
+import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
 
 // How the model changes. Pure functions, so tests need no window.
 
@@ -219,6 +219,12 @@ export const setAutoSync = (model: Model, on: boolean): Model =>
     act({ ...model, deel: { ...model.deel, auto: on, next: 0 } }, { type: "auto-sync", on }),
   );
 
+/** Adds a notice, unless it's already on screen. */
+const notify = (model: Model, notice: Notice): Model => ({
+  ...model,
+  notices: [...model.notices.filter((known) => known.text !== notice.text), notice],
+});
+
 const importFailed = (model: Model, { at, auto, error, lasting }: DeelImport): Model => {
   const text = error ?? "L'importazione da Deel non è riuscita.";
   const deel = {
@@ -231,12 +237,8 @@ const importFailed = (model: Model, { at, auto, error, lasting }: DeelImport): M
   // Being offline is no news. It tries again in an hour.
   if (!lasting) return { ...model, deel };
   const notice: Notice = { tone: "bad", text: `Sincronizzazione automatica: ${text}` };
-  const next = {
-    ...model,
-    // Forgets the login, so that the settings check it and show what to do.
-    deel: { ...deel, status: null },
-    notices: [...model.notices.filter((known) => known.text !== notice.text), notice],
-  };
+  // Forgets the login, so that the settings check it and show what to do.
+  const next = notify({ ...model, deel: { ...deel, status: null } }, notice);
   return model.view === "settings" ? checkDeel(next) : next;
 };
 
@@ -278,6 +280,36 @@ export const connectAgent = (model: Model, id: AgentId): Model =>
   model.connecting === null
     ? act({ ...model, connecting: id }, { type: "agent-connect", name: id })
     : model;
+
+export const checkUpdate = (model: Model): Model =>
+  model.update.busy === null
+    ? act({ ...model, update: { busy: "checking", found: null } }, { type: "update-check" })
+    : model;
+
+/** An update that worked never gets here: the app has restarted. */
+export const updateFinished = (model: Model, { current, error, found }: UpdateCheck): Model => {
+  if (error !== null) {
+    // The version on offer stays, to try again.
+    const next = { ...model, update: { ...model.update, busy: null } };
+    return notify(next, { tone: "bad", text: error });
+  }
+  const next = { ...model, update: { busy: null, found } };
+  return found === null
+    ? notify(next, { tone: "good", text: `Hai già l'ultima versione, la ${current}.` })
+    : next;
+};
+
+/** Restarting would cut an import short. */
+export const canUpdate = (model: Model) =>
+  model.update.found !== null && model.update.busy === null && !model.deel.importing;
+
+export const installUpdate = (model: Model): Model =>
+  canUpdate(model)
+    ? act({ ...model, update: { ...model.update, busy: "installing" } }, { type: "update-install" })
+    : model;
+
+export const dismissUpdate = (model: Model): Model =>
+  model.update.busy === null ? { ...model, update: { busy: null, found: null } } : model;
 
 /** Opens a view. The settings look for assistants, and check Deel unless it's
  * known to work. */

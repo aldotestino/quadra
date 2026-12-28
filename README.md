@@ -34,6 +34,22 @@ Needs Rust through `rustup`, which picks the version in
 `native/rust-toolchain.toml`. The app is signed for this Mac only, so macOS asks
 again for access to Documents after each install.
 
+## Updates
+
+"Cerca aggiornamenti…", in the Buste Paga menu, looks for a newer release. "Aggiorna e
+riavvia" downloads its disk image, checks it, replaces the app and opens it again
+(`native/src/update.rs`). The app only looks when asked.
+
+This repository is private, so it needs [GitHub's command](https://cli.github.com),
+signed in to an account that can see it. The app never sees the login:
+
+```bash
+brew install gh
+gh auth login
+```
+
+macOS may ask again for access to Documents after an update.
+
 ## Deel
 
 The settings can download payslips from Deel. This needs an employee (EOR)
@@ -58,6 +74,9 @@ the folder, or a replacement turned down, only comes back with "Importa buste pa
 
 - `↑` `↓`: previous and next month. `⌘1` `⌘2` `⌘3`: the three views. `⌘,`: settings.
 - On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
+- `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
+
+The menu bar has them too, except the arrows. They are set in `native/src/menu.rs`.
 
 ## Command line and MCP
 

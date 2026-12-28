@@ -9,11 +9,13 @@ mod deel;
 mod dropzone;
 mod hint;
 mod library;
+mod menu;
 mod pdf;
 mod settings;
 #[cfg(test)]
 mod tests;
 mod titlebar;
+mod update;
 mod viewer;
 
 use std::path::{Path, PathBuf};

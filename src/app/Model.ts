@@ -40,6 +40,8 @@ export const Action = Schema.Struct({
     "decline",
     "agents-check",
     "agent-connect",
+    "update-check",
+    "update-install",
   ]),
   path: Schema.optional(Schema.String),
   from: Schema.optional(Schema.String),
@@ -58,6 +60,17 @@ export const Notice = Schema.Struct({
   text: Schema.String,
 });
 export type Notice = typeof Notice.Type;
+
+/** A version newer than the one that is running. */
+export const Release = Schema.Struct({ version: Schema.String, url: Schema.String });
+/** What a check for updates found, or why it or an update failed. */
+export const UpdateCheck = Schema.Struct({
+  current: Schema.NullOr(Schema.String),
+  /** Null when there's nothing newer. */
+  found: Schema.NullOr(Release),
+  error: Schema.NullOr(Schema.String),
+});
+export type UpdateCheck = typeof UpdateCheck.Type;
 
 export const Controlled = Schema.Struct({ seq: Schema.Number, request: Request });
 
@@ -111,6 +124,11 @@ export const Model = Schema.Struct({
     checkedAt: Schema.NullOr(Schema.Number),
     next: Schema.Number,
   }),
+  update: Schema.Struct({
+    busy: Schema.NullOr(Schema.Literals(["checking", "installing"])),
+    /** The version on offer. */
+    found: Schema.NullOr(Release),
+  }),
   /** Null until the first check. */
   agents: Schema.NullOr(Agents),
   /** The assistant being connected. */
@@ -158,6 +176,7 @@ export const initial: Model = {
     checkedAt: null,
     next: 0,
   },
+  update: { busy: null, found: null },
   agents: null,
   connecting: null,
   waiting: null,
@@ -195,6 +214,7 @@ export const Message = UiSchema.TaggedEnum({
   FetchedFromDeel: DeelImport.fields,
   FinishedAction: FinishedAction.fields,
   FoundAgents: { agents: Agents },
+  FinishedUpdate: UpdateCheck.fields,
   ToldTime: { now: Schema.Number },
   Controlled: Controlled.fields,
   FailedEvent: { error: Schema.String },
@@ -230,5 +250,10 @@ export const Message = UiSchema.TaggedEnum({
   DismissedNotices: {},
   RevealedFile: {},
   OpenedFile: {},
+  OpenedFolder: {},
+  CheckedUpdate: {},
+  ConfirmedUpdate: {},
+  DismissedUpdate: {},
+  OpenedRelease: {},
 });
 export type Message = typeof Message.Type;

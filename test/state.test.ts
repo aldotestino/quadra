@@ -233,3 +233,27 @@ test("opens the latest year, and the year of a chosen month", () => {
   expect(older.openYears).toEqual([2026, 2025]);
   expect(State.toggleYear(older, 2026).openYears).toEqual([2025]);
 });
+
+test("offers a newer version, and keeps offering it when installing fails", () => {
+  const checking = State.checkUpdate(initial);
+  expect(checking.actions).toEqual([{ id: 1, type: "update-check" }]);
+  expect(State.checkUpdate(checking)).toBe(checking);
+
+  const found = { version: "0.3.0", url: "https://example.com" };
+  const offered = State.updateFinished(checking, { current: "0.2.0", found, error: null });
+  expect(offered).toMatchObject({ update: { busy: null, found }, notices: [] });
+  const importing = { ...offered, deel: { ...offered.deel, importing: true } };
+  expect(State.installUpdate(importing)).toBe(importing);
+
+  const installing = State.installUpdate(offered);
+  expect(installing.actions.at(-1)).toMatchObject({ type: "update-install" });
+  const failed = State.updateFinished(installing, { current: "0.2.0", found: null, error: "no" });
+  expect(failed).toMatchObject({ update: { busy: null, found }, notices: [{ tone: "bad" }] });
+});
+
+test("says when there's nothing newer, once", () => {
+  const check = (model: Model) =>
+    State.updateFinished(State.checkUpdate(model), { current: "0.2.0", found: null, error: null });
+  const model = check(check(initial));
+  expect(model.notices).toEqual([{ tone: "good", text: "Hai già l'ultima versione, la 0.2.0." }]);
+});

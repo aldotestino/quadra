@@ -4,6 +4,7 @@ import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthShort, monthTitle } from "../domain/Format.ts";
+import { MenuItem, messageOf } from "./Menu.ts";
 import {
   Agents,
   DeelImport,
@@ -14,6 +15,7 @@ import {
   Message,
   Model,
   Settings,
+  UpdateCheck,
 } from "./Model.ts";
 import { changes, pdf } from "./Month.ts";
 import { overview } from "./Overview.ts";
@@ -29,6 +31,8 @@ const onSettings = receive(Settings, (saved) => Message.LoadedSettings(saved));
 const onDeel = receive(DeelStatus, (status) => Message.LoadedDeel(status));
 const onDeelImport = receive(DeelImport, (result) => Message.FetchedFromDeel(result));
 const onAgents = receive(Agents, (agents) => Message.FoundAgents({ agents }));
+const onMenu = receive(MenuItem, (item) => messageOf[item]);
+const onUpdate = receive(UpdateCheck, (check) => Message.FinishedUpdate(check));
 const onClock = receive(Schema.Number, (now) => Message.ToldTime({ now }));
 const onLibrary = receive(LoadedLibrary, (library) => Message.LoadedLibrary(library));
 const onOffered = receive(Extraction, (files) => Message.OfferedFiles(files));
@@ -192,7 +196,32 @@ const banners = (h: H, theme: Theme, model: Model) => {
     return slip === undefined ? [] : monthTitle(slip);
   });
   const bad = model.notices.some((notice) => notice.tone === "bad");
+  const { busy, found } = model.update;
   return [
+    (busy !== null || found !== null) &&
+      banner(theme.net)
+        .key("update")
+        .children(
+          h.div
+            .style({ flex_1: true, min_w: 0 })
+            .children(
+              found === null
+                ? "Cerco aggiornamenti…"
+                : busy === "installing"
+                  ? `Scarico Buste Paga ${found.version}. Quando è pronta, l'app si riavvia.`
+                  : `È disponibile Buste Paga ${found.version}.`,
+            ),
+          found !== null &&
+            busy === null &&
+            h.row.style({ gap: space.controls }).children(
+              button(h, theme, "Novità", Message.OpenedRelease()).children("Novità"),
+              button(h, theme, "Non ora", Message.DismissedUpdate()).children("Non ora"),
+              button(h, theme, "Aggiorna e riavvia", Message.ConfirmedUpdate(), {
+                primary: true,
+                disabled: !State.canUpdate(model),
+              }).children("Aggiorna e riavvia"),
+            ),
+        ),
     model.replacements.length > 0 &&
       banner(theme.local)
         .key("replace")
@@ -361,6 +390,7 @@ export const App = Gpui.component({
     LoadedDeel: ($, status) => State.deelChecked($.model, status),
     FetchedFromDeel: ($, result) => State.deelImported($.model, result),
     FoundAgents: ($, { agents }) => $.evolve({ agents, connecting: null }),
+    FinishedUpdate: ($, check) => State.updateFinished($.model, check),
     ToldTime: ($, { now }) => State.told($.model, now),
     FinishedAction: ($, { error, id }) => State.finished($.model, id, error),
     Controlled: ($, { request, seq }) => {
@@ -396,6 +426,14 @@ export const App = Gpui.component({
     CopiedText: ($, { text }) => State.act({ ...$.model, copied: text }, { type: "copy", text }),
     RequestedFiles: ($) => State.act($.model, { type: "choose" }),
     RequestedFolder: ($) => State.act($.model, { type: "choose-folder" }),
+    OpenedFolder: ($) => State.act($.model, { type: "open", path: $.model.folder }),
+    CheckedUpdate: ($) => State.checkUpdate($.model),
+    ConfirmedUpdate: ($) => State.installUpdate($.model),
+    DismissedUpdate: ($) => State.dismissUpdate($.model),
+    OpenedRelease: ($) => {
+      const release = $.model.update.found;
+      return release ? State.act($.model, { type: "open", path: release.url }) : $.model;
+    },
     ConfirmedReplacements: ($) => State.replace($.model),
     CancelledReplacements: ($) => State.decline($.model),
     DismissedNotices: ($) => $.evolve({ notices: [] }),
@@ -423,6 +461,8 @@ export const App = Gpui.component({
       .on("deel", onDeel)
       .on("deel-imported", onDeelImport)
       .on("agents", onAgents)
+      .on("menu", onMenu)
+      .on("update", onUpdate)
       .on("clock", onClock)
       .on("done", onDone)
       .on("control", onControl)
@@ -432,51 +472,11 @@ export const App = Gpui.component({
             .id("finestra")
             .tabStop(false)
             .focused(true)
-            .keys({
-              keys: [
-                "up",
-                "down",
-                "cmd-o",
-                "cmd-1",
-                "cmd-2",
-                "cmd-3",
-                "cmd-,",
-                "cmd-=",
-                "cmd-+",
-                "cmd-shift-=",
-                "cmd--",
-                "cmd-0",
-                "cmd-9",
-              ],
-            })
-            .on("key_down", ({ keystroke }) => {
-              switch (keystroke) {
-                case "up":
-                  return Message.SteppedMonth({ by: 1 });
-                case "down":
-                  return Message.SteppedMonth({ by: -1 });
-                case "cmd-1":
-                  return Message.ChoseView({ view: "overview" });
-                case "cmd-2":
-                  return Message.ChoseView({ view: "changes" });
-                case "cmd-3":
-                  return Message.ChoseView({ view: "pdf" });
-                case "cmd-=":
-                case "cmd-+":
-                case "cmd-shift-=":
-                  return Message.Zoomed({ by: 1 });
-                case "cmd--":
-                  return Message.Zoomed({ by: -1 });
-                case "cmd-0":
-                  return Message.ChoseFit({ fit: "page" });
-                case "cmd-9":
-                  return Message.ChoseFit({ fit: "width" });
-                case "cmd-,":
-                  return Message.ChoseView({ view: "settings" });
-                default:
-                  return Message.RequestedFiles();
-              }
-            })
+            // The other shortcuts are in the menu bar.
+            .keys({ keys: ["up", "down"] })
+            .on("key_down", ({ keystroke }) =>
+              Message.SteppedMonth({ by: keystroke === "up" ? 1 : -1 }),
+            )
             .style({
               size_full: true,
               flex: true,
