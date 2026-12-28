@@ -1,5 +1,11 @@
 # buste-paga
 
+## 0.5.0
+
+### Minor Changes
+
+- d92f1d8: Spanish payslips from Deel work too, on their own or in the same folder as Italian ones. Each kind keeps its own names, and what only Italian payslips have, such as Fon.Te., stays out of the Spanish ones. "Previsione" still follows only the Italian rules, so it's off when the latest payslip is Spanish.
+
 ## 0.4.0
 
 ### Minor Changes
