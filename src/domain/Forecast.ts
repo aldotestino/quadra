@@ -1,7 +1,7 @@
 import { netOf } from "./Analysis.ts";
 import { forecastItaly, type ItalianProfile, italianProfile } from "./ForecastItaly.ts";
 import { forecastSpain, type SpanishProfile, spanishProfile } from "./ForecastSpain.ts";
-import type { After } from "./Expected.ts";
+import type { After, Expected } from "./Expected.ts";
 import { type Country, type Payslip, salaried, sum } from "./Payslip.ts";
 
 // What the next payslips should say, worked out the way each country's payroll does it.
@@ -43,7 +43,7 @@ const run = (
   after: After,
   profile: Profile,
   months: number,
-): ReadonlyArray<Payslip> => {
+): ReadonlyArray<Expected> => {
   switch (profile.country) {
     case "it":
       return forecastItaly(payslips, after, profile, months);
@@ -61,7 +61,7 @@ export const forecast = (
   payslips: ReadonlyArray<Payslip>,
   profile: Profile,
   months = 12,
-): ReadonlyArray<Payslip> => {
+): ReadonlyArray<Expected> => {
   const last = payslips.at(-1);
   if (last === undefined) return [];
   if (last.country === profile.country) {
@@ -70,6 +70,20 @@ export const forecast = (
   const settling = SETTLING_YEARS * 12 + last.month;
   const start = { year: last.year - SETTLING_YEARS - 1, month: 12 };
   return run([], start, profile, settling + months).slice(settling);
+};
+
+export const costTotal = (months: ReadonlyArray<Expected>) => sum(months.map(({ cost }) => cost));
+
+/** The yearly salary, to the euro, that costs the company as much in the same months. */
+export const salaryCosting = (cost: number, payslips: ReadonlyArray<Payslip>, profile: Profile) => {
+  let ral = cost;
+  // The cost is almost proportional to the salary, so a few steps come close.
+  for (let step = 0; step < 20; step++) {
+    const found = costTotal(forecast(payslips, { ...profile, ral }));
+    if (found === 0 || Math.abs(found - cost) < 0.1) break;
+    ral *= cost / found;
+  }
+  return Math.round(ral);
 };
 
 export const netTotal = (payslips: ReadonlyArray<Payslip>) => sum(payslips.map(netOf));

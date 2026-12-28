@@ -1,7 +1,14 @@
 import { before, netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
-import { forecast, type Profile, profileOf, sameProfile } from "../domain/Forecast.ts";
+import {
+  costTotal,
+  forecast,
+  type Profile,
+  profileOf,
+  salaryCosting,
+  sameProfile,
+} from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
@@ -63,14 +70,14 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
  * number counts as no change. */
 export const planned = (model: Model) => {
   const { payslips } = model;
-  const { country, fonte, ral, regime, town } = model.plan;
+  const { country, fonte, keeps, ral, regime, town } = model.plan;
   const own = profileOf(payslips);
   /** What the payslips say, in the chosen country. */
   const start = profileOf(payslips, country ?? own?.country);
   if (own === undefined || start === undefined) return undefined;
   const salary = typed(ral, 1_000_000, false);
   const rate = typed(fonte, 50, true);
-  const profile: Profile =
+  const chosen: Profile =
     start.country === "it"
       ? {
           ...start,
@@ -79,6 +86,11 @@ export const planned = (model: Model) => {
           place: (town === null ? undefined : placeById(town)) ?? start.place,
         }
       : { ...start, ral: salary ?? start.ral, regime: regime ?? start.regime };
+  const unchanged = forecast(payslips, own);
+  const profile =
+    keeps === "cost" && chosen.country !== own.country
+      ? { ...chosen, ral: salaryCosting(costTotal(unchanged), payslips, chosen) }
+      : chosen;
   return {
     own,
     profile,
@@ -88,7 +100,7 @@ export const planned = (model: Model) => {
       fonte: profile.country === "it" && fonte !== null && rate === undefined,
     },
     months: forecast(payslips, profile),
-    unchanged: forecast(payslips, own),
+    unchanged,
   };
 };
 export type Planned = NonNullable<ReturnType<typeof planned>>;

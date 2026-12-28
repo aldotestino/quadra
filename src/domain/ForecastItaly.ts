@@ -1,5 +1,5 @@
 import { fonteLimit, total } from "./Analysis.ts";
-import { type After, expected, monthAfter } from "./Expected.ts";
+import { type After, type Expected, expected, monthAfter } from "./Expected.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
 import { monthsIn, type Payslip, round, salaried, sameEmployer, sum } from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
@@ -30,6 +30,20 @@ const CEILING = 122_295;
 const FUNDS = 0.003 + 0.0026667;
 const EST = 2;
 const FONTE_EMPLOYER = 0.0155;
+/** The employer's IVS, up to the ceiling: 33% less the employee's. */
+const EMPLOYER_IVS = 0.2381;
+/** The employer's other contributions, in the "terziario": NASpI, illness, maternity,
+ * CUAF, and two thirds of FIS and CIGS. They come from INPS circulars 50 and 53 of 2024. */
+const EMPLOYER_OTHERS = 0.0131 + 0.003 + 0.0244 + 0.0024 + 0.0068 + 0.0053333 + 0.006;
+/** What large companies save because the TFR leaves them, for a fund or for INPS. They
+ * don't pay the TFR's "fondo di garanzia" either: INPS circular 12 of 2026. */
+const TFR_RELIEF = 0.0028;
+/** INAIL for office work in the "terziario", from its circular 38 of 2025. */
+const INAIL = 0.004;
+const EST_EMPLOYER = 13;
+/** The "contributo di solidarietà" on what the employer gives to pension and health
+ * funds, but not on the TFR: INPS circular 98 of 2007. */
+const FUNDS_LEVY = 0.1;
 const REGIONAL_RATES = 11;
 const ADVANCE_RATES = 9;
 const ADVANCE_FROM = 3;
@@ -121,6 +135,9 @@ export const italianProfile = (ral: number, payslips: ReadonlyArray<Payslip>): I
   place: placeOf(payslips),
 });
 
+/** What is set aside for the end of the job, on some gross pay. */
+export const tfrOn = (gross: number, base = gross) => gross / 13.5 - base * 0.005;
+
 /** What a month pays, and what December adds to it. */
 export const paydays = ({ ral, salaries }: Pick<ItalianProfile, "ral" | "salaries">) =>
   salaries === SALARIES_PER_YEAR
@@ -157,7 +174,7 @@ export const forecastItaly = (
   after: After,
   profile: ItalianProfile,
   months: number,
-): ReadonlyArray<Payslip> => {
+): ReadonlyArray<Expected> => {
   const last = payslips.at(-1);
   const { fonteRate, place, ral, salaries } = profile;
   const inYear = (year: number) => (last === undefined ? [] : countedBy(last, payslips, year));
@@ -175,7 +192,7 @@ export const forecastItaly = (
       ? -total(last, "local")
       : undefined;
 
-  return Array.from({ length: months }, (_, i): Payslip => {
+  return Array.from({ length: months }, (_, i): Expected => {
     const { month, year: calendar } = monthAfter(after, i + 1);
     if (month === 1) {
       past = { taxable: year.taxable, advance: year.advance };
@@ -197,7 +214,13 @@ export const forecastItaly = (
 
     const own = round((gross * fonteRate) / 100);
     const employer = fonteRate > 0 ? round(gross * FONTE_EMPLOYER) : 0;
-    const tfr = fonteRate > 0 ? round(gross / 13.5 - base * 0.005) : 0;
+    const tfr = fonteRate > 0 ? round(tfrOn(gross, base)) : 0;
+    const cost =
+      gross +
+      Math.min(gross, Math.max(0, CEILING - year.gross)) * EMPLOYER_IVS +
+      gross * (EMPLOYER_OTHERS - TFR_RELIEF + INAIL) +
+      (EST_EMPLOYER + employer) * (1 + FUNDS_LEVY) +
+      tfrOn(gross);
     const paid = year.fonte + own + employer;
     const limit = fonteLimit(calendar);
     // Over the limit both shares are taxed, the employer's too.
@@ -248,6 +271,7 @@ export const forecastItaly = (
         salaries,
         fonteRate: fonteRate === 0 ? null : fonteRate,
         taxable: round(year.taxable),
+        cost,
       },
       [
         ["pay", "Stipendio", monthly],
