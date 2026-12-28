@@ -174,7 +174,9 @@ export const read = (
     const slip = parse(document);
     const same = slip && found.find((other) => isSame(other, slip));
     if (slip === undefined) {
-      problems.push(`${document.file}: non sembra una busta paga, quindi è stato ignorato.`);
+      problems.push(
+        `${document.file}: non sembra una busta paga italiana o spagnola, quindi è stato ignorato.`,
+      );
     } else if (same) {
       problems.push(`${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`);
     } else {

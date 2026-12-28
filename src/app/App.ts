@@ -277,7 +277,10 @@ const empty = (h: H, theme: Theme, model: Model) => {
       ]
     : model.folderError !== null
       ? ["Non riesco a leggere la cartella", `${model.folder}: ${model.folderError}`]
-      : ["Nessuna busta paga", `Trascina qui un PDF. Verrà copiato in ${model.folder}.`];
+      : [
+          "Nessuna busta paga",
+          `Trascina qui il PDF di una busta paga italiana o spagnola. Verrà copiato in ${model.folder}.`,
+        ];
   return h.column
     .style({ flex_1: true, items_center: true, justify_center: true })
     .children(

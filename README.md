@@ -54,7 +54,8 @@ macOS may ask again for access to Documents after an update.
 ## Countries
 
 Italian payslips are read in Zucchetti's, Teamsystem's and SAP's ("Libro unico del
-lavoro") layouts, and Spanish ones in Deel's. A folder can have all of them. Spanish payslips have no forecast yet, no holiday hours,
+lavoro") layouts, and Spanish ones in Deel's. A folder can have all of them. The app
+refuses any other payslip, and says so. Spanish payslips have no forecast yet, no holiday hours,
 and a yearly salary only for whole months with the "pagas extra" spread over the year.
 
 ## Two payslips in a month

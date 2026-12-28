@@ -42,7 +42,10 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
   for (const document of files.documents) {
     const slip = parse(document);
     if (slip === undefined) {
-      notes.push({ ok: false, text: `${document.file}: non sembra una busta paga.` });
+      notes.push({
+        ok: false,
+        text: `${document.file}: non sembra una busta paga italiana o spagnola.`,
+      });
       continue;
     }
     const existing = payslips.find((known) => isSame(known, slip));
