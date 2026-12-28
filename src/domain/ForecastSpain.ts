@@ -61,6 +61,8 @@ export const contributions = (pay: number, year: number) => {
 
 const SPECIAL_RATE = 24;
 const HIGHEST_RATE = 47;
+/** Over 600,000 a year from one employer, the special regime takes the highest rate. */
+const SPECIAL_RATES = [SPECIAL_RATE, HIGHEST_RATE];
 
 /** The special regime's tax on what one employer pays in a year. */
 const specialTax = (paid: number) =>
@@ -113,11 +115,11 @@ const ordinaryTax = (gross: number, social: number, year: number) => {
 export const spanishProfile = (ral: number, payslips: ReadonlyArray<Payslip>): SpanishProfile => ({
   country: "es",
   ral,
-  // The ordinary rate depends on the income, so it's hardly ever this one.
-  regime:
-    payslips.findLast((slip) => slip.taxRate !== null)?.taxRate === SPECIAL_RATE
-      ? "special"
-      : "ordinary",
+  // The ordinary rate depends on the income. It's hardly ever 24%, and then both come to
+  // the same, and it's always under the highest one.
+  regime: SPECIAL_RATES.includes(payslips.findLast((slip) => slip.taxRate !== null)?.taxRate ?? 0)
+    ? "special"
+    : "ordinary",
   telework: sum(
     (payslips.at(-1)?.items ?? [])
       .filter((item) => item.category === "pay" && TELEWORK.test(item.label))

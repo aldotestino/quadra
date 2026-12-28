@@ -166,6 +166,13 @@ describe("forecast", () => {
     expect(november).toBeCloseTo(60_060 * 0.47, 2);
   });
 
+  test("knows the special regime by its higher rate too", () => {
+    const { months, own } = plan(load(nomina("Diciembre 2026", "2848,20", "47.00")));
+    expect(own).toMatchObject({ regime: "special" });
+    // The limit starts again in January.
+    expect(months[0]?.taxRate).toBe(24);
+  });
+
   test("works out the ordinary rate like the tax agency", () => {
     const rate = (ral: number) => {
       const slips = plan(load(nomina("Diciembre 2026", "1000,00", "20.00")), {
