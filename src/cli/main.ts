@@ -15,7 +15,9 @@ const json = Flag.Boolean("json").pipe(
   Flag.withDefault(false),
 );
 const month = Argument.String("month").pipe(
-  Argument.withDescription("A month, written YYYY-MM. The latest by default"),
+  Argument.withDescription(
+    "A month, written YYYY-MM, or YYYY-MM-2 for its second payslip. The latest by default",
+  ),
   Argument.optional,
 );
 

@@ -35,14 +35,18 @@ export const zucchetti = (options: {
   readonly net: string;
   readonly hash?: string;
   readonly file?: string;
+  /** Its tax number and name. */
+  readonly employer?: string;
+  readonly rows?: ReadonlyArray<Row>;
 }): Document => ({
   file: options.file ?? "cedolino.pdf",
   path: `/tmp/${options.file ?? "cedolino.pdf"}`,
   hash: options.hash ?? options.month,
   pages: [{ width: 595, height: 842 }],
-  text: `ZUCCHETTI\n${options.month}\nTOTALE 1.000,00000`,
+  text: `ZUCCHETTI\n${options.employer ?? ""}\n${options.month}\nTOTALE 1.000,00000`,
   rows: [
     ...rowsOf(options.lines, zucchettiEdge),
+    ...(options.rows ?? []),
     { page: 0, y: 100, tokens: [token(`${options.net} €`, PAY)] },
   ],
 });
@@ -80,14 +84,81 @@ export const fonte = (amount: string, rate: string): Line => ({
   extra: [`${rate} %`],
 });
 
-export const simple = (month: string, hash = month, file?: string) =>
+export const simple = (month: string, hash = month, file?: string, employer?: string) =>
   zucchetti({
     month,
     hash,
     lines: [pay("1.000,00"), irpef("200,00")],
     net: "800,00",
     ...(file !== undefined && { file }),
+    ...(employer !== undefined && { employer }),
   });
+
+/** Zucchetti's holiday hours: there, earned, taken and left, with an empty one left out. */
+export const holidays = (...hours: ReadonlyArray<string | undefined>): Row => ({
+  page: 0,
+  y: 120,
+  tokens: [
+    ...[155, 221, 285, 349].flatMap((edge, i) => {
+      const text = hours[i];
+      return text === undefined ? [] : [token(text, edge)];
+    }),
+    token("ORE", 389),
+  ],
+});
+
+interface SapOptions {
+  /** `MM/YYYY`. */
+  readonly month: string;
+  readonly lines: ReadonlyArray<Line>;
+  /** What the boxes below the lines say. */
+  readonly inps: string;
+  readonly tax: string;
+  readonly taxes: string;
+  readonly settlement?: string;
+  readonly tfrTax?: string;
+  readonly regional?: string;
+  readonly rounding?: readonly [string, string];
+  /** Holiday hours left, or null when that row is empty. */
+  readonly left?: string | null;
+  readonly net: string;
+}
+
+/** SAP's layout, with contributions and taxes in boxes. */
+export const sap = (options: SapOptions): Document => {
+  const cells = (...all: ReadonlyArray<readonly [string | undefined, number]>) =>
+    all.flatMap(([text, x1]) => (text === undefined ? [] : [token(text, x1)]));
+  const rows = [
+    cells(["Imponibile", 75], ["Contributi", 141], ["Ctr IVS 1%", 194], ["TRATTENUTE", 471]),
+    cells(["V M", 27], ["1.000,00", 71], [options.inps, 141]),
+    cells(["D C", 27], [options.inps, 480]),
+    cells(["Prev.Comp.C/Dip Prev.Comp.C/Az.", 167], ["Irpef TFR/Antic", 419]),
+    cells(["P M", 27], [options.tfrTax, 409]),
+    cells(["Imp. IRPEF", 75], ["Irpef Lorda", 132], ["IRPEF Netta", 331]),
+    cells(["I M", 27], ["900,00", 75], [options.tax, 326], ["FISCALI", 462]),
+    // A long amount touches the name of its row.
+    [token("S A 10.900,00", 75)],
+    cells(["C C", 27], [options.settlement, 331], [options.taxes, 480]),
+    cells(["Add.Reg.AP", 75], ["Add.Reg.AC", 128], ["TOTALE", 463]),
+    cells(["E M", 27], [options.regional, 67], ["TRATTENUTE", 471]),
+    cells(["IBAN", 40], ["EUR", 296], [options.net, 366], ["ARR.MESE PREC", 471]),
+    cells([options.rounding?.[0], 471], [options.rounding?.[1], 537]),
+    cells(["SPETT.", 49], ["FERIE", 88], ["P.A.R.", 125]),
+    cells(["Spett.", 44], ["160,00", 88], ["104,00", 124]),
+    cells(["Residuo", 49], [options.left ?? undefined, 88], ["20,00", 124]),
+  ].filter((tokens) => tokens.length > 0);
+  return {
+    file: "libro unico.pdf",
+    path: "/tmp/libro unico.pdf",
+    hash: options.month,
+    pages: [{ width: 595, height: 842 }],
+    text: `LIBRO UNICO DEL LAVORO\nEsempio SPA Sede Legale: Roma C.F.01234567890 PERIODO\n${options.month}\nC.C.N.L. Metalmeccanico\nRETRIBUZIONE MENSILE 1.000,00\nARR.MESE PREC ARR.MESE CORR\nNETTO A PAGARE\n${options.net}`,
+    rows: [
+      ...rowsOf(options.lines, { pay: 537, deduction: 475, info: 409 }),
+      ...rows.map((tokens, i) => ({ page: 0, y: 300 - i * 10, tokens })),
+    ],
+  };
+};
 
 interface SpanishLine {
   readonly label: string;

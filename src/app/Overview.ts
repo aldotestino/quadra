@@ -1,9 +1,11 @@
 import {
   allSpanish,
+  before,
   deductionsOf,
   fonte,
   fonteLimit,
   grossOf,
+  lastMonths,
   type Measure,
   netOf,
   type Pace,
@@ -18,10 +20,11 @@ import {
   hours,
   monthName,
   monthOnly,
+  months,
   number,
   percent,
 } from "../domain/Format.ts";
-import { type Payslip, round, sum } from "../domain/Payslip.ts";
+import { monthKey, monthsIn, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { columns, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
@@ -85,7 +88,7 @@ const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
   span === "all"
     ? payslips
     : span === "12"
-      ? payslips.slice(-12)
+      ? lastMonths(payslips, 12)
       : payslips.filter((slip) => slip.year === Number(span));
 
 /** Where the money goes: everything stacked by month, or one amount as a line. */
@@ -132,7 +135,7 @@ const money = (h: H, theme: Theme, model: Model) => {
           .children(euroRounded(all)),
         h.div
           .style({ ...small, text_color: theme.muted })
-          .children(`${euroRounded(all / payslips.length)} al mese`),
+          .children(`${euroRounded(all / monthsIn(payslips))} al mese`),
       );
   };
 
@@ -190,12 +193,11 @@ const money = (h: H, theme: Theme, model: Model) => {
     );
 };
 
-const fonteCard = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, year: number) => {
-  const { limit, months, over, paid } = fonte(payslips, year);
+const fonteCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: number) => {
+  const { limit, months, over, paid } = fonte(slips, year);
   const note = `Nel ${year} versati ${euro(paid)} senza TFR, ${
     over > 0 ? `${euro(over)} oltre il limite` : `${euro(-over)} sotto il limite`
   }.`;
-  const slips = payslips.filter((slip) => slip.year === year);
   const rate = slips.at(-1)?.fonteRate ?? null;
   return card(h, theme)
     .style({ flex_1: true, min_w: 0 })
@@ -290,7 +292,7 @@ const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
       .style({ py: 8, border_b: 1, border_color: theme.line })
       .children(cell(h, name), ...all.map((year) => cell(h, value(year), width)));
   return h.column.style({ text_size: 13 }).children(
-    line("", (year) => `${year.year} (${year.months} mesi)`).style({
+    line("", (year) => `${year.year} (${months(year.months)})`).style({
       text_color: theme.muted,
       font_semibold: true,
     }),
@@ -324,21 +326,26 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   const { leave } = latest;
   const salary = allSpanish(payslips)
     ? "Stipendio del mese × 12, paghe extra comprese."
-    : payslips.some((slip) => slip.country === "es")
-      ? "Lordo mensile × 14 in Italia, × 12 in Spagna."
-      : "Lordo mensile × 14.";
-  const thisYear = payslips.filter((slip) => slip.year === latest.year);
+    : "Lordo mensile × le mensilità del contratto.";
+  // The last payslips of the old job overlap with the new one's, whose salary counts.
+  const salaried = payslips.filter(
+    (slip, i) =>
+      slip.ral !== null &&
+      !payslips.slice(i + 1).some((next) => next.ral !== null && monthKey(next) === monthKey(slip)),
+  );
+  // Fon.Te. is an Italian fund.
+  const thisYear = payslips.filter((slip) => slip.year === latest.year && slip.country === "it");
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
-    glance(h, theme, latest, payslips.at(-2)),
+    glance(h, theme, latest, before(payslips, latest)),
     money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(
-      !allSpanish(thisYear) && fonteCard(h, theme, payslips, latest.year),
+      thisYear.length > 0 && fonteCard(h, theme, thisYear, latest.year),
       card(h, theme)
         .style({ flex_1: true, min_w: 0 })
         .children(
           heading(h, theme, "Retribuzione annua lorda (RAL)", salary),
-          history(h, theme, payslips, "RAL", (slip) => slip.ral, theme.net, euroRounded, {
+          history(h, theme, salaried, "RAL", (slip) => slip.ral, theme.net, euroRounded, {
             line: true,
             names: 12,
           }),

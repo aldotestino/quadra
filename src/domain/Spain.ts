@@ -1,6 +1,6 @@
 import { type Category, type Item, round, sum } from "./Payslip.ts";
 import type { Document, Row } from "./Pdf.ts";
-import { find, isAmount, lineOf, type Reading, toNumber } from "./Reading.ts";
+import { employerOf, find, isAmount, lineOf, type Reading, toNumber } from "./Reading.ts";
 
 // Payslips from Deel's Spanish company. Other payroll software uses the same words
 // in other places, so its payslips need a layout of their own.
@@ -21,6 +21,8 @@ const MONTHS = [
 ];
 
 const PERIOD = new RegExp(`(${MONTHS.join("|")})(?:\\s+de)?\\s+(20\\d\\d)`, "i");
+/** A company's CIF. A person's NIF starts with a digit, or with X, Y or Z. */
+const CIF = /\b[A-HJNP-SUVW]\d{7}[\dA-J]\b/;
 const NET = /L[ií]quido\s+a\s+percibir\s+(-?[\d.]+,\d\d)/i;
 
 /** The employee's contract, without what changes from month to month. */
@@ -101,10 +103,12 @@ export const readSpanish = (document: Document): Reading | undefined => {
   return {
     year: Number(period[2]),
     month: MONTHS.indexOf(period[1].toLowerCase()) + 1,
+    employer: employerOf(document, CIF),
     items,
     unknown,
     net: find(document, NET),
     ral: regular ? round(sum(contract.map(({ amount }) => amount)) * 12) : null,
+    salaries: null,
     leave: null,
     fonteRate: null,
     taxable: null,

@@ -1,21 +1,53 @@
-import type { Payslip } from "./Payslip.ts";
+import type { Employer, Payslip } from "./Payslip.ts";
 import type { Document, Row } from "./Pdf.ts";
 
 /** What each country's own rules read. `Parse.ts` works out the rest. */
 export type Reading = Pick<
   Payslip,
-  "year" | "month" | "items" | "unknown" | "net" | "ral" | "leave" | "fonteRate" | "taxable"
+  | "year"
+  | "month"
+  | "employer"
+  | "items"
+  | "unknown"
+  | "net"
+  | "ral"
+  | "salaries"
+  | "leave"
+  | "fonteRate"
+  | "taxable"
 >;
 
-export const isAmount = (text: string) => /^-?\d[\d.,\s]*$/.test(text);
+/** Some payslips write the minus at the end. */
+export const isAmount = (text: string) => /^-?\d[\d.,\s]*-?$/.test(text);
 
 // Commas are sometimes lost in extraction, so rely on the fixed number of decimals.
 export const toNumber = (text: string, decimals = 2) =>
-  ((text.startsWith("-") ? -1 : 1) * Number(text.replace(/\D/g, ""))) / 10 ** decimals;
+  ((/^-|-$/.test(text) ? -1 : 1) * Number(text.replace(/\D/g, ""))) / 10 ** decimals;
 
 export const lineOf = (row: Row) => row.tokens.map((token) => token.text).join(" ");
 
 export const find = (document: Document, pattern: RegExp, decimals = 2) => {
   const found = document.text.match(pattern)?.[1];
   return found === undefined ? null : toNumber(found, decimals);
+};
+
+/** A company's name, before its legal form. */
+const COMPANY =
+  /^(?:\d+\s+)?(.+?)[\s.,]+(?:S\.?\s?[Pp]\.?\s?A|S\.?\s?[Rr]\.?\s?[Ll]|S\.?[Aa]\.?[Ss]|S\.?[Nn]\.?[Cc]|S\.?A|S\.?L\.?U?)\b/gm;
+/** Who makes the payroll software signs the payslips too. */
+const VENDOR = /^(Teamsystem|Zucchetti)\b/i;
+
+const capitalized = (name: string) =>
+  name === name.toUpperCase()
+    ? name.toLowerCase().replace(/(^|[\s.'-])\p{L}/gu, (start) => start.toUpperCase())
+    : name;
+
+/** Who pays. `taxNumber` only matches a company's, never the employee's own. */
+export const employerOf = (document: Document, taxNumber: RegExp): Employer | null => {
+  const id = document.text.match(taxNumber)?.[0];
+  if (id === undefined) return null;
+  const name = [...document.text.matchAll(COMPANY)]
+    .map(([, company = ""]) => company)
+    .find((company) => !VENDOR.test(company));
+  return { id, name: name === undefined ? null : capitalized(name) };
 };

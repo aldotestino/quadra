@@ -1,0 +1,496 @@
+import { describe, expect, test } from "bun:test";
+import { stackOf, takenBy } from "../src/app/Charts.ts";
+import { initial, type Model } from "../src/app/Model.ts";
+import * as State from "../src/app/State.ts";
+import { before, lastMonths, read, total, trend, years } from "../src/domain/Analysis.ts";
+import { brief } from "../src/domain/Brief.ts";
+import { forecast, paydays, profileOf } from "../src/domain/Forecast.ts";
+import { monthTitle } from "../src/domain/Format.ts";
+import { plan } from "../src/domain/Import.ts";
+import { parse } from "../src/domain/Parse.ts";
+import { placeById } from "../src/domain/Places.ts";
+import type { Payslip } from "../src/domain/Payslip.ts";
+import type { Document } from "../src/domain/Pdf.ts";
+import {
+  holidays,
+  irpef,
+  pay,
+  sap,
+  simple,
+  simpleSpanish,
+  teamsystem,
+  zucchetti,
+} from "./fixtures.ts";
+
+const slipOf = (document: Document): Payslip => {
+  const slip = parse(document);
+  if (slip === undefined) throw new Error("not a payslip");
+  return slip;
+};
+const linesOf = (slip: Payslip) =>
+  slip.items.map(({ amount, category, label }) => [category, label, amount]);
+
+describe("SAP's layout", () => {
+  const line = (code: string, label: string, amount: string, at: "pay" | "deduction" | "info") => ({
+    code,
+    label,
+    amount,
+    at,
+  });
+  const month = {
+    month: "03/2027",
+    lines: [
+      { ...line("0RLM", "Retrib.Lorda Mensile", "1.000,00", "pay"), extra: ["X X", "26,00"] },
+      line("84W7", "Ult. detraz. L.Dip. MM", "80,00", "pay"),
+      line("74ED", "Ctr EFIS C/Dip", "9,00", "deduction"),
+      line("3FB4", "Flexible Benefits", "200,00", "info"),
+    ],
+    inps: "95,00",
+    tax: "150,00",
+    regional: "2,00",
+    taxes: "152,00",
+    rounding: ["0,30", "-0,30"],
+    left: "161,33",
+    net: "824,00",
+  } as const;
+
+  test("reads the lines, and contributions and taxes from their boxes", () => {
+    const slip = slipOf(sap(month));
+    expect(slip).toMatchObject({
+      key: "2027-03",
+      employer: { id: "01234567890", name: "Esempio" },
+      net: 824,
+      reconciles: true,
+      unknown: [],
+      // This contract has 13 salaries.
+      ral: 13_000,
+      leave: 161.33,
+      taxable: 10_900,
+    });
+    expect(linesOf(slip)).toEqual([
+      ["pay", "Retrib.Lorda Mensile", 1000],
+      ["bonus", "Ult. detraz. L.Dip. MM", 80],
+      ["social", "Ctr EFIS C/Dip", -9],
+      ["social", "Contributi INPS", -95],
+      ["irpef", "IRPEF netta", -150],
+      ["local", "Regionale, anno prima", -2],
+      ["other", "Arrotondamento del mese prima", 0.3],
+      ["other", "Arrotondamento del mese", -0.3],
+    ]);
+    // A few cents aren't worth a line of their own.
+    expect(brief(slip).added.map(({ name }) => name)).toEqual(["Stipendio", "Bonus fiscali"]);
+  });
+
+  test("reads the last payslip of a job", () => {
+    const slip = slipOf(
+      sap({
+        ...month,
+        lines: [
+          line("1102", "13 ma mensilità", "500,00", "pay"),
+          line("2FUC", "Liquidazione ferie ac", "50,00", "deduction"),
+          line("2PU0", "Liquidazione PAR ac", "100,00", "pay"),
+          line("3A19", "Recupero Ticket", "40,00", "deduction"),
+          line("4TLQ", "Liquidazione TFR", "1.000,00", "pay"),
+          line("87ZD", "Rimborso IRPEF Dich.", "300,00", "pay"),
+        ],
+        tax: "100,00",
+        tfrTax: "230,00",
+        settlement: "70,00-",
+        taxes: "402,00",
+        rounding: undefined,
+        left: null,
+        net: "1.313,00",
+      }),
+    );
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    expect(linesOf(slip)).toEqual([
+      ["pay", "13 ma mensilità", 500],
+      ["pay", "Liquidazione ferie ac", -50],
+      ["pay", "Liquidazione PAR ac", 100],
+      ["expenses", "Recupero Ticket", -40],
+      ["tfr", "Liquidazione TFR", 1000],
+      ["tax730", "Rimborso IRPEF Dich.", 300],
+      ["social", "Contributi INPS", -95],
+      ["irpef", "IRPEF netta", -100],
+      ["irpef", "IRPEF sul TFR", -230],
+      ["local", "Regionale, anno prima", -2],
+      ["yearEnd", "Conguaglio IRPEF", -70],
+    ]);
+    expect(brief(slip).taken.map(({ name }) => name)).toContain("Buoni pasto");
+  });
+
+  test("reports taxes that its boxes don't explain", () => {
+    const slip = slipOf(sap({ ...month, taxes: "160,00", net: "816,00" }));
+    expect(slip).toMatchObject({ reconciles: true, unknown: ["Altre trattenute fiscali"] });
+    expect(linesOf(slip)).toContainEqual(["other", "Altre trattenute fiscali", -8]);
+  });
+});
+
+describe("lines", () => {
+  const item = (code: string, label: string, amount: string, at: "pay" | "deduction" | "info") => ({
+    code,
+    label,
+    amount,
+    at,
+  });
+
+  test("reads Zucchetti's last payslip of a job", () => {
+    const slip = slipOf(
+      zucchetti({
+        month: "Novembre 2027",
+        lines: [
+          pay("1.000,00"),
+          item("Z51020", "Permessi Ex-Fs non goduti", "100,00", "pay"),
+          item("ZP8134", "Quota T.F.R. dell'anno", "900,00", "pay"),
+          item("ZP8135", "T.F.R. annuo trasf.a Fondi", "600,00", "deduction"),
+          item("ZP8138", "Trattenuta fondo pensione", "50,00", "deduction"),
+          item("F07020", "IRPEF netta TFR", "60,00", "deduction"),
+          item("F07030", "Imposta sost. su rivalutaz.", "5,00", "deduction"),
+          { ...item("F09600", "IRPEF netta Lic.", "-200,00", "deduction") },
+          item("F09610", "Rata add.reg. Lic. PUGLIA", "80,00", "deduction"),
+          item("F09150", "Rata tratt. integ. L.21/2020", "70,00", "deduction"),
+        ],
+        rows: [holidays("68 00000", "100 00000", "168 00000")],
+        net: "1.335,00",
+      }),
+    );
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    expect(slip.items.map(({ category }) => category)).toEqual([
+      "pay",
+      "pay",
+      "tfr",
+      "tfr",
+      "tfr",
+      "irpef",
+      "irpef",
+      "yearEnd",
+      "local",
+      "bonus",
+    ]);
+    expect(slip.items[2]?.label).toBe("Quota T.F.R. dell'anno");
+    // Severance pay isn't part of the gross salary.
+    expect(brief(slip).added).toContainEqual(
+      expect.objectContaining({ name: "TFR", amount: 250, count: 3 }),
+    );
+  });
+
+  test("reads the hours of holiday left from their own column", () => {
+    const left = (...hours: ReadonlyArray<string | undefined>) =>
+      slipOf(
+        zucchetti({
+          month: "Marzo 2027",
+          lines: [pay("1.000,00")],
+          net: "1.000,00",
+          ...(hours.length > 0 && { rows: [holidays(...hours)] }),
+        }),
+      ).leave;
+    expect(left("60 00000", "20 00000", "30 00000", "50 00000")).toBe(50);
+    // A new employee has no hours from the year before.
+    expect(left(undefined, "20 00000", undefined, "20 00000")).toBe(20);
+    expect(left("60 00000", "20 00000", "80 00000")).toBe(0);
+    expect(left()).toBeNull();
+  });
+
+  test("reads Fon.Te. in Teamsystem's payslips", () => {
+    const slip = slipOf(
+      teamsystem({
+        month: "Dicembre 2027",
+        lines: [
+          item("8002", "LAVORO ORDINARIO", "1.000,00", "pay"),
+          item("9108", "CTR C/DIPE FON.TE", "100,00", "deduction"),
+          item("692", "CTR C/AZIE FON.TE", "15,00", "info"),
+          item("633", "TFR - Fon.te", "70,00", "info"),
+          item("9999", "CTR C/AZIE EST", "13,00", "info"),
+          item("8993", "REC. TRATTAMENTO DL 3/20", "50,00", "deduction"),
+        ],
+        net: "850,00",
+      }),
+    );
+    expect(slip).toMatchObject({ reconciles: true, unknown: [] });
+    expect(slip.items.map(({ amount, category }) => [category, amount])).toEqual([
+      ["pay", 1000],
+      ["fonte", -100],
+      ["memoEmployer", 15],
+      ["memoTfr", 70],
+      ["bonus", -50],
+    ]);
+  });
+});
+
+describe("two payslips in a month", () => {
+  const OLD = "01234567890 \nVecchia S.R.L.";
+  const NEW = "09876543210 \nNUOVA ITALIA S.P.A.";
+  const from = (employer: string, month: string, file = `${employer.slice(13, 18)} ${month}`) =>
+    simple(month, file, `${file}.pdf`, employer);
+  const move = [
+    from(NEW, "Aprile 2027"),
+    from(NEW, "Marzo 2027"),
+    from(OLD, "Marzo 2027"),
+    from(OLD, "Febbraio 2027"),
+  ];
+
+  test("keeps one from each employer, the new one last", () => {
+    const { payslips, problems } = read(move, []);
+    expect(problems).toEqual([]);
+    expect(payslips.map((slip) => [slip.key, monthTitle(slip)])).toEqual([
+      ["2027-02", "Febbraio 2027"],
+      ["2027-03", "Marzo 2027 (Vecchia)"],
+      ["2027-03-2", "Marzo 2027 (Nuova Italia)"],
+      ["2027-04", "Aprile 2027"],
+    ]);
+    expect(years(payslips)).toMatchObject([{ months: 3, net: 3200 }]);
+    expect(trend(payslips, "net", "total").at(-1)).toMatchObject({ count: 4, months: 3 });
+    expect(lastMonths(payslips, 2).map((slip) => slip.key)).toEqual([
+      "2027-03",
+      "2027-03-2",
+      "2027-04",
+    ]);
+  });
+
+  test("still ignores a second version from the same employer", () => {
+    const { payslips, problems } = read([...move, from(OLD, "Marzo 2027", "copia")], []);
+    expect(payslips).toHaveLength(4);
+    expect(problems).toEqual([
+      "copia.pdf: stesso mese di Vecch Marzo 2027.pdf, quindi è stato ignorato.",
+    ]);
+  });
+
+  test("numbers them when their employers have the same name", () => {
+    const twin = from("11111111111 \nVecchia S.R.L.", "Febbraio 2027", "b");
+    const { payslips } = read([from(OLD, "Febbraio 2027", "a"), twin], []);
+    expect(payslips.map(monthTitle)).toEqual(["Febbraio 2027 (1)", "Febbraio 2027 (2)"]);
+  });
+
+  test("compares each with its employer's last one", () => {
+    const { payslips } = read(
+      [OLD, NEW].flatMap((job) => [from(job, "Marzo 2027"), from(job, "Aprile 2027")]),
+      [],
+    );
+    const compared = payslips.map((slip) => [slip.key, before(payslips, slip)?.key]);
+    expect(compared).toEqual([
+      ["2027-03", undefined],
+      ["2027-03-2", "2027-03"],
+      ["2027-04", "2027-03"],
+      ["2027-04-2", "2027-03-2"],
+    ]);
+  });
+
+  test("copies the second one beside the first", () => {
+    const [april, march, old] = move as [Document, Document, Document, Document];
+    const { payslips } = read([{ ...old, file: "2027-03.pdf" }], []);
+    const files = { documents: [march, april], unreadable: [] };
+    expect(plan(payslips, files)).toEqual({
+      copies: [
+        { key: "2027-03", from: march.path, name: "2027-03-2.pdf" },
+        { key: "2027-04", from: april.path, name: "2027-04.pdf" },
+      ],
+      replacements: [],
+      notes: [],
+    });
+    // A corrected version replaces its own, not the other employer's.
+    const both = read(
+      [
+        { ...old, file: "2027-03.pdf" },
+        { ...march, file: "2027-03-2.pdf" },
+      ],
+      [],
+    );
+    const corrected = { ...march, hash: "corrected" };
+    expect(plan(both.payslips, { documents: [corrected], unreadable: [] })).toMatchObject({
+      copies: [],
+      replacements: [{ key: "2027-03-2", name: "2027-03-2.pdf" }],
+    });
+  });
+
+  test("shows either one in the window", () => {
+    const load = (model: Model, documents: ReadonlyArray<Document>) =>
+      State.loaded(model, { documents, unreadable: [], folder: "/tmp", error: null });
+    const spain = simpleSpanish("Abril 2027");
+    const model = load(load(initial, move), [...move, spain]);
+    expect(model).toMatchObject({ month: "2027-04-2", compareWith: "2027-04" });
+    expect(State.controlled(model, 1, { type: "show", month: "2027-03-2" })).toMatchObject({
+      month: "2027-03-2",
+      // The new job's first payslip has none before it.
+      compareWith: "2027-03",
+      controlError: null,
+    });
+    expect(State.stepMonth(State.select(model, "2027-03"), 1).month).toBe("2027-03-2");
+  });
+});
+
+describe("the forecast after a change of job", () => {
+  const OLD = "Vecchia SPA P.IVA 01234567890";
+  const NEW = "Nuova SRL P.IVA 09876543210";
+  const month = (name: string, employer: string, taxable?: string) => {
+    const document = zucchetti({
+      month: name,
+      hash: `${name} ${employer}`,
+      employer,
+      lines: [pay("2.000,00"), irpef("300,00")],
+      net: "1.700,00",
+    });
+    return taxable === undefined
+      ? document
+      : { ...document, text: `${document.text}\nImp. IRPEF\n${taxable}` };
+  };
+  const settled = (...documents: ReadonlyArray<ReturnType<typeof month>>) => {
+    const { payslips } = read(documents, []);
+    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place: null };
+    const [december] = forecast(payslips, profile, 1);
+    if (december === undefined) throw new Error("no forecast");
+    return { december: total(december, "yearEnd"), taxable: december.taxable };
+  };
+
+  test("counts only what the new employer paid", () => {
+    const alone = settled(month("Novembre 2026", NEW, "2.000,00"));
+    expect(settled(month("Agosto 2026", OLD, "16.000,00"), month("Novembre 2026", NEW, "2.000,00")))
+      // The old job's 300 of tax are not the new employer's to give back.
+      .toEqual(alone);
+  });
+
+  test("leaves the old job's surtaxes to its last payslip", () => {
+    const place = placeById("MILANO;MI") ?? null;
+    const { payslips } = read(
+      [month("Dicembre 2026", OLD, "24.000,00"), month("Gennaio 2027", NEW, "2.000,00")],
+      [],
+    );
+    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place };
+    const local = forecast(payslips, profile, 12).map((slip) => 0 - total(slip, "local"));
+    // From February to December, then January, when the new job's own begin.
+    expect(local.slice(0, 11)).toEqual(Array(11).fill(0));
+    expect(local[11]).toBeGreaterThan(0);
+  });
+
+  test("waits for the new job's salary", () => {
+    const unknown = month("Settembre 2026", NEW);
+    const starting = { ...unknown, text: unknown.text.replace(/TOTALE.*/, "") };
+    const { payslips } = read([month("Agosto 2026", OLD), starting], []);
+    expect(payslips.map((slip) => slip.ral)).toEqual([14_000, null]);
+    expect(profileOf(payslips)).toBeUndefined();
+    expect(profileOf(payslips.slice(0, 1))).toMatchObject({ ral: 14_000 });
+  });
+
+  test("counts both jobs when the new employer does", () => {
+    const both = settled(
+      month("Agosto 2026", OLD, "2.000,00"),
+      month("Novembre 2026", NEW, "4.000,00"),
+    );
+    expect(both.taxable).toBeGreaterThan(4000);
+    expect(both).toEqual(
+      settled(month("Agosto 2026", NEW, "2.000,00"), month("Novembre 2026", NEW, "4.000,00")),
+    );
+  });
+});
+
+test("the forecast counts a settlement that was already paid", () => {
+  const november = (settlement?: string) =>
+    sap({
+      month: "11/2026",
+      lines: [],
+      inps: "100,00",
+      tax: "300,00",
+      taxes: settlement === undefined ? "300,00" : "350,00",
+      ...(settlement !== undefined && { settlement }),
+      net: "0,00",
+    });
+  const profile = { ral: 39_000, salaries: 13, fonteRate: 0, place: null };
+  const december = (document: ReturnType<typeof november>) => {
+    const { payslips } = read([document], []);
+    const [slip] = forecast(payslips, profile, 1);
+    return slip === undefined ? 0 : total(slip, "yearEnd");
+  };
+  expect(december(november("50,00")) - december(november())).toBeCloseTo(50);
+});
+
+test("pays the 13th salary in December when it's the only extra one", () => {
+  const { payslips } = read(
+    [
+      sap({
+        month: "12/2026",
+        lines: [],
+        inps: "0,00",
+        tax: "0,00",
+        taxes: "0,00",
+        net: "0,00",
+      }),
+    ],
+    [],
+  );
+  const profile = profileOf(payslips);
+  expect(profile).toMatchObject({ ral: 13_000, salaries: 13 });
+  if (profile === undefined) return;
+  expect(paydays(profile)).toEqual({ month: 1000, december: 1000 });
+  expect(paydays({ ral: 42_000, salaries: 14 })).toEqual({ month: 3500, december: 0 });
+  const months = forecast(payslips, profile);
+  expect(months.map((slip) => total(slip, "pay"))).toEqual([...Array(11).fill(1000), 2000]);
+  const december = months[11];
+  if (december === undefined) throw new Error("no December");
+  expect(brief(december).added.slice(0, 2)).toMatchObject([
+    { name: "Stipendio", amount: 1000 },
+    { name: "13ª", amount: 1000 },
+  ]);
+});
+
+test("the chart shows what is taken even when more is paid out", () => {
+  const [slip] = read([simple("Agosto 2026")], []).payslips;
+  if (slip === undefined) throw new Error("not a payslip");
+  const item = { code: "", label: "", page: 0, y: 0 };
+  const last = {
+    ...slip,
+    items: [
+      ...slip.items,
+      { ...item, category: "tfr", amount: 1000 },
+      { ...item, category: "bonus", amount: -70 },
+    ],
+  } as const;
+  const rest = stackOf([last]).find(({ name }) => name === "Restituzioni, altro");
+  if (rest === undefined) throw new Error("missing from the chart");
+  expect(takenBy(last, rest)).toBe(70);
+});
+
+test("never guesses which employer's payslip a PDF replaces", () => {
+  const { payslips } = read(
+    [
+      simple("Novembre 2026", "a", "a.pdf", "Vecchia SPA P.IVA 01234567890"),
+      simple("Novembre 2026", "b", "b.pdf", "Nuova SRL P.IVA 09876543210"),
+    ],
+    [],
+  );
+  expect(payslips).toHaveLength(2);
+  const unnamed = simple("Novembre 2026", "c", "c.pdf");
+  const { copies, notes, replacements } = plan(payslips, { documents: [unnamed], unreadable: [] });
+  expect([copies, replacements]).toEqual([[], []]);
+  expect(notes).toMatchObject([{ ok: false }]);
+  // It doesn't get in the way of the others.
+  const fixed = simple("Novembre 2026", "d", "d.pdf", "Vecchia SPA P.IVA 01234567890");
+  const third = simple("Novembre 2026", "e", "e.pdf", "Terza SRL P.IVA 11111111111");
+  expect(plan(payslips, { documents: [unnamed, fixed, third], unreadable: [] })).toMatchObject({
+    replacements: [{ from: "/tmp/d.pdf", name: "a.pdf" }],
+    copies: [{ from: "/tmp/e.pdf" }],
+  });
+  // The very same PDF is still recognised.
+  const same = plan(payslips, { documents: [{ ...unnamed, hash: "b" }], unreadable: [] });
+  expect(same.notes).toMatchObject([{ ok: true }]);
+});
+
+test("doesn't take a refund from the tax return for an expense", () => {
+  const refund = { code: "Z1", label: "", amount: "", at: "pay" } as const;
+  const slip = slipOf(
+    zucchetti({
+      month: "Agosto 2027",
+      lines: [
+        pay("1.000,00"),
+        irpef("200,00"),
+        { ...refund, code: "F00880", label: "Rimborsi da 730", amount: "50,00" },
+        { ...refund, code: "000070", label: "Rimborso spese", amount: "30,00" },
+      ],
+      net: "880,00",
+    }),
+  );
+  expect(slip.items.map(({ category }) => category)).toEqual([
+    "pay",
+    "irpef",
+    "tax730",
+    "expenses",
+  ]);
+});

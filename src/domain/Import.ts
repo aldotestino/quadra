@@ -1,12 +1,12 @@
 import { Schema } from "effect";
-import { monthTitle } from "./Format.ts";
+import { monthName, monthTitle } from "./Format.ts";
 import { parse } from "./Parse.ts";
-import type { Payslip } from "./Payslip.ts";
+import { isSame, monthKey, type Payslip } from "./Payslip.ts";
 import type { Extraction } from "./Pdf.ts";
 
 /** A PDF to copy into the folder. */
 export const Copy = Schema.Struct({
-  /** `YYYY-MM`. */
+  /** Its month, or the key of the payslip it replaces. */
   key: Schema.String,
   from: Schema.String,
   /** Its file name in the folder. */
@@ -16,7 +16,7 @@ export type Copy = typeof Copy.Type;
 
 export interface Plan {
   readonly copies: ReadonlyArray<Copy>;
-  /** Copies that would replace a different PDF for the same month. */
+  /** Copies that would replace a different PDF of the same employer and month. */
   readonly replacements: ReadonlyArray<Copy>;
   /** What happened to the files that need no copy, in Italian. */
   readonly notes: ReadonlyArray<{ readonly ok: boolean; readonly text: string }>;
@@ -30,30 +30,49 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
     ok: false,
     text: `${file}: non è un PDF leggibile.`,
   }));
-  const seen = new Map<string, string>();
+  const seen: Array<Payslip> = [];
+  /** `YYYY-MM.pdf`, or with a number after it when another employer's has that name. */
+  const freeName = (slip: Payslip) => {
+    const taken = new Set([...payslips.map(({ file }) => file), ...copies.map(({ name }) => name)]);
+    let name = `${monthKey(slip)}.pdf`;
+    for (let i = 2; taken.has(name); i++) name = `${monthKey(slip)}-${i}.pdf`;
+    return name;
+  };
 
   for (const document of files.documents) {
     const slip = parse(document);
     if (slip === undefined) {
-      notes.push({ ok: false, text: `${document.file}: non sembra una busta paga.` });
+      notes.push({
+        ok: false,
+        text: `${document.file}: non sembra una busta paga italiana o spagnola.`,
+      });
       continue;
     }
-    const existing = payslips.find((known) => known.key === slip.key);
-    const twin = seen.get(slip.key);
+    const matches = payslips.filter((known) => isSame(known, slip));
+    const existing = matches.find((known) => known.hash === slip.hash) ?? matches[0];
+    const twin = seen.find((other) => isSame(other, slip));
     if (existing?.hash === slip.hash) {
       notes.push({ ok: true, text: `${monthTitle(slip)} è già presente.` });
     } else if (twin !== undefined) {
       notes.push({
         ok: false,
-        text: `${slip.file}: stesso mese di ${twin}, quindi è stato ignorato.`,
+        text: `${slip.file}: stesso mese di ${twin.file}, quindi è stato ignorato.`,
       });
+    } else if (matches.length > 1) {
+      // Its employer can't be read, so any choice could replace the wrong one.
+      notes.push({
+        ok: false,
+        text: `${slip.file}: non dice di quale azienda è, e a ${monthName(slip)} ce n'è più di una. È stato ignorato.`,
+      });
+      // It would count as a twin of the month's other PDFs.
+      continue;
     } else if (existing) {
-      // Keep the old file's name, so the month doesn't end up there twice.
-      replacements.push({ key: slip.key, from: slip.path, name: existing.file });
+      // Keep the old file's name, so the payslip doesn't end up there twice.
+      replacements.push({ key: existing.key, from: slip.path, name: existing.file });
     } else {
-      copies.push({ key: slip.key, from: slip.path, name: `${slip.key}.pdf` });
+      copies.push({ key: slip.key, from: slip.path, name: freeName(slip) });
     }
-    seen.set(slip.key, slip.file);
+    seen.push(slip);
   }
   return { copies, replacements, notes };
 };

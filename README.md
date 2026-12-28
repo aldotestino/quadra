@@ -53,9 +53,17 @@ macOS may ask again for access to Documents after an update.
 
 ## Countries
 
-Italian payslips are read in Zucchetti's and Teamsystem's layouts, and Spanish ones in
-Deel's. A folder can have both. Spanish payslips have no forecast yet, no holiday hours,
+Italian payslips are read in Zucchetti's, Teamsystem's and SAP's ("Libro unico del
+lavoro") layouts, and Spanish ones in Deel's. A folder can have all of them. The app
+refuses any other payslip, and says so. Spanish payslips have no forecast yet, no holiday hours,
 and a yearly salary only for whole months with the "pagas extra" spread over the year.
+
+## Two payslips in a month
+
+Whoever changes job, or has two, gets a payslip from each employer. The app keeps both,
+tells them apart by the employer's tax number and shows its name beside the month. The
+second one is `YYYY-MM-2`, as a file and in the commands. Another PDF from the same
+employer for the same month counts as a new version of it, which can replace the old one.
 
 ## Deel
 
@@ -68,7 +76,7 @@ deel auth login --read-only
 ```
 
 "Importa buste paga" downloads all the payslips and keeps those whose exact PDF
-isn't in the folder. A month with a different PDF is only replaced after a yes. The app
+isn't in the folder. A payslip with a different PDF is only replaced after a yes. The app
 runs the `deel` command (`native/src/deel.rs`) and never sees the login, which
 that command keeps in the Keychain.
 
@@ -106,6 +114,7 @@ towns with `bun scripts/towns.ts 2027`.
 ```bash
 buste-paga list                          # every month
 buste-paga show 2026-12                  # every line of a payslip
+buste-paga show 2026-12-2                # the month's second payslip
 buste-paga compare 2026-12 --with 2025-12
 buste-paga years
 buste-paga fonte                         # pension fund against the deductible limit
@@ -130,7 +139,8 @@ payslips it asks for, so they reach that assistant's provider.
 
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
-`src/domain/Spain.ts`. Another country needs a file like those, a line in
+`src/domain/Spain.ts`. SAP's layout, whose taxes are in boxes instead of lines, is in
+`src/domain/Sap.ts`. Another country needs a file like those, a line in
 `src/domain/Parse.ts`, and its names in `Analysis.ts` and `Brief.ts`.
 
 `BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.

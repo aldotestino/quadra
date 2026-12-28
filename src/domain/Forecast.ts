@@ -1,6 +1,16 @@
 import { fonteLimit, netOf, total } from "./Analysis.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
-import { type Category, type Item, type Payslip, round, sum } from "./Payslip.ts";
+import {
+  type Category,
+  type Item,
+  monthKey,
+  monthsIn,
+  type Payslip,
+  round,
+  salaried,
+  sameEmployer,
+  sum,
+} from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
 // What the next payslips should say, worked out the way payroll does it. The rules
@@ -10,6 +20,9 @@ import { type Place, placeNamed, progressive } from "./Places.ts";
 export interface Profile {
   /** Yearly gross salary. */
   readonly ral: number;
+  /** How many salaries it's made of. The two after the 12th are paid a bit every month,
+   * and a single one in December. */
+  readonly salaries: number;
   /** The employee's Fon.Te. contribution, in percent. */
   readonly fonteRate: number;
   /** Null when no payslip names a town yet: then there are no surtaxes. */
@@ -79,10 +92,20 @@ const named = (slips: ReadonlyArray<Payslip>, pattern: RegExp) =>
       .map((item) => item.amount),
   );
 
-/** The year's income subject to IRPEF so far, as printed or nearly so. */
-const taxableOf = (slips: ReadonlyArray<Payslip>) =>
-  slips.at(-1)?.taxable ??
+const incomeOf = (slips: ReadonlyArray<Payslip>) =>
   sum(slips.map((slip) => total(slip, "pay", "holiday", "social", "fonte")));
+
+/** The year's income subject to IRPEF so far, as printed or nearly so. */
+const taxableOf = (slips: ReadonlyArray<Payslip>) => slips.at(-1)?.taxable ?? incomeOf(slips);
+
+/** The year's payslips that the last employer counts: its own, or the earlier job's too
+ * when it was given that job's CU. Then the printed income includes both. */
+const countedBy = (last: Payslip, payslips: ReadonlyArray<Payslip>, year: number) => {
+  const all = payslips.filter((slip) => slip.year === year);
+  const own = all.filter((slip) => sameEmployer(slip, last));
+  const printed = own.at(-1)?.taxable ?? 0;
+  return printed > (incomeOf(own) + incomeOf(all)) / 2 ? all : own;
+};
 
 /** Where the payslips say their owner lives, from the surtaxes. */
 export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
@@ -104,11 +127,22 @@ export const italian = (payslips: ReadonlyArray<Payslip>) =>
 
 /** The latest salary, pension contribution and town. */
 export const profileOf = (payslips: ReadonlyArray<Payslip>): Profile | undefined => {
-  const ral = payslips.findLast((slip) => slip.ral !== null)?.ral;
-  return ral == null
+  const paid = salaried(payslips);
+  return paid === undefined || paid.ral === null
     ? undefined
-    : { ral, fonteRate: payslips.at(-1)?.fonteRate ?? 0, place: placeOf(payslips) };
+    : {
+        ral: paid.ral,
+        salaries: paid.salaries ?? SALARIES_PER_YEAR,
+        fonteRate: payslips.at(-1)?.fonteRate ?? 0,
+        place: placeOf(payslips),
+      };
 };
+
+/** What a month pays, and what December adds to it. */
+export const paydays = ({ ral, salaries }: Pick<Profile, "ral" | "salaries">) =>
+  salaries === SALARIES_PER_YEAR
+    ? { month: ral / 12, december: 0 }
+    : { month: ral / salaries, december: ral - (ral / salaries) * 12 };
 
 /** What the year has added up to. */
 interface Year {
@@ -124,11 +158,11 @@ interface Year {
 const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fonte: 0, advance: 0 };
 
 const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
-  months: slips.length,
+  months: monthsIn(slips),
   gross: sum(slips.map((slip) => total(slip, "pay", "holiday"))),
   extra: -named(slips, /IVS agg/i),
   taxable: taxableOf(slips),
-  tax: -named(slips, /Ritenute IRPEF|IRPEF netta/i),
+  tax: -named(slips, /Ritenute IRPEF|IRPEF netta(?! TFR)|Conguaglio IRPEF/i),
   fonte: sum(slips.map((slip) => total(slip, "memoEmployer") - total(slip, "fonte"))),
   advance: -named(slips, /^Acconto addiz/i),
 });
@@ -142,8 +176,10 @@ export const forecast = (
 ): ReadonlyArray<Payslip> => {
   const last = payslips.at(-1);
   if (last === undefined) return [];
-  const { fonteRate, place, ral } = profile;
-  const inYear = (year: number) => payslips.filter((slip) => slip.year === year);
+  const { fonteRate, place, ral, salaries } = profile;
+  const inYear = (year: number) => countedBy(last, payslips, year);
+  // Without a former employer's payslips: it takes all of its surtaxes, the current
+  // year's too, with the last one. The new employer has nothing left to take for them.
   const before = inYear(last.year - 1);
   let past = { taxable: taxableOf(before), advance: yearSoFar(before).advance };
   let year = yearSoFar(inYear(last.year));
@@ -162,7 +198,10 @@ export const forecast = (
       year = EMPTY;
     }
 
-    const gross = ral / 12;
+    const monthly = ral / salaries;
+    const spread = salaries === SALARIES_PER_YEAR;
+    const usual = paydays(profile);
+    const gross = usual.month + (month === 12 ? usual.december : 0);
     const base = Math.round(gross);
     const pensionable = Math.min(base, Math.max(0, CEILING - year.gross));
     let extra = Math.min(pensionable, Math.max(0, base - Math.floor(THRESHOLD / 12))) * IVS_EXTRA;
@@ -181,7 +220,8 @@ export const forecast = (
     const over = Math.max(0, paid - limit) - Math.max(0, year.fonte - limit);
 
     const taxable = gross - social - own + over;
-    const income = year.taxable + taxable * (13 - month);
+    const left = 13 - month + (spread || month === 12 ? 0 : salaries - 12);
+    const income = year.taxable + taxable * left;
     const days = (DAYS[month - 1] ?? 30) / 365;
     const worked = year.months + 1;
     // Brackets are split in twelfths, and the credit by days.
@@ -220,9 +260,9 @@ export const forecast = (
         ? []
         : [{ code: "", label, category, amount: round(amount), page: 0, y: 0 }];
     const items = [
-      ...item("pay", "Stipendio", ral / SALARIES_PER_YEAR),
-      ...item("pay", "13ma e 14ma Mensilita'", gross - ral / SALARIES_PER_YEAR),
-      ...item("bonus", "Bonus cuneo fiscale", bonus(income) * days),
+      ...item("pay", "Stipendio", monthly),
+      ...item("pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - monthly),
+      ...item("bonus", "Bonus fiscali", bonus(income) * days),
       ...item("social", "Contributi INPS e fondo EST", -social),
       ...item("fonte", "Fon.Te.", -own),
       ...item("irpef", "IRPEF", -tax),
@@ -236,19 +276,22 @@ export const forecast = (
     );
     return {
       country: "it",
-      key: `${calendar}-${String(month).padStart(2, "0")}`,
+      key: monthKey({ year: calendar, month }),
       year: calendar,
       month,
       file: "",
       path: "",
       hash: "",
       pages: [],
+      employer: null,
+      tag: null,
       items,
       unknown: [],
       net,
       computedNet: net,
       reconciles: true,
       ral,
+      salaries,
       leave: null,
       fonteRate: fonteRate === 0 ? null : fonteRate,
       taxable: round(year.taxable),

@@ -1,9 +1,9 @@
 import { Context, Effect, FileSystem, Layer, Path, Option, Schedule, Schema } from "effect";
-import { compare, fonte, read, years } from "../domain/Analysis.ts";
+import { before, compare, fonte, read, years } from "../domain/Analysis.ts";
 import type { Request } from "../domain/Control.ts";
 import { summary } from "../domain/Deel.ts";
 import { monthTitle } from "../domain/Format.ts";
-import { plan } from "../domain/Import.ts";
+import { type Copy, plan } from "../domain/Import.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { Native, NativeError } from "./Native.ts";
 
@@ -27,14 +27,13 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       Effect.map(({ documents, unreadable }) => read(documents, unreadable)),
     );
 
-    /** One month and the one before it. The latest month by default. */
+    /** One payslip and the one before it. The latest by default. */
     const month = Effect.fn("Payslips.month")(function* (key: Option.Option<string>) {
       const { payslips } = yield* library;
-      const at = Option.match(key, {
-        onNone: () => payslips.length - 1,
-        onSome: (wanted) => payslips.findIndex((slip) => slip.key === wanted),
+      const slip = Option.match(key, {
+        onNone: () => payslips.at(-1),
+        onSome: (wanted) => payslips.find((slip) => slip.key === wanted),
       });
-      const slip = payslips[at];
       if (slip === undefined) {
         return yield* new NotFound({
           message: Option.match(key, {
@@ -43,7 +42,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
           }),
         });
       }
-      return { slip, previous: payslips[at - 1] };
+      return { slip, previous: before(payslips, slip) };
     });
 
     /** Compares with the month before `to`, unless `from` is given. */
@@ -85,19 +84,22 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
         yield* Effect.forEach(replacements, (copy) => native.copy(copy, true), { discard: true });
       }
       const after = yield* library;
-      const describe = (key: string) => {
-        const slip = after.payslips.find((known) => known.key === key);
-        return slip ? monthTitle(slip) : key;
+      // A month's payslips are numbered in order, so a new one can change the others' keys.
+      const placed = ({ name }: Copy) => after.payslips.find((known) => known.file === name);
+      const keyOf = (copy: Copy) => placed(copy)?.key ?? copy.key;
+      const describe = (copy: Copy) => {
+        const slip = placed(copy);
+        return slip ? monthTitle(slip) : copy.key;
       };
       return {
-        added: copies.map((copy) => copy.key),
-        replaced: replace ? replacements.map((copy) => copy.key) : [],
+        added: copies.map(keyOf),
+        replaced: replace ? replacements.map(keyOf) : [],
         messages: [
-          ...copies.map((copy) => `${describe(copy.key)} aggiunta come ${copy.name}.`),
+          ...copies.map((copy) => `${describe(copy)} aggiunta come ${copy.name}.`),
           ...replacements.map((copy) =>
             replace
-              ? `${describe(copy.key)} sostituita. Il vecchio file è nel Cestino.`
-              : `${describe(copy.key)}: c'è già un PDF diverso, quindi non è stato sostituito.`,
+              ? `${describe(copy)} sostituita. Il vecchio file è nel Cestino.`
+              : `${describe(copy)}: c'è già un PDF diverso, quindi non è stato sostituito.`,
           ),
           ...notes.map((note) => note.text),
         ],

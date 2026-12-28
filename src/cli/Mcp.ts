@@ -6,7 +6,10 @@ import { Category } from "../domain/Payslip.ts";
 import { summarize, Summary } from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
 
-const Month = Schema.String.annotate({ description: "A month, written YYYY-MM" });
+const Month = Schema.String.annotate({
+  description:
+    "A month, written YYYY-MM. When it has payslips from more than one employer, the others are YYYY-MM-2 and so on, as list_payslips says",
+});
 const Failure = Schema.Struct({ message: Schema.String });
 
 /** For tools that only read files on this Mac. */
@@ -31,7 +34,7 @@ const Details = Schema.Struct({
 const tools = Toolkit.make(
   Tool.make("list_payslips", {
     description:
-      "Lists every payslip with its country (Italy or Spain), net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
+      "Lists every payslip with its country (Italy or Spain), employer, net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
     success: Schema.Struct({
       payslips: Schema.Array(Summary),
       problems: Schema.Array(Schema.String),
@@ -73,7 +76,7 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("add_payslips", {
     description:
-      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A month that already has a different PDF is only replaced when `replace` is true, and the old file goes to the Trash.",
+      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash.",
     parameters: Schema.Struct({
       paths: Schema.NonEmptyArray(Schema.String).annotate({ description: "Absolute paths" }),
       replace: Schema.optionalKey(Schema.Boolean),
@@ -88,7 +91,7 @@ const tools = Toolkit.make(
   }).annotate(Tool.OpenWorld, false),
   Tool.make("sync_from_deel", {
     description:
-      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A month whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash.",
+      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash.",
     parameters: Schema.Struct({ replace: Schema.optionalKey(Schema.Boolean) }),
     success: Schema.Struct({
       added: Schema.Array(Schema.String),

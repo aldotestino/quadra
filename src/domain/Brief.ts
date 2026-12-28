@@ -24,7 +24,10 @@ export interface Brief {
   readonly count: number;
 }
 
-const EXTRA_SALARY = /13ma|14ma|TREDICESIMA|QUATTORDICESIMA/i;
+const EXTRA_SALARY = /13 ?ma\b|14 ?ma\b|TREDICESIMA|QUATTORDICESIMA/i;
+const TICKET = /Ticket/i;
+/** A few cents that move between months. They stay with the salary. */
+const ROUNDING = /^Arrotondamento/;
 
 interface Group {
   readonly category: Category;
@@ -37,7 +40,7 @@ const ITALIAN: ReadonlyArray<Group> = [
   {
     category: "pay",
     name: "Stipendio",
-    note: "La paga del mese, ferie comprese. Anticipi e recuperi sono già compensati.",
+    note: "La paga del mese, ferie comprese. Anticipi, recuperi e arrotondamenti sono già compensati.",
     only: (item) => !EXTRA_SALARY.test(item.label),
   },
   {
@@ -55,15 +58,27 @@ const ITALIAN: ReadonlyArray<Group> = [
     category: "expenses",
     name: "Rimborsi spese",
     note: "Soldi che avevi anticipato tu. Non sono tassati.",
+    only: (item) => !TICKET.test(item.label),
+  },
+  {
+    category: "expenses",
+    name: "Buoni pasto",
+    note: "Buoni ricevuti in più, che l'azienda si riprende.",
+    only: (item) => TICKET.test(item.label),
+  },
+  {
+    category: "tfr",
+    name: "TFR",
+    note: "La liquidazione di fine lavoro, senza la parte già versata al fondo pensione.",
   },
   {
     category: "bonus",
-    name: "Bonus cuneo fiscale",
+    name: "Bonus fiscali",
     note: "Un aiuto ai redditi più bassi.",
   },
   {
     category: "social",
-    name: "Contributi INPS e fondo EST",
+    name: "Contributi INPS e di categoria",
     note: "Per la tua pensione pubblica e l'assistenza sanitaria.",
   },
   {
@@ -75,7 +90,7 @@ const ITALIAN: ReadonlyArray<Group> = [
   {
     category: "yearEnd",
     name: "Conguaglio IRPEF",
-    note: "Una volta l'anno l'IRPEF viene ricalcolata su tutto l'anno.",
+    note: "A fine anno, o a fine lavoro, l'IRPEF viene ricalcolata su tutto l'anno.",
   },
   {
     category: "local",
@@ -122,9 +137,11 @@ const SPANISH: ReadonlyArray<Group> = [
   { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
 ];
 
+const FOURTEENTH = /14 ?ma\b|QUATTORDICESIMA/i;
+const THIRTEENTH = { name: "13ª", note: "La mensilità in più." };
 const BONUS_BACK = {
   name: "Bonus restituito",
-  note: "Il bonus cuneo fiscale ricevuto e non spettante, ripreso a rate.",
+  note: "Bonus fiscali ricevuti e non spettanti, ripresi a rate.",
 };
 
 /** A payslip in a few lines that add up to the same net. */
@@ -132,12 +149,18 @@ export const brief = (slip: Payslip): Brief => {
   const groups = slip.country === "es" ? SPANISH : ITALIAN;
   const lines = groups.flatMap(({ category, name, note, only }): ReadonlyArray<BriefLine> => {
     const items = slip.items.filter(
-      (item) => item.category === category && (only === undefined || only(item)),
+      (item) =>
+        (ROUNDING.test(item.label) ? "pay" : item.category) === category &&
+        (only === undefined || only(item)),
     );
     const amount = sum(items.map((item) => item.amount));
     if (items.length === 0) return [];
     const line = { name, category, note, amount, count: items.length };
-    return [category === "bonus" && amount < 0 ? { ...line, ...BONUS_BACK } : line];
+    if (category === "bonus" && amount < 0) return [{ ...line, ...BONUS_BACK }];
+    const isThirteenth =
+      items.every((item) => EXTRA_SALARY.test(item.label)) &&
+      !items.some((item) => FOURTEENTH.test(item.label));
+    return [isThirteenth ? { ...line, ...THIRTEENTH } : line];
   });
   const added = lines.filter((line) => line.amount > 0);
   return {
