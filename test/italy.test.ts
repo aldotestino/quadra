@@ -8,6 +8,7 @@ import { forecast, paydays, profileOf } from "../src/domain/Forecast.ts";
 import { monthTitle } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
+import { placeById } from "../src/domain/Places.ts";
 import type { Payslip } from "../src/domain/Payslip.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import {
@@ -345,6 +346,19 @@ describe("the forecast after a change of job", () => {
     expect(settled(month("Agosto 2026", OLD, "16.000,00"), month("Novembre 2026", NEW, "2.000,00")))
       // The old job's 300 of tax are not the new employer's to give back.
       .toEqual(alone);
+  });
+
+  test("leaves the old job's surtaxes to its last payslip", () => {
+    const place = placeById("MILANO;MI") ?? null;
+    const { payslips } = read(
+      [month("Dicembre 2026", OLD, "24.000,00"), month("Gennaio 2027", NEW, "2.000,00")],
+      [],
+    );
+    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place };
+    const local = forecast(payslips, profile, 12).map((slip) => 0 - total(slip, "local"));
+    // From February to December, then January, when the new job's own begin.
+    expect(local.slice(0, 11)).toEqual(Array(11).fill(0));
+    expect(local[11]).toBeGreaterThan(0);
   });
 
   test("waits for the new job's salary", () => {

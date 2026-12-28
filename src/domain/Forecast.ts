@@ -178,6 +178,8 @@ export const forecast = (
   if (last === undefined) return [];
   const { fonteRate, place, ral, salaries } = profile;
   const inYear = (year: number) => countedBy(last, payslips, year);
+  // Without a former employer's payslips: it takes all of its surtaxes, the current
+  // year's too, with the last one. The new employer has nothing left to take for them.
   const before = inYear(last.year - 1);
   let past = { taxable: taxableOf(before), advance: yearSoFar(before).advance };
   let year = yearSoFar(inYear(last.year));
