@@ -1,5 +1,4 @@
 import {
-  allSpanish,
   type Change,
   type Comparison,
   netOf,
@@ -18,6 +17,7 @@ import {
   number,
 } from "../domain/Format.ts";
 import type { Brief } from "../domain/Brief.ts";
+import { wordsOf } from "../domain/Countries.ts";
 import { type Category, monthKey, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { Message } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
@@ -451,14 +451,12 @@ export const takenBy = (slip: Payslip, { apart, categories }: (typeof STACK)[num
     ),
   );
 
-const SPANISH_NAMES: Partial<Record<keyof Theme, string>> = { irpef: "IRPF", one: "Altro" };
-
 /** The deductions these payslips have, as they call them. */
 export const stackOf = (payslips: ReadonlyArray<Payslip>) => {
-  const names = allSpanish(payslips) ? SPANISH_NAMES : {};
+  const names = wordsOf(payslips)?.short ?? {};
   return STACK.filter((part) => payslips.some((slip) => takenBy(slip, part) > 0)).map((part) => ({
     ...part,
-    name: names[part.color] ?? part.name,
+    name: part.categories.map((category) => names[category]).find(Boolean) ?? part.name,
   }));
 };
 

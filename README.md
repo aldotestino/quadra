@@ -55,8 +55,8 @@ macOS may ask again for access to Documents after an update.
 
 Italian payslips are read in Zucchetti's, Teamsystem's and SAP's ("Libro unico del
 lavoro") layouts, and Spanish ones in Deel's. A folder can have all of them. The app
-refuses any other payslip, and says so. Spanish payslips have no forecast yet, no holiday hours,
-and a yearly salary only for whole months with the "pagas extra" spread over the year.
+refuses any other payslip, and says so. Spanish payslips have no holiday hours, and a
+yearly salary only for whole months with the "pagas extra" spread over the year.
 
 ## Two payslips in a month
 
@@ -99,15 +99,30 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 "In breve" adds up a payslip's lines into a few, says what each one is, and draws
 where the gross salary goes. Advances and their recoveries cancel out.
 
-"Previsione" works out the next 12 Italian payslips the way payroll does:
-contributions, IRPEF with the December settlement, the Fon.Te. deductible limit, and
-the regional and municipal surtaxes. It starts from the payslips, and the salary, the Fon.Te. rate and the
-town can be changed to compare. Holidays, refunds and the tax return aren't in it.
+"Previsione" works out the next 12 payslips the way payroll does, with the rules of the
+latest payslip's country. Any value can be changed to compare, the country too: then it's
+the same salary for someone who has long worked there. Holidays, refunds and the tax
+return aren't in it.
 
-The rules are 2026's, in `src/domain/Forecast.ts`. The surtaxes come from the
-[Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a town
-sends nothing. Every year, update the regions in `src/domain/Places.ts` by hand and the
-towns with `bun scripts/towns.ts 2027`.
+- Italy: contributions, IRPEF with the December settlement, the Fon.Te. deductible limit,
+  and the regional and municipal surtaxes. The salary, the Fon.Te. rate and the town can
+  change.
+- Spain: contributions with their cap and the "cotización de solidaridad", and IRPF. The
+  salary and the tax regime can change: the ordinary one, or the 24% of the Beckham law
+  ("régimen de impatriados"), which is recognised from the rate on the payslip. Children
+  aren't considered, and the Basque Country and Navarra have other rules.
+
+Every year, update:
+
+- `src/domain/ForecastItaly.ts`, which has 2026's rules.
+- `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns' with
+  `bun scripts/towns.ts 2027`. They come from the
+  [Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a
+  town sends nothing.
+- `src/domain/ForecastSpain.ts`, which has 2026's and 2027's rules, from the "Orden de
+  cotización" and the tax agency's
+  [withholding algorithm](https://sede.agenciatributaria.gob.es/static_files/Sede/Programas_ayuda/Retenciones/2027/ALGORITMO_2027.pdf).
+  2027's contributions come from the ministry's draft: check them once it's published.
 
 ## Command line and MCP
 
@@ -140,8 +155,11 @@ payslips it asks for, so they reach that assistant's provider.
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
 `src/domain/Spain.ts`. SAP's layout, whose taxes are in boxes instead of lines, is in
-`src/domain/Sap.ts`. Another country needs a file like those, a line in
-`src/domain/Parse.ts`, and its names in `Analysis.ts` and `Brief.ts`.
+`src/domain/Sap.ts`.
+
+Another country needs a file that reads its payslips, a line in `src/domain/Parse.ts`, its
+words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type
+check points out the last two.
 
 `BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.
 

@@ -198,5 +198,6 @@ export const readItalian = (document: Document): Reading | undefined => {
     leave: layout.leave(document),
     fonteRate: rates.size === 0 ? null : sum([...rates.values()]),
     taxable: layout.taxable(document),
+    taxRate: null,
   };
 };

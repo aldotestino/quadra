@@ -15,6 +15,7 @@ export type Reading = Pick<
   | "leave"
   | "fonteRate"
   | "taxable"
+  | "taxRate"
 >;
 
 /** Some payslips write the minus at the end. */

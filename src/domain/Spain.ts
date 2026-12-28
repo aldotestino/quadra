@@ -29,6 +29,8 @@ const NET = /L[ií]quido\s+a\s+percibir\s+(-?[\d.]+,\d\d)/i;
 const CONTRACT = /^(Salario Base|Plus Convenio|Mejora Voluntaria|Paga Extra)/i;
 /** The extra salaries, when they are spread over the year. */
 const EXTRA = /^Paga Extra/i;
+/** What a deduction takes, such as "(24.00%)". */
+const RATE = /\s*\(([\d.,]+)\s*%\)$/;
 /** Payroll counts every whole month as 30 days. */
 const WHOLE_MONTH = 30;
 
@@ -66,6 +68,7 @@ export const readSpanish = (document: Document): Reading | undefined => {
 
   const items: Array<Item> = [];
   const unknown: Array<string> = [];
+  const taxRates: Array<number> = [];
   const contract: Array<{
     readonly label: string;
     readonly amount: number;
@@ -81,8 +84,10 @@ export const readSpanish = (document: Document): Reading | undefined => {
     if (name === "" || mark === "**") continue;
 
     // Without its rate, a line keeps its name when the rate changes.
-    const full = name.replace(/\s*\([\d.,]+\s*%\)$/, "");
+    const full = name.replace(RATE, "");
     const category = categoryOf(mark, full);
+    const rate = name.match(RATE)?.[1];
+    if (category === "irpef" && rate !== undefined) taxRates.push(toNumber(rate));
     // Its group already says that it's a contribution.
     const label = category === "social" ? full.replace(/^Cotizaci[oó]n\s+/i, "") : full;
     const before = row.tokens[at - 1]?.text ?? "";
@@ -112,5 +117,7 @@ export const readSpanish = (document: Document): Reading | undefined => {
     leave: null,
     fonteRate: null,
     taxable: null,
+    // Arrears have a line and a rate of their own.
+    taxRate: taxRates.length === 1 ? (taxRates[0] ?? null) : null,
   };
 };

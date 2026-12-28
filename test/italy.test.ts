@@ -4,7 +4,8 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { before, lastMonths, read, total, trend, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { forecast, paydays, profileOf } from "../src/domain/Forecast.ts";
+import { forecast, profileOf } from "../src/domain/Forecast.ts";
+import { paydays } from "../src/domain/ForecastItaly.ts";
 import { monthTitle } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
@@ -335,7 +336,13 @@ describe("the forecast after a change of job", () => {
   };
   const settled = (...documents: ReadonlyArray<ReturnType<typeof month>>) => {
     const { payslips } = read(documents, []);
-    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place: null };
+    const profile = {
+      country: "it",
+      ral: 28_000,
+      salaries: 14,
+      fonteRate: 0,
+      place: null,
+    } as const;
     const [december] = forecast(payslips, profile, 1);
     if (december === undefined) throw new Error("no forecast");
     return { december: total(december, "yearEnd"), taxable: december.taxable };
@@ -354,7 +361,7 @@ describe("the forecast after a change of job", () => {
       [month("Dicembre 2026", OLD, "24.000,00"), month("Gennaio 2027", NEW, "2.000,00")],
       [],
     );
-    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place };
+    const profile = { country: "it", ral: 28_000, salaries: 14, fonteRate: 0, place } as const;
     const local = forecast(payslips, profile, 12).map((slip) => 0 - total(slip, "local"));
     // From February to December, then January, when the new job's own begin.
     expect(local.slice(0, 11)).toEqual(Array(11).fill(0));
@@ -393,7 +400,7 @@ test("the forecast counts a settlement that was already paid", () => {
       ...(settlement !== undefined && { settlement }),
       net: "0,00",
     });
-  const profile = { ral: 39_000, salaries: 13, fonteRate: 0, place: null };
+  const profile = { country: "it", ral: 39_000, salaries: 13, fonteRate: 0, place: null } as const;
   const december = (document: ReturnType<typeof november>) => {
     const { payslips } = read([document], []);
     const [slip] = forecast(payslips, profile, 1);
@@ -418,7 +425,7 @@ test("pays the 13th salary in December when it's the only extra one", () => {
   );
   const profile = profileOf(payslips);
   expect(profile).toMatchObject({ ral: 13_000, salaries: 13 });
-  if (profile === undefined) return;
+  if (profile?.country !== "it") throw new Error("no Italian forecast");
   expect(paydays(profile)).toEqual({ month: 1000, december: 1000 });
   expect(paydays({ ral: 42_000, salaries: 14 })).toEqual({ month: 3500, december: 0 });
   const months = forecast(payslips, profile);
