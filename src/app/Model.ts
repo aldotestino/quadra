@@ -79,6 +79,8 @@ export const Plan = Schema.Struct({
   /** Whose rules apply. */
   country: Schema.NullOr(Country),
   ral: Schema.NullOr(Schema.String),
+  /** What the other country's job has in common with today's. Null is the salary. */
+  keeps: Schema.NullOr(Schema.Literals(["cost"])),
   fonte: Schema.NullOr(Schema.String),
   /** The town, by the ID it has in `Places.ts`. */
   town: Schema.NullOr(Schema.String),
@@ -91,6 +93,7 @@ export type Plan = typeof Plan.Type;
 export const NO_PLAN: Plan = {
   country: null,
   ral: null,
+  keeps: null,
   fonte: null,
   town: null,
   search: null,
@@ -266,6 +269,7 @@ export const Message = UiSchema.TaggedEnum({
   SplitYear: { year: Schema.NullOr(Schema.Number) },
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
+  ChoseKeeps: { keeps: Plan.fields.keeps },
   EditedFonte: { text: Schema.String },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },

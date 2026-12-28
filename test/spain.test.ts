@@ -4,6 +4,7 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { compare, read, split, total, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
+import { costTotal } from "../src/domain/Forecast.ts";
 import { contributions, forecastSpain } from "../src/domain/ForecastSpain.ts";
 import { parse } from "../src/domain/Parse.ts";
 import { type Payslip, round, sum } from "../src/domain/Payslip.ts";
@@ -180,6 +181,17 @@ describe("forecast", () => {
     expect(contributions(9000, 2027)).toBe(round(251.04 + 9.08 + 5.34 + 82.79 + 9.44));
   });
 
+  test("takes the employer's contributions, as payslips print them", () => {
+    // 5,101.20 at 23.60%, 0.75%, 0.60%, 5.50%, 0.20% and 1.50%, then 0.96% and 1.04%.
+    expect(contributions(6060, 2026, "employer")).toBe(
+      round(1203.88 + 38.26 + 30.61 + 280.57 + 10.2 + 76.52 + 9.56),
+    );
+    // 5,341.20 of 9,000, then 534.12, 2,136.48 and 988.20 at 1.15%, 1.25% and 1.46%.
+    expect(contributions(9000, 2027, "employer")).toBe(
+      round(1260.52 + 44.33 + 32.05 + 293.77 + 10.68 + 80.12 + 47.28),
+    );
+  });
+
   test("follows the country of the latest payslip", () => {
     const { changed, months, own } = plan(load(italian, special));
     expect(own).toEqual({ country: "es", ral: 72_000, regime: "special", telework: 60 });
@@ -293,6 +305,25 @@ describe("forecast", () => {
     expect(months.map((slip) => slip.key)).toEqual(unchanged.map((slip) => slip.key));
     expect(new Set(months.map((slip) => slip.country))).toEqual(new Set(["it"]));
     expect(plan(model, { country: "es" }).changed).toBe(false);
+  });
+
+  test("moves the job to the other country at the same cost for the company", () => {
+    const model = load(italian, special);
+    const cost = (changes: Partial<Model["plan"]>) => costTotal(plan(model, changes).months);
+    const today = cost({});
+    expect(today).toBe(round((6060 + contributions(6060, 2027, "employer")) * 12));
+    expect(plan(model, { country: "it" }).profile.ral).toBe(72_000);
+    expect(cost({ country: "it" })).toBeGreaterThan(today);
+    const equal = { country: "it", keeps: "cost" } as const;
+    expect(Math.abs(cost(equal) - today)).toBeLessThan(1);
+    // The company adds to Fon.Te., so there is less left for the salary.
+    const fund = { ...equal, fonte: "1" };
+    expect(Math.abs(cost(fund) - today)).toBeLessThan(1);
+    const { ral } = plan(model, equal).profile;
+    expect(ral).toBeLessThan(72_000);
+    expect(plan(model, fund).profile.ral).toBeLessThan(ral);
+    // At home it's today's job.
+    expect(plan(model, { keeps: "cost" }).changed).toBe(false);
   });
 
   test("gives the other country's surtaxes as if they had always been there", () => {

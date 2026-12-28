@@ -104,8 +104,12 @@ where the gross salary goes. Advances and their recoveries cancel out.
 
 "Previsione" works out the next 12 payslips the way payroll does, with the rules of the
 latest payslip's country. Any value can be changed to compare, the country too: then it's
-the same salary for someone who has long worked there. Holidays, refunds and the tax
-return aren't in it.
+someone who has long worked there, with the same salary or at the same cost for the
+company. Holidays, refunds and the tax return aren't in it.
+
+The company's cost is the salary with the employer's contributions and accident insurance
+for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates are those
+of a large company in the "terziario".
 
 - Italy: contributions, IRPEF with the December settlement, the Fon.Te. deductible limit,
   and the regional and municipal surtaxes. The salary, the Fon.Te. rate and the town can

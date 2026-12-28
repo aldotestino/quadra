@@ -4,7 +4,7 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { forecast, profileOf } from "../src/domain/Forecast.ts";
+import { costTotal, forecast, profileOf } from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
@@ -160,6 +160,25 @@ describe("forecast", () => {
     expect(tax[6]).toBe(tax[0] ?? 0);
     expect(tax[7]).toBeGreaterThan(tax[6] ?? 0);
     expect(tax[8]).toBeGreaterThan(tax[7] ?? 0);
+  });
+
+  test("adds up what the company spends", () => {
+    const spent = (changes: Partial<ItalianProfile>, slips = payslips) =>
+      costTotal(forecast(slips, profile(changes)));
+    // 29.633% of contributions, 0.4% to INAIL, 14.30 a month for EST, and the TFR less 0.5%.
+    const cost = (ral: number) =>
+      ral * (1 + 0.2963333 + 0.004) + 14.3 * 12 + ral / 13.5 - ral * 0.005;
+    expect(spent({ ral: 42_000 })).toBeCloseTo(cost(42_000), 1);
+    // The company's 1.55% costs a tenth more.
+    expect(spent({ ral: 42_000, fonteRate: 2 })).toBeCloseTo(cost(42_000) + 651 * 1.1, 1);
+    // Over the ceiling the company pays no more for the pension, until January.
+    const without = (over: number) => cost(240_000) - over * 0.2381;
+    expect(spent({ ral: 240_000 })).toBeCloseTo(without(240_000 - 122_295), 1);
+    const june = read([{ ...printed, text: printed.text.replace("Dicembre", "Giugno") }], []);
+    expect(spent({ ral: 240_000 }, june.payslips)).toBeCloseTo(
+      without(120_000 - (122_295 - 2916.67)),
+      1,
+    );
   });
 
   test("goes on into the next year", () => {
