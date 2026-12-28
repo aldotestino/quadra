@@ -39,6 +39,7 @@ const net = (document: Document) => {
   return paid !== undefined && paid.amount === cell(totals, ...TAKEN)?.amount ? 0 : null;
 };
 
+const SALARIES = 13;
 /** The fixed part of the "premio annuo", from what was paid for 3 and for 6 months. It's paid
  * once a year, on top of the 13 salaries. */
 const YEARLY_BONUS = 1032.91;
@@ -52,7 +53,7 @@ const monthly = (document: Document) => {
 };
 const ral = (document: Document) => {
   const month = monthly(document);
-  return month === null ? null : round(month * 13 + YEARLY_BONUS);
+  return month === null ? null : round(month * SALARIES + YEARLY_BONUS);
 };
 
 /** Holidays are in days here, and in hours in the app, which counts 8 of them a day. */
@@ -106,11 +107,8 @@ export const tim: Omit<Layout, "period"> = {
   employer,
   net,
   ral,
-  // The yearly bonus counts as a part of one.
-  salaries: (document) => {
-    const [year, month] = [ral(document), monthly(document)];
-    return year === null || month === null || month === 0 ? null : year / month;
-  },
+  salaries: () => SALARIES,
+  yearlyBonus: YEARLY_BONUS,
   leave,
   taxable: ({ rows }) =>
     cell(

@@ -9,7 +9,7 @@ import {
   monthTitle,
   percent,
 } from "./Format.ts";
-import { fundOf, fundTitle, hasLimit } from "./Funds.ts";
+import { fundOf, fundTitle, hasLimit, sameName } from "./Funds.ts";
 import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
 import {
@@ -121,6 +121,8 @@ export const trend = (
 export const Library = Schema.Struct({
   payslips: Schema.Array(Payslip),
   problems: Schema.Array(Schema.String),
+  /** Names of the PDFs in the folder that aren't among the payslips. */
+  ignored: Schema.Array(Schema.String),
 });
 export type Library = typeof Library.Type;
 
@@ -155,26 +157,45 @@ const arrange = (found: ReadonlyArray<Payslip>): ReadonlyArray<Payslip> => {
   });
 };
 
+/** Some payslips only name the pension fund in the month of enrolment. The others take its
+ * name, when all those of the same employer agree on one. */
+const withFundNames = (found: ReadonlyArray<Payslip>): ReadonlyArray<Payslip> =>
+  found.map((slip) => {
+    const { employer, fund } = slip;
+    if (employer === null || fund === null || fund.name !== null) return slip;
+    const name = sameName(
+      found.flatMap((other) =>
+        other.employer !== null && other.fund?.name && sameEmployer(other, slip)
+          ? [other.fund.name]
+          : [],
+      ),
+    );
+    return { ...slip, fund: { ...fund, name } };
+  });
+
 export const read = (
   documents: ReadonlyArray<Document>,
   unreadable: ReadonlyArray<string>,
 ): Library => {
   const found: Array<Payslip> = [];
+  const ignored = [...unreadable];
   const problems = unreadable.map((file) => `${file}: non è un PDF leggibile.`);
   for (const document of documents) {
     const slip = parse(document);
     const same = slip && found.find((other) => isSame(other, slip));
     if (slip === undefined) {
+      ignored.push(document.file);
       problems.push(
         `${document.file}: non sembra una busta paga italiana o spagnola, quindi è stato ignorato.`,
       );
     } else if (same) {
+      ignored.push(slip.file);
       problems.push(`${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`);
     } else {
       found.push(slip);
     }
   }
-  const payslips = arrange(found);
+  const payslips = arrange(withFundNames(found));
   payslips.forEach((slip, i) => {
     if (!slip.reconciles) {
       const printed = slip.net === null ? "non è leggibile" : `è ${euro(slip.net)}`;
@@ -192,7 +213,7 @@ export const read = (
       problems.push(`Mancano buste paga tra ${monthName(previous)} e ${monthName(slip)}.`);
     }
   });
-  return { payslips, problems };
+  return { payslips, problems, ignored };
 };
 
 /** The payslip that one is compared with at first: its employer's in the month before, or

@@ -70,6 +70,7 @@ export interface Layout {
   readonly net: (document: Document) => number | null;
   readonly ral: (document: Document) => number | null;
   readonly salaries: (document: Document) => number | null;
+  readonly yearlyBonus?: number;
   readonly leave: (document: Document) => number | null;
   readonly taxable: (document: Document) => number | null;
   readonly boxes?: (document: Document) => ReadonlyArray<Part>;
@@ -239,6 +240,7 @@ export const readItalian = (document: Document): Reading | undefined => {
     net: layout.net(document),
     ral: layout.ral(document),
     salaries: layout.salaries(document),
+    yearlyBonus: layout.yearlyBonus ?? null,
     leave: layout.leave(document),
     fund: sorted.some((item) => item.category in rates)
       ? {

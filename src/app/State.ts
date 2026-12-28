@@ -187,6 +187,7 @@ const moved = (model: Model, folder: string): Model =>
         loaded: false,
         payslips: [],
         problems: [],
+        ignored: [],
         month: null,
         compareWith: null,
         openYears: [],
@@ -240,7 +241,7 @@ export const loaded = (model: Model, library: Folder): Model => {
 
 /** Copies PDFs dropped on the window or chosen in the dialog into the folder. */
 export const offered = (model: Model, files: Extraction): Model => {
-  const { copies, notes, replacements } = plan(model.payslips, files);
+  const { copies, notes, replacements } = plan(model.payslips, files, model.ignored);
   return act(
     {
       ...model,
@@ -335,7 +336,7 @@ export const deelImported = (model: Model, result: DeelImport): Model => {
   const { at, auto, fetched } = result;
   if (fetched === null) return importFailed(model, result);
   const complete = fetched.failed.length === 0;
-  const planned = plan(model.payslips, fetched);
+  const planned = plan(model.payslips, fetched, model.ignored);
   const next: Model = {
     ...model,
     deel: {

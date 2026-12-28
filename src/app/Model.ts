@@ -110,6 +110,8 @@ export const Model = Schema.Struct({
   folderError: Schema.NullOr(Schema.String),
   payslips: Schema.Array(Payslip),
   problems: Schema.Array(Schema.String),
+  /** Names of the folder's PDFs that aren't among the payslips. */
+  ignored: Schema.Array(Schema.String),
   view: View,
   month: Schema.NullOr(Schema.String),
   compareWith: Schema.NullOr(Schema.String),
@@ -184,6 +186,7 @@ export const initial: Model = {
   folderError: null,
   payslips: [],
   problems: [],
+  ignored: [],
   view: "overview",
   month: null,
   compareWith: null,

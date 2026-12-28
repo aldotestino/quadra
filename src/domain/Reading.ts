@@ -12,6 +12,7 @@ export type Reading = Pick<
   | "net"
   | "ral"
   | "salaries"
+  | "yearlyBonus"
   | "leave"
   | "fund"
   | "taxable"

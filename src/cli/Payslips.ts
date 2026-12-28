@@ -86,8 +86,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
 
     /** Copies PDFs into the folder and says what happened to each. */
     const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: boolean) {
-      const { payslips } = yield* library;
-      const { copies, notes, replacements } = plan(payslips, files);
+      const { ignored, payslips } = yield* library;
+      const { copies, notes, replacements } = plan(payslips, files, ignored);
       yield* Effect.forEach(copies, (copy) => native.copy(copy, false), { discard: true });
       if (replace) {
         yield* Effect.forEach(replacements, (copy) => native.copy(copy, true), { discard: true });
@@ -127,8 +127,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     const sync = Effect.fn("Payslips.sync")(function* (replace: boolean) {
       const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
       const fetched = yield* native.fetchDeel(path.join(temporary, "deel"));
-      const { payslips } = yield* library;
-      const found = summary(fetched, plan(payslips, fetched));
+      const { ignored, payslips } = yield* library;
+      const found = summary(fetched, plan(payslips, fetched, ignored));
       const placed = yield* place(fetched, replace);
       return { ...placed, messages: [found, ...placed.messages] };
     }, Effect.scoped);

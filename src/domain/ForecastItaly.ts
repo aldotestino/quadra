@@ -29,6 +29,8 @@ export interface ItalianProfile {
   /** How many salaries it's made of. The two after the 12th are paid a bit every month,
    * and a single one in December. */
   readonly salaries: number;
+  /** What December adds on top of them, the same for any salary. */
+  readonly yearlyBonus?: number;
   readonly fund: PlannedFund;
   /** Null when no payslip names a town yet: then there are no surtaxes. */
   readonly place: Place | null;
@@ -178,15 +180,21 @@ export const italianProfile = (ral: number, payslips: ReadonlyArray<Payslip>): I
   country: "it",
   ral,
   salaries: salaried(payslips)?.salaries ?? SALARIES_PER_YEAR,
+  yearlyBonus: salaried(payslips)?.yearlyBonus ?? 0,
   fund: plannedFund(payslips.at(-1)),
   place: placeOf(payslips),
 });
 
 /** What a month pays, and what December adds to it. */
-export const paydays = ({ ral, salaries }: Pick<ItalianProfile, "ral" | "salaries">) =>
-  salaries === SALARIES_PER_YEAR
-    ? { month: ral / 12, december: 0 }
-    : { month: ral / salaries, december: ral - (ral / salaries) * 12 };
+export const paydays = ({
+  ral,
+  salaries,
+  yearlyBonus = 0,
+}: Pick<ItalianProfile, "ral" | "salaries" | "yearlyBonus">) => {
+  const once = Math.min(yearlyBonus, ral);
+  const month = (ral - once) / (salaries === SALARIES_PER_YEAR ? 12 : salaries);
+  return { month, december: salaries === SALARIES_PER_YEAR ? once : ral - month * 12 };
+};
 
 /** What the year has added up to. */
 interface Year {
@@ -225,7 +233,12 @@ export const forecastItaly = (
   months: number,
 ): ReadonlyArray<Expected> => {
   const last = payslips.at(-1);
-  const { fund, place, ral, salaries } = profile;
+  const { fund, place, ral, salaries, yearlyBonus = 0 } = profile;
+  const usual = paydays(profile);
+  const spread = salaries === SALARIES_PER_YEAR;
+  const salary = (ral - Math.min(yearlyBonus, ral)) / salaries;
+  /** What December adds, as a number of months. */
+  const added = usual.month > 0 ? usual.december / usual.month : 0;
   const inYear = (year: number) => (last === undefined ? [] : countedBy(last, payslips, year));
   // Without a former employer's payslips: it takes all of its surtaxes, the current
   // year's too, with the last one. The new employer has nothing left to take for them.
@@ -248,10 +261,8 @@ export const forecastItaly = (
       year = EMPTY;
     }
 
-    const monthly = ral / salaries;
-    const spread = salaries === SALARIES_PER_YEAR;
-    const usual = paydays(profile);
     const gross = usual.month + (month === 12 ? usual.december : 0);
+    const once = month === 12 ? Math.min(yearlyBonus, ral) : 0;
     const base = Math.round(gross);
     const pensionable = Math.min(base, Math.max(0, CEILING - year.gross));
     let extra = Math.min(pensionable, Math.max(0, base - Math.floor(THRESHOLD / 12))) * IVS_EXTRA;
@@ -277,7 +288,7 @@ export const forecastItaly = (
     const over = Math.max(0, paid - limit) - Math.max(0, year.fund - limit);
 
     const taxable = gross - social - own + over;
-    const left = 13 - month + (spread || month === 12 ? 0 : salaries - 12);
+    const left = 13 - month + (month === 12 ? 0 : added);
     const income = year.taxable + taxable * left;
     const days = (DAYS[month - 1] ?? 30) / 365;
     const worked = year.months + 1;
@@ -319,6 +330,7 @@ export const forecastItaly = (
         month,
         ral,
         salaries,
+        yearlyBonus,
         fund:
           own + employer + tfr === 0
             ? null
@@ -332,8 +344,9 @@ export const forecastItaly = (
         cost,
       },
       [
-        ["pay", "Stipendio", monthly],
-        ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - monthly],
+        ["pay", "Stipendio", salary],
+        ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - salary - once],
+        ["pay", "Premio annuo", once],
         ["bonus", "Bonus fiscali", bonus(income) * days],
         ["social", "Contributi INPS e fondo EST", -social],
         ["fund", fundTitle(fund.name), -own],
