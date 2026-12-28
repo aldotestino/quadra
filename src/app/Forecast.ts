@@ -69,7 +69,14 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const [first, last] = [plan?.months[0], plan?.months.at(-1)];
   if (plan === undefined || first === undefined || last === undefined) {
     return card(h, theme).children(
-      heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
+      heading(
+        h,
+        theme,
+        "Previsione",
+        model.payslips.at(-1)?.country === "es"
+          ? "Per ora conosce solo le regole italiane, e la tua ultima busta paga è spagnola."
+          : "Serve una busta paga in cui si legga lo stipendio.",
+      ),
     );
   }
   const { changed, months, own, profile, unchanged, wrong } = plan;

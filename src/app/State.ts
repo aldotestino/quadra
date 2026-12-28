@@ -1,7 +1,7 @@
 import { netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
-import { forecast, type Profile, profileOf } from "../domain/Forecast.ts";
+import { forecast, italian, type Profile, profileOf } from "../domain/Forecast.ts";
 import { euro, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import type { Payslip } from "../domain/Payslip.ts";
@@ -62,7 +62,8 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
 /** What the payslips say, and what the person changed. Text that isn't a sensible
  * number counts as no change. */
 export const planned = (model: Model) => {
-  const own = profileOf(model.payslips);
+  const payslips = italian(model.payslips);
+  const own = profileOf(payslips);
   if (own === undefined) return undefined;
   const { fonte, ral, town } = model.plan;
   const salary = typed(ral, 1_000_000, false);
@@ -83,8 +84,8 @@ export const planned = (model: Model) => {
       ral: ral !== null && salary === undefined,
       fonte: fonte !== null && rate === undefined,
     },
-    months: forecast(model.payslips, profile),
-    unchanged: forecast(model.payslips, own),
+    months: forecast(payslips, profile),
+    unchanged: forecast(payslips, own),
   };
 };
 

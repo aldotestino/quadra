@@ -88,3 +88,68 @@ export const simple = (month: string, hash = month, file?: string) =>
     net: "800,00",
     ...(file !== undefined && { file }),
   });
+
+interface SpanishLine {
+  readonly label: string;
+  readonly amount: string;
+  readonly at: "pay" | "deduction";
+  readonly days?: string;
+}
+
+/** Deel's Spanish layout. Commas come out of the left columns on a row of their own. */
+export const spanish = (options: {
+  readonly month: string;
+  readonly lines: ReadonlyArray<SpanishLine>;
+  readonly net: string;
+}): Document => {
+  const names = [token("CONCEPTO", 300), token("DEVENGOS", 469), token("DEDUCCIONES", 557)];
+  const totals = [token("T. DEVENGADO", 476), token("T. A DEDUCIR", 554)];
+  const lines = options.lines.flatMap(({ amount, at, days = "30 00", label }) =>
+    at === "pay"
+      ? [
+          [
+            token(days, 89),
+            token("10 00", 145),
+            token("7", 178),
+            token(label, 260),
+            token(amount, 485),
+          ],
+          [token(",", 82), token(",", 137), token(",", 477)],
+        ]
+      : [[token(label, 325), token(amount, 566)]],
+  );
+  return {
+    file: "nomina.pdf",
+    path: "/tmp/nomina.pdf",
+    hash: options.month,
+    pages: [{ width: 595, height: 842 }],
+    text: `DEVENGOS DEDUCCIONES\nMensual - 1 ${options.month} a 28 ${options.month}\nLíquido a Percibir\n${options.net}`,
+    rows: [
+      names,
+      ...lines,
+      totals,
+      // The employer's share, under the totals.
+      [token("Desempleo", 118), token("1000,00", 386), token("5,50 %", 459), token("55,00", 531)],
+    ].map((tokens, i) => ({ page: 0, y: 700 - i * 5, tokens })),
+  };
+};
+
+export const spanishPay = (amount: string, days?: string): SpanishLine => ({
+  label: "*Salario Base",
+  amount,
+  at: "pay",
+  ...(days !== undefined && { days }),
+});
+export const pagaExtra: SpanishLine = { label: "*Paga Extra 1", amount: "100 00", at: "pay" };
+export const irpf = (amount: string, rate: string): SpanishLine => ({
+  label: `Tributación IRPF(${rate}%)`,
+  amount,
+  at: "deduction",
+});
+
+export const simpleSpanish = (month: string) =>
+  spanish({
+    month,
+    lines: [spanishPay("1000 00"), pagaExtra, irpf("200,00", "18.18")],
+    net: "900,00",
+  });

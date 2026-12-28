@@ -1,9 +1,10 @@
 # Buste Paga
 
-A native Mac app for Italian payslips. Drop a PDF on the window: it's copied
-into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart updates. The app
-creates that folder if it's missing, and the settings can choose another one.
-Changes made to the folder in Finder show up too. Payslips stay on this Mac.
+A native Mac app for Italian and Spanish payslips. Drop a PDF on the window:
+it's copied into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart
+updates. The app creates that folder if it's missing, and the settings can choose
+another one. Changes made to the folder in Finder show up too. Payslips stay on
+this Mac.
 
 It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI
 through [effect-gpui](https://github.com/utopyin/effect-gpui).
@@ -50,6 +51,12 @@ gh auth login
 
 macOS may ask again for access to Documents after an update.
 
+## Countries
+
+Italian payslips are read in Zucchetti's and Teamsystem's layouts, and Spanish ones in
+Deel's. A folder can have both. Spanish payslips have no forecast yet, no holiday hours,
+and a yearly salary only for whole months with the "pagas extra" spread over the year.
+
 ## Deel
 
 The settings can download payslips from Deel. This needs an employee (EOR)
@@ -84,9 +91,9 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 "In breve" adds up a payslip's lines into a few, says what each one is, and draws
 where the gross salary goes. Advances and their recoveries cancel out.
 
-"Previsione" works out the next 12 payslips the way payroll does: contributions, IRPEF
-with the December settlement, the Fon.Te. deductible limit, and the regional and
-municipal surtaxes. It starts from the payslips, and the salary, the Fon.Te. rate and the
+"Previsione" works out the next 12 Italian payslips the way payroll does:
+contributions, IRPEF with the December settlement, the Fon.Te. deductible limit, and
+the regional and municipal surtaxes. It starts from the payslips, and the salary, the Fon.Te. rate and the
 town can be changed to compare. Holidays, refunds and the tax return aren't in it.
 
 The rules are 2026's, in `src/domain/Forecast.ts`. The surtaxes come from the
@@ -122,7 +129,9 @@ payslips it asks for, so they reach that assistant's provider.
   PDFKit, takes dropped files, and listens on a local socket for the command.
 
 A line the parser doesn't know counts as "Altro" and shows up under "Da
-controllare". Teach it with a rule in `src/domain/Payslip.ts`.
+controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
+`src/domain/Spain.ts`. Another country needs a file like those, a line in
+`src/domain/Parse.ts`, and its names in `Analysis.ts` and `Brief.ts`.
 
 `BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.
 

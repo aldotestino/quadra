@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import {
-  CATEGORIES,
+  categoriesOf,
   type Comparison,
   deductionsOf,
   type FonteYear,
@@ -9,11 +9,12 @@ import {
   type YearTotals,
 } from "../domain/Analysis.ts";
 import { euro, euroSigned, hours, monthTitle, percent } from "../domain/Format.ts";
-import type { Payslip } from "../domain/Payslip.ts";
+import { Country, type Payslip } from "../domain/Payslip.ts";
 
 /** One payslip without its lines. */
 export const Summary = Schema.Struct({
   month: Schema.String,
+  country: Country,
   net: Schema.Number,
   gross: Schema.Number,
   deductions: Schema.Number,
@@ -27,6 +28,7 @@ export type Summary = typeof Summary.Type;
 
 export const summarize = (slip: Payslip): Summary => ({
   month: slip.key,
+  country: slip.country,
   net: netOf(slip),
   gross: grossOf(slip),
   deductions: deductionsOf(slip),
@@ -73,7 +75,7 @@ export const details = (slip: Payslip) =>
     monthTitle(slip),
     "",
     table([
-      ...CATEGORIES.flatMap(([category, name]) => {
+      ...categoriesOf([slip]).flatMap(([category, name]) => {
         const items = slip.items.filter((item) => item.category === category);
         return items.length === 0
           ? []
@@ -111,8 +113,12 @@ export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
       ...values.map((year) => euro(year.categories[i]?.amount ?? 0)),
     ]),
     ["Netto", ...values.map((year) => euro(year.net))],
-    ["Fon.Te. dall'azienda", ...values.map((year) => euro(year.fonteEmployer))],
-    ["TFR a Fon.Te.", ...values.map((year) => euro(year.fonteTfr))],
+    ...(values.some((year) => year.fonteEmployer !== 0 || year.fonteTfr !== 0)
+      ? [
+          ["Fon.Te. dall'azienda", ...values.map((year) => euro(year.fonteEmployer))],
+          ["TFR a Fon.Te.", ...values.map((year) => euro(year.fonteTfr))],
+        ]
+      : []),
   ]);
 
 export const fonteYear = (value: FonteYear) =>

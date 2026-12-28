@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { monthTitle } from "./Format.ts";
-import { parse, type Payslip } from "./Payslip.ts";
+import { parse } from "./Parse.ts";
+import type { Payslip } from "./Payslip.ts";
 import type { Extraction } from "./Pdf.ts";
 
 /** A PDF to copy into the folder. */

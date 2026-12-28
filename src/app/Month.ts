@@ -1,4 +1,4 @@
-import { CATEGORIES, causeOf, compare, netOf } from "../domain/Analysis.ts";
+import { categoriesOf, causeOf, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
 import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
@@ -224,7 +224,7 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
       gap: space.parts,
     })
     .children(
-      ...[...CATEGORIES, ...MEMO].map(([category, name]) => {
+      ...[...categoriesOf([slip]), ...MEMO].map(([category, name]) => {
         const items = slip.items.flatMap((item, index) =>
           item.category === category ? [row(item, index)] : [],
         );

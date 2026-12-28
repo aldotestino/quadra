@@ -10,7 +10,8 @@ import {
 } from "../src/domain/Analysis.ts";
 import { euro, euroSigned, inMonth, number } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
-import { parse, type Payslip } from "../src/domain/Payslip.ts";
+import { parse } from "../src/domain/Parse.ts";
+import type { Payslip } from "../src/domain/Payslip.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { fonte, irpef, pay, simple, teamsystem, zucchetti } from "./fixtures.ts";
 

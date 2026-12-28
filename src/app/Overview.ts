@@ -1,5 +1,5 @@
 import {
-  CATEGORIES,
+  allSpanish,
   deductionsOf,
   fonte,
   fonteLimit,
@@ -97,7 +97,8 @@ const money = (h: H, theme: Theme, model: Model) => {
   const shown = MEASURES.flatMap(([measure, name, color]) => {
     const used = payslips.some((slip) => trend([slip], measure, "month")[0]?.value !== 0);
     const all = trend(payslips, measure, "total").at(-1)?.value ?? 0;
-    return used ? { measure, name, color: theme[color], all } : [];
+    const called = measure === "irpef" && allSpanish(payslips) ? "IRPF" : name;
+    return used ? { measure, name: called, color: theme[color], all } : [];
   });
   const chosen = shown.find(({ measure }) => measure === model.measure);
   const gross = sum(payslips.map(grossOf));
@@ -282,6 +283,7 @@ const history = (
 
 const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
   const all = years(payslips);
+  const spanish = allSpanish(payslips);
   const width = 130;
   const line = (name: string, value: (year: (typeof all)[number]) => string) =>
     h.row
@@ -292,22 +294,26 @@ const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
       text_color: theme.muted,
       font_semibold: true,
     }),
-    ...CATEGORIES.filter(([category]) =>
-      all[0]?.categories.some((entry) => entry.category === category),
-    ).map(([category, name]) =>
-      line(name, (year) =>
-        euro(year.categories.find((entry) => entry.category === category)?.amount ?? 0),
-      ),
+    // Every year has the same categories.
+    ...(all[0]?.categories ?? []).map(({ label }, i) =>
+      line(label, (year) => euro(year.categories[i]?.amount ?? 0)),
     ),
-    line("Netto", (year) => euro(year.net)).style({ font_semibold: true }),
-    line("Versato in più a Fon.Te. dall'azienda", (year) => euro(year.fonteEmployer)).style({
-      text_color: theme.muted,
+    line("Netto", (year) => euro(year.net)).style({
+      font_semibold: true,
+      ...(spanish && { border_b: 0, pb: 0 }),
     }),
-    line("TFR versato a Fon.Te.", (year) => euro(year.fonteTfr)).style({
-      text_color: theme.muted,
-      border_b: 0,
-      pb: 0,
-    }),
+    ...(spanish
+      ? []
+      : [
+          line("Versato in più a Fon.Te. dall'azienda", (year) => euro(year.fonteEmployer)).style({
+            text_color: theme.muted,
+          }),
+          line("TFR versato a Fon.Te.", (year) => euro(year.fonteTfr)).style({
+            text_color: theme.muted,
+            border_b: 0,
+            pb: 0,
+          }),
+        ]),
   );
 };
 
@@ -316,33 +322,41 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   const latest = payslips.at(-1);
   if (latest === undefined) return h.div;
   const { leave } = latest;
+  const salary = allSpanish(payslips)
+    ? "Stipendio del mese × 12, paghe extra comprese."
+    : payslips.some((slip) => slip.country === "es")
+      ? "Lordo mensile × 14 in Italia, × 12 in Spagna."
+      : "Lordo mensile × 14.";
+  const thisYear = payslips.filter((slip) => slip.year === latest.year);
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     glance(h, theme, latest, payslips.at(-2)),
     money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(
-      fonteCard(h, theme, payslips, latest.year),
+      !allSpanish(thisYear) && fonteCard(h, theme, payslips, latest.year),
       card(h, theme)
         .style({ flex_1: true, min_w: 0 })
         .children(
-          heading(h, theme, "Retribuzione annua lorda (RAL)", "Lordo mensile × 14."),
+          heading(h, theme, "Retribuzione annua lorda (RAL)", salary),
           history(h, theme, payslips, "RAL", (slip) => slip.ral, theme.net, euroRounded, {
             line: true,
             names: 12,
           }),
         ),
     ),
-    card(h, theme).children(
-      latestOf(
-        h,
-        theme,
-        "Ore di ferie residue",
-        "8 ore sono 1 giorno.",
-        leave === null ? "–" : hours(leave),
-        leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
+    // Spanish payslips don't say.
+    payslips.some((slip) => slip.leave !== null) &&
+      card(h, theme).children(
+        latestOf(
+          h,
+          theme,
+          "Ore di ferie residue",
+          "8 ore sono 1 giorno.",
+          leave === null ? "–" : hours(leave),
+          leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
+        ),
+        history(h, theme, payslips, "Ferie residue", (slip) => slip.leave, theme.social, hours),
       ),
-      history(h, theme, payslips, "Ferie residue", (slip) => slip.leave, theme.social, hours),
-    ),
     card(h, theme).children(heading(h, theme, "Totali per anno", ""), totals(h, theme, payslips)),
   );
 };

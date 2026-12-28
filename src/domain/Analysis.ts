@@ -9,13 +9,14 @@ import {
   percent,
 } from "./Format.ts";
 import type { Document } from "./Pdf.ts";
-import { type Category, parse, Payslip, round, sum } from "./Payslip.ts";
+import { parse } from "./Parse.ts";
+import { type Category, Payslip, round, sum } from "./Payslip.ts";
 
 /** Yearly limit for deductible pension contributions. */
 export const fonteLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
 
-/** The categories that make up the net, in display order. */
-export const CATEGORIES = [
+/** The categories that make up the net, in display order, with their Italian names. */
+const CATEGORIES = [
   ["pay", "Stipendio, con 13ª e 14ª"],
   ["holiday", "Festività non godute"],
   ["expenses", "Rimborsi spese"],
@@ -28,6 +29,31 @@ export const CATEGORIES = [
   ["tax730", "Rate del 730"],
   ["other", "Altro (non riconosciuto)"],
 ] as const satisfies ReadonlyArray<readonly [Category, string]>;
+
+type Names = Partial<Record<Category, string>>;
+
+const SPANISH: Names = {
+  pay: "Stipendio, con le paghe extra",
+  social: "Contributi alla Seguridad Social",
+  irpef: "IRPF",
+};
+/** For payslips of both countries together. */
+const SHARED: Names = { pay: "Stipendio, con le mensilità extra", social: "Contributi" };
+
+export const allSpanish = (payslips: ReadonlyArray<Payslip>) =>
+  payslips.length > 0 && payslips.every((slip) => slip.country === "es");
+
+/** The categories that make up the net, in display order, as these payslips call them. */
+export const categoriesOf = (
+  payslips: ReadonlyArray<Payslip>,
+): ReadonlyArray<readonly [Category, string]> => {
+  const names = allSpanish(payslips)
+    ? SPANISH
+    : payslips.some((slip) => slip.country === "es")
+      ? SHARED
+      : {};
+  return CATEGORIES.map(([category, name]) => [category, names[category] ?? name]);
+};
 
 const DEDUCTIONS: ReadonlyArray<Category> = [
   "social",
@@ -191,11 +217,13 @@ const explain = (change: Change, a: Payslip, b: Payslip) => {
 
 /** Why the net changed from `a` to `b`. */
 export const compare = (a: Payslip, b: Payslip): Comparison => {
-  const changes = CATEGORIES.map(([category, label]) => {
-    const before = total(a, category);
-    const after = total(b, category);
-    return { category, label, before, after, effect: round(after - before) };
-  }).filter((change) => change.before !== 0 || change.after !== 0);
+  const changes = categoriesOf([a, b])
+    .map(([category, label]) => {
+      const before = total(a, category);
+      const after = total(b, category);
+      return { category, label, before, after, effect: round(after - before) };
+    })
+    .filter((change) => change.before !== 0 || change.after !== 0);
   return {
     from: a.key,
     to: b.key,
@@ -262,7 +290,9 @@ export const yearsOf = (payslips: ReadonlyArray<Payslip>) => [
 ];
 
 export const years = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<YearTotals> => {
-  const used = CATEGORIES.filter(([category]) => payslips.some((slip) => total(slip, category)));
+  const used = categoriesOf(payslips).filter(([category]) =>
+    payslips.some((slip) => total(slip, category)),
+  );
   return yearsOf(payslips).map((year) => {
     const slips = payslips.filter((slip) => slip.year === year);
     const add = (value: (slip: Payslip) => number) => sum(slips.map(value));
