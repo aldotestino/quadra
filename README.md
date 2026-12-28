@@ -105,7 +105,7 @@ someone who has long worked there, with the same salary or at the same cost for 
 company. Holidays, refunds and the tax return aren't in it.
 
 The company's cost is the salary with the employer's contributions and accident insurance
-for office work and, in Italy, the TFR and its share of Fon.Te. The Italian rates are those
+for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates are those
 of a large company in the "terziario".
 
 - Italy: contributions, IRPEF with the December settlement, the Fon.Te. deductible limit,

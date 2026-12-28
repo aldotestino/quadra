@@ -1,7 +1,7 @@
 import { fonte, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
-import { netTotal, type Profile } from "../domain/Forecast.ts";
+import { costTotal, netTotal, type Profile } from "../domain/Forecast.ts";
 import { type ItalianProfile, paydays, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
@@ -120,7 +120,7 @@ const NOTES: Record<Country, ReadonlyArray<string>> = {
 };
 const ELSEWHERE = "Per l'altro Paese i conti sono quelli di chi ci lavora già da qualche anno.";
 const COST =
-  "Il costo per l'azienda è una stima: stipendio, contributi, assicurazione per un lavoro d'ufficio e, in Italia, TFR e quota Fon.Te. dell'azienda.";
+  "Il costo per l'azienda è una stima: stipendio, contributi, assicurazione per un lavoro d'ufficio e, in Italia, TFR e quota dell'azienda al fondo pensione.";
 const SAVED =
   "La tua quota Fon.Te. abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
 
@@ -270,8 +270,10 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
     );
   }
-  const { changed, cost, costToday, months, own, profile, unchanged, wrong } = plan;
+  const { changed, months, own, profile, unchanged, wrong } = plan;
   const net = netTotal(months);
+  const cost = costTotal(months);
+  const extraCost = cost - costTotal(unchanged);
   const chosen = months.find((slip) => slip.key === model.ahead) ?? first;
 
   const nets = months.map(netOf);
@@ -376,9 +378,9 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             euroRounded(cost),
             !changed
               ? `Il ${percent(Math.round((net / cost) * 100))} è il tuo netto`
-              : Math.abs(cost - costToday) < 1
+              : Math.abs(extraCost) < 1
                 ? "come oggi"
-                : `${signed(cost - costToday)} rispetto a oggi`,
+                : `${signed(extraCost)} rispetto a oggi`,
           ),
         ),
     ),

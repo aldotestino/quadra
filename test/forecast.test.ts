@@ -4,8 +4,8 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { forecast, profileOf } from "../src/domain/Forecast.ts";
-import { italianCost, type ItalianProfile } from "../src/domain/ForecastItaly.ts";
+import { costTotal, forecast, profileOf } from "../src/domain/Forecast.ts";
+import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -163,16 +163,20 @@ describe("forecast", () => {
   });
 
   test("adds up what the company spends", () => {
-    // 29.633% of contributions, 0.4% to INAIL, 156 to EST, and the TFR less 0.5%.
-    const cost = (ral: number) => ral * (1 + 0.2963333 + 0.004) + 156 + ral / 13.5 - ral * 0.005;
-    expect(italianCost(profile({ ral: 42_000 }))).toBeCloseTo(cost(42_000), 1);
-    expect(italianCost(profile({ ral: 42_000, fonteRate: 2 }))).toBeCloseTo(
-      cost(42_000) + 42_000 * 0.0155,
-      1,
-    );
-    // Over the ceiling the company pays no more for the pension.
-    expect(italianCost(profile({ ral: 150_000 }))).toBeCloseTo(
-      cost(150_000) - (150_000 - 122_295) * 0.2381,
+    const spent = (changes: Partial<ItalianProfile>, slips = payslips) =>
+      costTotal(forecast(slips, profile(changes)));
+    // 29.633% of contributions, 0.4% to INAIL, 14.30 a month for EST, and the TFR less 0.5%.
+    const cost = (ral: number) =>
+      ral * (1 + 0.2963333 + 0.004) + 14.3 * 12 + ral / 13.5 - ral * 0.005;
+    expect(spent({ ral: 42_000 })).toBeCloseTo(cost(42_000), 1);
+    // The company's 1.55% costs a tenth more.
+    expect(spent({ ral: 42_000, fonteRate: 2 })).toBeCloseTo(cost(42_000) + 651 * 1.1, 1);
+    // Over the ceiling the company pays no more for the pension, until January.
+    const without = (over: number) => cost(240_000) - over * 0.2381;
+    expect(spent({ ral: 240_000 })).toBeCloseTo(without(240_000 - 122_295), 1);
+    const june = read([{ ...printed, text: printed.text.replace("Dicembre", "Giugno") }], []);
+    expect(spent({ ral: 240_000 }, june.payslips)).toBeCloseTo(
+      without(120_000 - (122_295 - 2916.67)),
       1,
     );
   });

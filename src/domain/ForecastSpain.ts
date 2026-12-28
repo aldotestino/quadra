@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { total } from "./Analysis.ts";
 import { TELEWORK } from "./Countries.ts";
-import { type After, expected, monthAfter } from "./Expected.ts";
+import { type After, type Expected, expected, monthAfter } from "./Expected.ts";
 import { type Payslip, round, sum } from "./Payslip.ts";
 import { progressive } from "./Places.ts";
 
@@ -139,14 +139,6 @@ export const spanishProfile = (ral: number, payslips: ReadonlyArray<Payslip>): S
   ),
 });
 
-const monthlyPay = ({ ral, telework }: SpanishProfile) => round(ral / 12 + telework);
-
-/** What the company spends in a month, the "coste empresa". */
-export const spanishCost = (profile: SpanishProfile, year: number) => {
-  const pay = monthlyPay(profile);
-  return pay + contributions(pay, year, "employer");
-};
-
 /** Overtime, bonuses and refunds of expenses aren't known in advance, so they're not
  * there. Neither is the yearly tax return, which isn't in Spanish payslips. */
 export const forecastSpain = (
@@ -154,9 +146,9 @@ export const forecastSpain = (
   after: After,
   profile: SpanishProfile,
   months: number,
-): ReadonlyArray<Payslip> => {
+): ReadonlyArray<Expected> => {
   const { ral, regime, telework } = profile;
-  const pay = monthlyPay(profile);
+  const pay = round(ral / 12 + telework);
   const thisYear = payslips.filter((slip) => slip.year === after.year);
   let year = {
     paid: sum(thisYear.map((slip) => total(slip, "pay"))),
@@ -174,7 +166,7 @@ export const forecastSpain = (
       ? last.taxRate
       : undefined;
 
-  return Array.from({ length: months }, (_, i): Payslip => {
+  return Array.from({ length: months }, (_, i): Expected => {
     const { month, year: calendar } = monthAfter(after, i + 1);
     if (month === 1) {
       year = { paid: 0, social: 0, tax: 0 };
@@ -201,6 +193,8 @@ export const forecastSpain = (
         month,
         ral,
         taxRate: special ? (pay === 0 ? null : round((tax / pay) * 100)) : rate,
+        // Payslips print it as "coste empresa".
+        cost: pay + contributions(pay, calendar, "employer"),
       },
       [
         ["pay", "Salario", ral / 12],

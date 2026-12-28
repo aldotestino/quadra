@@ -2,7 +2,7 @@ import { before, netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
 import {
-  companyCost,
+  costTotal,
   forecast,
   type Profile,
   profileOf,
@@ -87,10 +87,9 @@ export const planned = (model: Model) => {
         }
       : { ...start, ral: salary ?? start.ral, regime: regime ?? start.regime };
   const unchanged = forecast(payslips, own);
-  const costToday = companyCost(own, unchanged);
   const profile =
     keeps === "cost" && chosen.country !== own.country
-      ? { ...chosen, ral: salaryCosting(costToday, chosen, unchanged) }
+      ? { ...chosen, ral: salaryCosting(costTotal(unchanged), payslips, chosen) }
       : chosen;
   return {
     own,
@@ -102,9 +101,6 @@ export const planned = (model: Model) => {
     },
     months: forecast(payslips, profile),
     unchanged,
-    /** What the company spends, with these changes and without. */
-    cost: companyCost(profile, unchanged),
-    costToday,
   };
 };
 export type Planned = NonNullable<ReturnType<typeof planned>>;

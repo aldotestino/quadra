@@ -4,6 +4,7 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { compare, read, total, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
+import { costTotal } from "../src/domain/Forecast.ts";
 import { contributions, forecastSpain } from "../src/domain/ForecastSpain.ts";
 import { parse } from "../src/domain/Parse.ts";
 import { type Payslip, round, sum } from "../src/domain/Payslip.ts";
@@ -269,21 +270,21 @@ describe("forecast", () => {
 
   test("moves the job to the other country at the same cost for the company", () => {
     const model = load(italian, special);
-    const today = plan(model);
-    expect(today.costToday).toBe(round((6060 + contributions(6060, 2027, "employer")) * 12));
-    expect(today.cost).toBe(today.costToday);
-    const same = plan(model, { country: "it" });
-    expect(same.profile.ral).toBe(72_000);
-    expect(same.cost).toBeGreaterThan(today.cost);
-    const equal = plan(model, { country: "it", keeps: "cost" });
-    expect(equal.profile.ral).toBeLessThan(72_000);
-    expect(Math.abs(equal.cost - today.cost)).toBeLessThan(1);
+    const cost = (changes: Partial<Model["plan"]>) => costTotal(plan(model, changes).months);
+    const today = cost({});
+    expect(today).toBe(round((6060 + contributions(6060, 2027, "employer")) * 12));
+    expect(plan(model, { country: "it" }).profile.ral).toBe(72_000);
+    expect(cost({ country: "it" })).toBeGreaterThan(today);
+    const equal = { country: "it", keeps: "cost" } as const;
+    expect(Math.abs(cost(equal) - today)).toBeLessThan(1);
     // The company adds to Fon.Te., so there is less left for the salary.
-    const fund = plan(model, { country: "it", keeps: "cost", fonte: "1" });
-    expect(fund.profile.ral).toBeLessThan(equal.profile.ral);
-    expect(Math.abs(fund.cost - today.cost)).toBeLessThan(1);
+    const fund = { ...equal, fonte: "1" };
+    expect(Math.abs(cost(fund) - today)).toBeLessThan(1);
+    const { ral } = plan(model, equal).profile;
+    expect(ral).toBeLessThan(72_000);
+    expect(plan(model, fund).profile.ral).toBeLessThan(ral);
     // At home it's today's job.
-    expect(plan(model, { keeps: "cost" })).toMatchObject({ changed: false, own: today.own });
+    expect(plan(model, { keeps: "cost" }).changed).toBe(false);
   });
 
   test("gives the other country's surtaxes as if they had always been there", () => {

@@ -9,12 +9,19 @@ export const monthAfter = ({ month, year }: After, by: number): After => ({
   month: ((month - 1 + by) % 12) + 1,
 });
 
-/** A payslip that isn't there yet, from what its lines should add up to. */
+/** A payslip that isn't there yet. */
+export interface Expected extends Payslip {
+  /** What the company spends on the month: the pay, its own contributions and, in Italy,
+   * the TFR and its share of the pension fund. */
+  readonly cost: number;
+}
+
+/** An expected payslip, from what its lines should add up to. */
 export const expected = (
-  known: Pick<Payslip, "country" | "year" | "month" | "ral"> &
+  known: Pick<Expected, "country" | "year" | "month" | "ral" | "cost"> &
     Partial<Pick<Payslip, "fonteRate" | "salaries" | "taxable" | "taxRate">>,
   lines: ReadonlyArray<readonly [Category, string, number]>,
-): Payslip => {
+): Expected => {
   const items = lines
     .map(([category, label, amount]): Item => ({
       code: "",
