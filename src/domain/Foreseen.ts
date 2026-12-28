@@ -73,7 +73,7 @@ export const surprise = (
 
   const unknowable = changes.filter(({ category }) => UNKNOWABLE.includes(category));
   const gross = sum(
-    changes.filter(({ category }) => GROSS.includes(category)).map((change) => change.effect),
+    all.filter(({ category }) => GROSS.includes(category)).map((change) => change.effect),
   );
   const causes = changes.flatMap((change) => {
     const { after, category } = change;

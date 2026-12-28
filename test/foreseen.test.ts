@@ -149,15 +149,22 @@ describe("a payslip against what was expected", () => {
   });
 
   test("doesn't blame the salary for more than it can explain", () => {
-    const blamed = (holiday: number, category: "social" | "irpef", more: number) =>
+    const blamed = (holiday: number, category: "social" | "irpef", more: number, pay = 0) =>
       surprise(
         expected,
-        arrived(expected, { holiday, [category]: amountOf(category) - more }),
+        arrived(expected, {
+          pay: amountOf("pay") + pay,
+          holiday,
+          [category]: amountOf(category) - more,
+        }),
       ).notes.some((note) => note.includes("Si calcolano sul lordo"));
     expect(blamed(200, "irpef", 80)).toBe(true);
     expect(blamed(5, "irpef", 200)).toBe(false);
     expect(blamed(200, "social", 20)).toBe(true);
     expect(blamed(200, "social", 80)).toBe(false);
+    // The gross counts even what is too small for a line.
+    expect(blamed(100, "irpef", 49)).toBe(true);
+    expect(blamed(100, "irpef", 49, -4)).toBe(false);
   });
 
   test("says when the rules may be old", () => {
