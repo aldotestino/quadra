@@ -6,7 +6,7 @@ import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import { planned } from "./State.ts";
-import { funnelCard } from "./Summary.ts";
+import { flowCard } from "./Summary.ts";
 import type { Color, Theme } from "./Theme.ts";
 import { button, card, type H, heading, small, space, toneOf } from "./Widgets.ts";
 
@@ -209,7 +209,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       ),
       monthly(h, theme, months, chosen.key, (key) => Message.ChoseAhead({ key })),
     ),
-    funnelCard(
+    flowCard(
       h,
       theme,
       `${monthTitle(chosen)}, dal lordo al netto`,

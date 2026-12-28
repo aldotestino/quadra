@@ -81,8 +81,8 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 
 ## In brief, and the forecast
 
-"In breve" adds up a payslip's lines into a few, says what each one is, and draws how
-the gross salary narrows down to the net. Advances and their recoveries cancel out.
+"In breve" adds up a payslip's lines into a few, says what each one is, and draws
+where the gross salary goes. Advances and their recoveries cancel out.
 
 "Previsione" works out the next 12 payslips the way payroll does: contributions, IRPEF
 with the December settlement, the Fon.Te. deductible limit, and the regional and

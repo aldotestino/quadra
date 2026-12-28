@@ -59,7 +59,7 @@ const GROUPS: ReadonlyArray<Group> = [
   {
     category: "bonus",
     name: "Bonus cuneo fiscale",
-    note: "Un aiuto ai redditi più bassi. Se non spettava, viene ripreso a rate.",
+    note: "Un aiuto ai redditi più bassi.",
   },
   {
     category: "social",
@@ -86,6 +86,11 @@ const GROUPS: ReadonlyArray<Group> = [
   { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
 ];
 
+const BONUS_BACK = {
+  name: "Bonus restituito",
+  note: "Il bonus cuneo fiscale ricevuto e non spettante, ripreso a rate.",
+};
+
 /** A payslip in a few lines that add up to the same net. */
 export const brief = (slip: Payslip): Brief => {
   const lines = GROUPS.flatMap(({ category, name, note, only }): ReadonlyArray<BriefLine> => {
@@ -93,7 +98,9 @@ export const brief = (slip: Payslip): Brief => {
       (item) => item.category === category && (only === undefined || only(item)),
     );
     const amount = sum(items.map((item) => item.amount));
-    return items.length === 0 ? [] : [{ name, category, note, amount, count: items.length }];
+    if (items.length === 0) return [];
+    const line = { name, category, note, amount, count: items.length };
+    return [category === "bonus" && amount < 0 ? { ...line, ...BONUS_BACK } : line];
   });
   const added = lines.filter((line) => line.amount > 0);
   return {

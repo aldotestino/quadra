@@ -509,99 +509,172 @@ export const monthly = (
   );
 };
 
-const STEP = 44;
-const NAME = 216;
-const AMOUNT = 92;
-const SHARE = 56;
+/** The height of everything that comes in, and the least a name needs. */
+const WHOLE = 230;
+const SLOT = 38;
+const BETWEEN = 8;
+const NODE = 10;
+/** Room for the name of the node in the middle. */
+const ABOVE = 26;
 
-/** From everything earned to the net, narrowing with each deduction. */
-export const funnel = (h: H, theme: Theme, brief: Brief) => {
-  const { added, net, start, taken } = brief;
-  const wide = (value: number) => (start > 0 ? Math.max(0, value) / start : 0);
-  const share = (value: number) => `${number(wide(value) * 100, 1)}%`;
-  let left = start;
-  const steps = taken.map((line) => {
-    const from = left;
-    left = round(left + line.amount);
-    return { ...line, from, to: left, color: groupColor(theme, line.category) ?? theme.one };
-  });
+export interface FlowNode {
+  readonly name: string;
+  readonly category: string;
+  readonly amount: number;
+  /** Its bar, and the place its name gets, from the top. */
+  readonly top: number;
+  readonly size: number;
+  readonly slot: { readonly top: number; readonly height: number };
+  /** Where its band starts on the node in the middle. */
+  readonly joins: number;
+}
 
-  const row = (
-    name: string,
-    category: string,
-    amount: string,
-    part: string,
-    details: ReadonlyArray<Detail>,
-    strong = false,
-  ) =>
-    h.row
-      .key(name)
-      .label(spoken(name, details))
-      .style({ h: STEP, relative: true, ...(strong && { font_semibold: true }) })
-      .children(
-        h.row
-          .style({ w: NAME, gap: 8, flex_none: true })
+type FlowPart = Pick<FlowNode, "name" | "category" | "amount">;
+
+/** Where everything goes in the diagram of what comes in and where it ends up. */
+export const flowLayout = ({ added, start, taken }: Brief) => {
+  const net = round(start + sum(taken.map((line) => line.amount)));
+  const sizeOf = (amount: number) => (start > 0 ? (amount / start) * WHOLE : 0);
+  const incoming: ReadonlyArray<FlowPart> = added;
+  const outgoing: ReadonlyArray<FlowPart> = [
+    { name: "Netto", category: "net", amount: net },
+    ...taken.map((line) => ({ ...line, amount: -line.amount })),
+  ].filter((part) => part.amount > 0);
+
+  const slotOf = (part: FlowPart) => Math.max(SLOT, sizeOf(part.amount));
+  const heightOf = (parts: ReadonlyArray<FlowPart>) =>
+    parts.reduce((height, part) => height + slotOf(part), BETWEEN * Math.max(0, parts.length - 1));
+  const height = Math.max(WHOLE + 2 * ABOVE, heightOf(incoming), heightOf(outgoing));
+  const middle = (height - WHOLE) / 2;
+
+  const place = (parts: ReadonlyArray<FlowPart>): ReadonlyArray<FlowNode> => {
+    let top = (height - heightOf(parts)) / 2;
+    let joins = middle;
+    return parts.map(({ amount, category, name }) => {
+      const size = sizeOf(amount);
+      const slot = { top, height: Math.max(SLOT, size) };
+      const node = {
+        name,
+        category,
+        amount,
+        size,
+        slot,
+        joins,
+        top: top + (slot.height - size) / 2,
+      };
+      top += slot.height + BETWEEN;
+      joins += size;
+      return node;
+    });
+  };
+  return { height, middle, incoming: place(incoming), outgoing: place(outgoing) };
+};
+
+/** A Sankey diagram: what comes in on the left, and where all of it goes. */
+export const flow = (h: H, theme: Theme, brief: Brief) => {
+  const { height, incoming, middle, outgoing } = flowLayout(brief);
+  const colorOf = (node: FlowNode) => groupColor(theme, node.category) ?? theme.one;
+  // With refunds or a bonus, it's more than the gross salary.
+  const gross = brief.added.every(({ category }) => category === "pay" || category === "holiday");
+
+  const bars = (nodes: ReadonlyArray<FlowNode>) =>
+    h.div.style({ relative: true, w: NODE, h: height, flex_none: true }).children(
+      nodes.map((node) =>
+        h.div.key(node.name).style({
+          absolute: true,
+          left: 0,
+          right: 0,
+          top: node.top,
+          h: Math.max(2, node.size),
+          rounded: 3,
+          bg: colorOf(node),
+        }),
+      ),
+    );
+  const names = (nodes: ReadonlyArray<FlowNode>, end: boolean) =>
+    h.div.style({ relative: true, w: end ? 212 : 132, h: height, flex_none: true }).children(
+      nodes.map((node) => {
+        const strong = node.category === "net";
+        const share = `${number((node.amount / brief.start) * 100, 1)}%`;
+        return h.column
+          .key(node.name)
+          .label(`${node.name}: ${euro(node.amount)}, ${share}`)
+          .style({
+            absolute: true,
+            left: 0,
+            right: 0,
+            top: node.slot.top,
+            h: node.slot.height,
+            justify_center: true,
+            whitespace_nowrap: true,
+            ...(!end && { items_end: true }),
+          })
           .children(
-            groupDot(h, theme, category),
-            h.div.style({ flex_1: true, min_w: 0, truncate: true }).children(name),
-          ),
-        h.div.style({ flex_1: true }),
-        h.row
-          .style({ w: AMOUNT, flex_none: true, justify_end: true, whitespace_nowrap: true })
-          .children(amount),
+            h.div
+              .style({ text_size: 13, line_height: "18px", font_semibold: strong })
+              .children(node.name),
+            h.row
+              .style({ gap: 6, ...small, text_color: theme.muted })
+              .children(
+                h.div
+                  .style(strong ? { font_semibold: true, text_color: theme.ink } : {})
+                  .children(euro(node.amount)),
+                end && share,
+              ),
+          );
+      }),
+    );
+  const bands = (nodes: ReadonlyArray<FlowNode>, end: boolean) =>
+    h
+      .el("ribbons")
+      .prop(
+        "ribbons",
+        nodes.map((node) => ({
+          from: end ? node.joins : node.top,
+          to: end ? node.top : node.joins,
+          size: node.size,
+          start: end ? theme.one : colorOf(node),
+          end: end ? colorOf(node) : theme.one,
+        })),
+      )
+      .prop("style", { flex_1: true, min_w: 0, h: height });
+
+  return h.div.style({ flex: true, gap: 12 }).children(
+    names(incoming, false),
+    h.div.style({ flex: true, flex_1: true, min_w: 0 }).children(
+      bars(incoming),
+      bands(incoming, false),
+      h.div.style({ relative: true, w: NODE, h: height, flex_none: true }).children(
         h.row
           .style({
-            w: SHARE,
-            flex_none: true,
-            justify_end: true,
-            ...small,
-            text_color: theme.muted,
+            absolute: true,
+            top: middle - ABOVE,
+            left: -95,
+            w: 200,
+            gap: 6,
+            justify_center: true,
+            whitespace_nowrap: true,
+            text_size: 13,
+            line_height: "18px",
           })
-          .children(part),
-        hint(h, name, details),
-      );
-
-  // With refunds or a bonus on top, it's more than the gross salary.
-  const gross = added.every(({ category }) => category === "pay" || category === "holiday");
-  return h.div.style({ relative: true, text_size: 13 }).children(
-    h
-      .el("funnel")
-      .prop("steps", [
-        { from: 1, to: 1 },
-        ...steps.map(({ color, from, to }) => ({ from: wide(from), to: wide(to), color })),
-        { from: wide(left), to: wide(left) },
-      ])
-      .prop("color", theme.net)
-      .prop("style", {
-        absolute: true,
-        top: 0,
-        bottom: 0,
-        left: NAME + 16,
-        right: AMOUNT + SHARE + 16,
-      }),
-    row(
-      gross ? "Lordo" : "Tutto quello che entra",
-      "pay",
-      euro(start),
-      "100%",
-      added.map((line) => ({ name: line.name, value: euro(line.amount) })),
-      true,
+          .children(
+            h.div.style({ font_semibold: true }).children(gross ? "Lordo" : "Entra"),
+            h.div.style({ text_color: theme.muted }).children(euro(brief.start)),
+          ),
+        h.div.style({
+          absolute: true,
+          left: 0,
+          right: 0,
+          top: middle,
+          h: WHOLE,
+          rounded: 3,
+          bg: theme.one,
+        }),
+      ),
+      bands(outgoing, true),
+      bars(outgoing),
     ),
-    ...steps.map((step) =>
-      row(step.name, step.category, euro(step.amount), share(-step.amount), [
-        { name: "Prima", value: euro(step.from) },
-        { name: step.name, value: euro(step.amount), color: step.color },
-        { name: "Resta", value: euro(step.to), strong: true },
-      ]),
-    ),
-    row(
-      "Netto",
-      "net",
-      euro(net),
-      share(net),
-      [{ name: "In tasca", value: euro(net), color: theme.net }],
-      true,
-    ),
+    names(outgoing, true),
   );
 };
 

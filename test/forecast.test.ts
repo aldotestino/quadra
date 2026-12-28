@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { flowLayout } from "../src/app/Charts.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
@@ -42,6 +43,37 @@ describe("brief", () => {
     expect(short.cancelled).toMatchObject([{ category: "holiday", amount: 0, count: 2 }]);
     expect(short).toMatchObject({ start: 1080, net: 880, count: 7 });
   });
+});
+
+test("the diagram gives every euro a place", () => {
+  const line = { category: "pay", note: "", count: 1 } as const;
+  const { height, incoming, middle, outgoing } = flowLayout({
+    added: [
+      { ...line, name: "a", amount: 990 },
+      { ...line, name: "b", amount: 10 },
+    ],
+    taken: [
+      { ...line, name: "c", category: "irpef", amount: -300 },
+      { ...line, name: "d", category: "local", amount: -5 },
+    ],
+    cancelled: [],
+    start: 1000,
+    net: 695,
+    count: 4,
+  });
+  const whole = height - 2 * middle;
+  for (const side of [incoming, outgoing]) {
+    // Bands fill the middle without overlapping, and names never do.
+    expect(side.reduce((size, node) => size + node.size, 0)).toBeCloseTo(whole);
+    side.slice(1).forEach((node, i) => {
+      const before = side[i];
+      if (before === undefined) return;
+      expect(node.joins).toBeCloseTo(before.joins + before.size);
+      expect(node.slot.top).toBeGreaterThanOrEqual(before.slot.top + before.slot.height);
+    });
+    expect(side[0]?.slot.top).toBeGreaterThanOrEqual(0);
+  }
+  expect(outgoing.map((node) => node.amount)).toEqual([695, 300, 5]);
 });
 
 describe("places", () => {

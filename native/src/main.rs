@@ -7,11 +7,11 @@ mod control;
 mod dashes;
 mod deel;
 mod dropzone;
-mod funnel;
 mod hint;
 mod library;
 mod menu;
 mod pdf;
+mod ribbons;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -125,7 +125,7 @@ fn main() {
             .element("area", area::element)
             .element("hint", hint::element)
             .element("dashes", dashes::element)
-            .element("funnel", funnel::element)
+            .element("ribbons", ribbons::element)
             .element("dropzone", dropzone::element)
             .element("titlebar", titlebar::element)
             .run(&arguments),

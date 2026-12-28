@@ -2,14 +2,14 @@ import { total } from "../domain/Analysis.ts";
 import { type Brief, brief, type BriefLine } from "../domain/Brief.ts";
 import { euro } from "../domain/Format.ts";
 import type { Payslip } from "../domain/Payslip.ts";
-import { funnel, groupDot } from "./Charts.ts";
+import { flow, groupDot } from "./Charts.ts";
 import type { Theme } from "./Theme.ts";
 import { card, type H, heading, small, space } from "./Widgets.ts";
 
 const rows = (count: number) => (count === 1 ? "1 riga" : `${count} righe`);
 
-export const funnelCard = (h: H, theme: Theme, title: string, note: string, short: Brief) =>
-  card(h, theme).children(heading(h, theme, title, note), funnel(h, theme, short));
+export const flowCard = (h: H, theme: Theme, title: string, note: string, short: Brief) =>
+  card(h, theme).children(heading(h, theme, title, note), flow(h, theme, short));
 
 /** A payslip in a few lines, each saying what it is. */
 export const summary = (h: H, theme: Theme, slip: Payslip) => {
@@ -56,7 +56,7 @@ export const summary = (h: H, theme: Theme, slip: Payslip) => {
   const tfr = total(slip, "memoTfr");
   const shown = added.length + taken.length;
   return h.column.style({ gap: space.cards, flex_none: true }).children(
-    funnelCard(
+    flowCard(
       h,
       theme,
       "Dal lordo al netto",
