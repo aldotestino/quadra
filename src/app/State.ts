@@ -68,6 +68,7 @@ export const planned = (model: Model) => {
   const salary = typed(ral, 1_000_000, false);
   const rate = typed(fonte, 50, true);
   const profile: Profile = {
+    ...own,
     ral: salary ?? own.ral,
     fonteRate: rate ?? own.fonteRate,
     place: (town === null ? undefined : placeById(town)) ?? own.place,

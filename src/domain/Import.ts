@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { monthTitle } from "./Format.ts";
+import { monthName, monthTitle } from "./Format.ts";
 import { parse } from "./Parse.ts";
 import { isSame, monthKey, type Payslip } from "./Payslip.ts";
 import type { Extraction } from "./Pdf.ts";
@@ -48,7 +48,8 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
       });
       continue;
     }
-    const existing = payslips.find((known) => isSame(known, slip));
+    const matches = payslips.filter((known) => isSame(known, slip));
+    const existing = matches.find((known) => known.hash === slip.hash) ?? matches[0];
     const twin = seen.find((other) => isSame(other, slip));
     if (existing?.hash === slip.hash) {
       notes.push({ ok: true, text: `${monthTitle(slip)} è già presente.` });
@@ -56,6 +57,12 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
       notes.push({
         ok: false,
         text: `${slip.file}: stesso mese di ${twin.file}, quindi è stato ignorato.`,
+      });
+    } else if (matches.length > 1) {
+      // Its employer can't be read, so any choice could replace the wrong one.
+      notes.push({
+        ok: false,
+        text: `${slip.file}: non dice di quale azienda è, e a ${monthName(slip)} ce n'è più di una. È stato ignorato.`,
       });
     } else if (existing) {
       // Keep the old file's name, so the payslip doesn't end up there twice.

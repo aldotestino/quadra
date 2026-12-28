@@ -11,6 +11,7 @@ export type Reading = Pick<
   | "unknown"
   | "net"
   | "ral"
+  | "salaries"
   | "leave"
   | "fonteRate"
   | "taxable"

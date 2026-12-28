@@ -65,6 +65,8 @@ export const Payslip = Schema.Struct({
   reconciles: Schema.Boolean,
   /** Yearly gross salary. */
   ral: Schema.NullOr(Schema.Number),
+  /** How many salaries it's made of, in Italy: the 12 months and the extra ones. */
+  salaries: Schema.NullOr(Schema.Number),
   /** Holiday hours left. */
   leave: Schema.NullOr(Schema.Number),
   /** The employee's Fon.Te. contribution, in percent. */

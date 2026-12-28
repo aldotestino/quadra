@@ -427,6 +427,8 @@ const STACK: ReadonlyArray<{
   readonly name: string;
   readonly color: keyof Theme;
   readonly categories: ReadonlyArray<Category>;
+  /** Whether its categories are unrelated, so what one pays doesn't lower another. */
+  readonly apart?: true;
 }> = [
   { name: "Contributi", color: "social", categories: ["social"] },
   { name: "Fon.Te.", color: "fonte", categories: ["fonte"] },
@@ -437,17 +439,27 @@ const STACK: ReadonlyArray<{
     name: "Restituzioni, altro",
     color: "one",
     categories: ["bonus", "expenses", "tfr", "other"],
+    apart: true,
   },
 ];
+
+/** How much a part of the stack takes from a payslip. */
+export const takenBy = (slip: Payslip, { apart, categories }: (typeof STACK)[number]) =>
+  sum(
+    (apart ? categories.map((category) => [category]) : [categories]).map((together) =>
+      Math.max(0, -total(slip, ...together)),
+    ),
+  );
 
 const SPANISH_NAMES: Partial<Record<keyof Theme, string>> = { irpef: "IRPF", one: "Altro" };
 
 /** The deductions these payslips have, as they call them. */
-const stackOf = (payslips: ReadonlyArray<Payslip>) => {
+export const stackOf = (payslips: ReadonlyArray<Payslip>) => {
   const names = allSpanish(payslips) ? SPANISH_NAMES : {};
-  return STACK.filter((part) => payslips.some((slip) => total(slip, ...part.categories) < 0)).map(
-    (part) => ({ ...part, name: names[part.color] ?? part.name }),
-  );
+  return STACK.filter((part) => payslips.some((slip) => takenBy(slip, part) > 0)).map((part) => ({
+    ...part,
+    name: names[part.color] ?? part.name,
+  }));
 };
 
 /** The color a group has in the overview. Some have none, such as the pay. */
@@ -489,7 +501,7 @@ export const monthly = (
     const taken = stack
       .map((part) => ({
         ...part,
-        value: Math.max(0, -total(slip, ...part.categories)),
+        value: takenBy(slip, part),
       }))
       .filter((part) => part.value > 0);
     return {

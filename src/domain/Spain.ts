@@ -108,6 +108,7 @@ export const readSpanish = (document: Document): Reading | undefined => {
     unknown,
     net: find(document, NET),
     ral: regular ? round(sum(contract.map(({ amount }) => amount)) * 12) : null,
+    salaries: null,
     leave: null,
     fonteRate: null,
     taxable: null,

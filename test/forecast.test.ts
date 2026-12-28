@@ -117,6 +117,7 @@ const { payslips } = read([printed], []);
 describe("forecast", () => {
   const profile = (changes: Partial<Profile>): Profile => ({
     ral: 42_000,
+    salaries: 14,
     fonteRate: 0,
     place: null,
     ...changes,

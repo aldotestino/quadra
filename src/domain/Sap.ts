@@ -99,6 +99,9 @@ const boxes = (document: Document): ReadonlyArray<Part> => {
   ];
 };
 
+const salariesOf = (document: Document) =>
+  SALARIES.find(([contract]) => contract.test(document.text))?.[1] ?? null;
+
 export const sap: Layout = {
   line: /^(\d[\dA-Z]{3})\s+(.*)$/,
   infoEdge: 425,
@@ -110,9 +113,10 @@ export const sap: Layout = {
   net: (document) => find(document, /NETTO A PAGARE\s+([\d.]+,\d\d)/),
   ral: (document) => {
     const monthly = find(document, /RETRIBUZIONE MENSILE\s+([\d.]+,\d\d)/);
-    const salaries = SALARIES.find(([contract]) => contract.test(document.text))?.[1];
-    return monthly === null || salaries === undefined ? null : round(monthly * salaries);
+    const salaries = salariesOf(document);
+    return monthly === null || salaries === null ? null : round(monthly * salaries);
   },
+  salaries: salariesOf,
   leave: (document) => {
     // Holidays are the first column after the names, in hours.
     const hours = box(document, /^SPETT\./, /^M = Mensile/).flatMap(({ tokens }) => {

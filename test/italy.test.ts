@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { stackOf, takenBy } from "../src/app/Charts.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
-import { before, lastMonths, read, trend, years } from "../src/domain/Analysis.ts";
+import { before, lastMonths, read, total, trend, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
+import { forecast, profileOf } from "../src/domain/Forecast.ts";
 import { monthTitle } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
@@ -313,6 +315,130 @@ describe("two payslips in a month", () => {
     });
     expect(State.stepMonth(State.select(model, "2027-03"), 1).month).toBe("2027-03-2");
   });
+});
+
+describe("the forecast after a change of job", () => {
+  const OLD = "Vecchia SPA P.IVA 01234567890";
+  const NEW = "Nuova SRL P.IVA 09876543210";
+  const month = (name: string, employer: string, taxable?: string) => {
+    const document = zucchetti({
+      month: name,
+      hash: `${name} ${employer}`,
+      employer,
+      lines: [pay("2.000,00"), irpef("300,00")],
+      net: "1.700,00",
+    });
+    return taxable === undefined
+      ? document
+      : { ...document, text: `${document.text}\nImp. IRPEF\n${taxable}` };
+  };
+  const settled = (...documents: ReadonlyArray<ReturnType<typeof month>>) => {
+    const { payslips } = read(documents, []);
+    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place: null };
+    const [december] = forecast(payslips, profile, 1);
+    if (december === undefined) throw new Error("no forecast");
+    return { december: total(december, "yearEnd"), taxable: december.taxable };
+  };
+
+  test("counts only what the new employer paid", () => {
+    const alone = settled(month("Novembre 2026", NEW, "2.000,00"));
+    expect(settled(month("Agosto 2026", OLD, "16.000,00"), month("Novembre 2026", NEW, "2.000,00")))
+      // The old job's 300 of tax are not the new employer's to give back.
+      .toEqual(alone);
+  });
+
+  test("counts both jobs when the new employer does", () => {
+    const both = settled(
+      month("Agosto 2026", OLD, "2.000,00"),
+      month("Novembre 2026", NEW, "4.000,00"),
+    );
+    expect(both.taxable).toBeGreaterThan(4000);
+    expect(both).toEqual(
+      settled(month("Agosto 2026", NEW, "2.000,00"), month("Novembre 2026", NEW, "4.000,00")),
+    );
+  });
+});
+
+test("the forecast counts a settlement that was already paid", () => {
+  const november = (settlement?: string) =>
+    sap({
+      month: "11/2026",
+      lines: [],
+      inps: "100,00",
+      tax: "300,00",
+      taxes: settlement === undefined ? "300,00" : "350,00",
+      ...(settlement !== undefined && { settlement }),
+      net: "0,00",
+    });
+  const profile = { ral: 39_000, salaries: 13, fonteRate: 0, place: null };
+  const december = (document: ReturnType<typeof november>) => {
+    const { payslips } = read([document], []);
+    const [slip] = forecast(payslips, profile, 1);
+    return slip === undefined ? 0 : total(slip, "yearEnd");
+  };
+  expect(december(november("50,00")) - december(november())).toBeCloseTo(50);
+});
+
+test("pays the 13th salary in December when it's the only extra one", () => {
+  const { payslips } = read(
+    [
+      sap({
+        month: "12/2026",
+        lines: [],
+        inps: "0,00",
+        tax: "0,00",
+        taxes: "0,00",
+        net: "0,00",
+      }),
+    ],
+    [],
+  );
+  const profile = profileOf(payslips);
+  expect(profile).toMatchObject({ ral: 13_000, salaries: 13 });
+  if (profile === undefined) return;
+  const months = forecast(payslips, profile);
+  expect(months.map((slip) => total(slip, "pay"))).toEqual([...Array(11).fill(1000), 2000]);
+  const december = months[11];
+  if (december === undefined) throw new Error("no December");
+  expect(brief(december).added.slice(0, 2)).toMatchObject([
+    { name: "Stipendio", amount: 1000 },
+    { name: "13ª", amount: 1000 },
+  ]);
+});
+
+test("the chart shows what is taken even when more is paid out", () => {
+  const [slip] = read([simple("Agosto 2026")], []).payslips;
+  if (slip === undefined) throw new Error("not a payslip");
+  const item = { code: "", label: "", page: 0, y: 0 };
+  const last = {
+    ...slip,
+    items: [
+      ...slip.items,
+      { ...item, category: "tfr", amount: 1000 },
+      { ...item, category: "bonus", amount: -70 },
+    ],
+  } as const;
+  const rest = stackOf([last]).find(({ name }) => name === "Restituzioni, altro");
+  if (rest === undefined) throw new Error("missing from the chart");
+  expect(takenBy(last, rest)).toBe(70);
+});
+
+test("never guesses which employer's payslip a PDF replaces", () => {
+  const { payslips } = read(
+    [
+      simple("Novembre 2026", "a", "a.pdf", "Vecchia SPA P.IVA 01234567890"),
+      simple("Novembre 2026", "b", "b.pdf", "Nuova SRL P.IVA 09876543210"),
+    ],
+    [],
+  );
+  expect(payslips).toHaveLength(2);
+  const unnamed = simple("Novembre 2026", "c", "c.pdf");
+  const { copies, notes, replacements } = plan(payslips, { documents: [unnamed], unreadable: [] });
+  expect([copies, replacements]).toEqual([[], []]);
+  expect(notes).toMatchObject([{ ok: false }]);
+  // The very same PDF is still recognised.
+  const same = plan(payslips, { documents: [{ ...unnamed, hash: "b" }], unreadable: [] });
+  expect(same.notes).toMatchObject([{ ok: true }]);
 });
 
 test("doesn't take a refund from the tax return for an expense", () => {

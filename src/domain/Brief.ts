@@ -137,6 +137,8 @@ const SPANISH: ReadonlyArray<Group> = [
   { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
 ];
 
+const FOURTEENTH = /14 ?ma\b|QUATTORDICESIMA/i;
+const THIRTEENTH = { name: "13ª", note: "La mensilità in più." };
 const BONUS_BACK = {
   name: "Bonus restituito",
   note: "Bonus fiscali ricevuti e non spettanti, ripresi a rate.",
@@ -154,7 +156,11 @@ export const brief = (slip: Payslip): Brief => {
     const amount = sum(items.map((item) => item.amount));
     if (items.length === 0) return [];
     const line = { name, category, note, amount, count: items.length };
-    return [category === "bonus" && amount < 0 ? { ...line, ...BONUS_BACK } : line];
+    if (category === "bonus" && amount < 0) return [{ ...line, ...BONUS_BACK }];
+    const isThirteenth =
+      items.every((item) => EXTRA_SALARY.test(item.label)) &&
+      !items.some((item) => FOURTEENTH.test(item.label));
+    return [isThirteenth ? { ...line, ...THIRTEENTH } : line];
   });
   const added = lines.filter((line) => line.amount > 0);
   return {
