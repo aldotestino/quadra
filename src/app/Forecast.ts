@@ -1,8 +1,8 @@
 import { fonte, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
-import { netTotal } from "../domain/Forecast.ts";
-import type { ItalianProfile } from "../domain/ForecastItaly.ts";
+import { netTotal, type Profile } from "../domain/Forecast.ts";
+import { type ItalianProfile, paydays } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
 import { Country, monthsIn } from "../domain/Payslip.ts";
@@ -91,6 +91,15 @@ const choice = (
     h.row.style({ h: 34 }).children(segments(h, theme, choices)),
   );
 
+/** The lowest and highest, or that they are the same as far as anyone can see. */
+export const rangeOf = (amounts: ReadonlyArray<number>) => {
+  const [lowest, highest] = [Math.min(...amounts), Math.max(...amounts)];
+  if (lowest === highest) return "uguale ogni mese";
+  return euroRounded(lowest) === euroRounded(highest)
+    ? "quasi uguale ogni mese"
+    : `da ${euroRounded(lowest)} a ${euroRounded(highest)}`;
+};
+
 const signed = (value: number) => (Math.round(value) > 0 ? "+" : "") + euroRounded(value);
 
 const placeName = (place: Place) => `${place.town} (${place.province})`;
@@ -113,6 +122,17 @@ const ELSEWHERE =
   "Per l'altro Paese i conti sono quelli di chi ci lavora già da qualche anno, con la stessa RAL.";
 const SAVED =
   "La tua quota Fon.Te. abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
+
+/** What the salary comes to in a month. */
+const payNote = (profile: Profile) => {
+  if (profile.country === "es") {
+    const telework =
+      profile.telework > 0 ? `, più ${euroRounded(profile.telework)} di telelavoro` : "";
+    return `${euroRounded(profile.ral / 12)} lordi al mese${telework}`;
+  }
+  const { december, month } = paydays(profile);
+  return `${euroRounded(month)} lordi al mese${december > 0 ? ", più la 13ª a dicembre" : ""}`;
+};
 
 /** Where the job is. The rest of the plan depends on it. */
 const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
@@ -222,8 +242,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const net = netTotal(months);
   const chosen = months.find((slip) => slip.key === model.ahead) ?? first;
 
-  const lowest = euroRounded(Math.min(...months.map(netOf)));
-  const highest = euroRounded(Math.max(...months.map(netOf)));
+  const nets = months.map(netOf);
 
   const past = lastMonths(model.payslips, 12);
   const reference = changed
@@ -252,32 +271,28 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
     ...(elsewhere && profile.country === "it" && profile.fonteRate > 0 ? [SAVED] : []),
     ...NOTES[profile.country],
   ];
-  const telework = profile.country === "es" ? profile.telework : 0;
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     card(h, theme).children(
-      h.div
-        .style({ flex: true, items_start: true, justify_between: true, gap: 16 })
-        .children(
-          heading(
-            h,
-            theme,
-            "E se cambiasse qualcosa?",
-            "Parte dalle tue buste paga. Cambia un valore per vedere l'effetto sul netto.",
-          ),
-          (changed || wrong.ral || wrong.fonte || model.plan.search !== null) &&
-            button(h, theme, "Torna ai miei dati", Message.ClearedPlan()).children(
-              "Torna ai miei dati",
-            ),
+      h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
+        heading(
+          h,
+          theme,
+          "E se cambiasse qualcosa?",
+          "Parte dalle tue buste paga. Cambia un valore per vedere l'effetto sul netto.",
         ),
+        // Even a value that makes no difference stays when new payslips come.
+        Object.values(model.plan).some((value) => value !== null) &&
+          button(h, theme, "Torna ai miei dati", Message.ClearedPlan()).children(
+            "Torna ai miei dati",
+          ),
+      ),
       h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(
         countryChoice(h, theme, plan),
         field(h, theme, {
           name: "RAL",
           value: model.plan.ral ?? number(own.ral, 0),
           unit: "€",
-          note: wrong.ral
-            ? "Scrivi un importo, come 45.000."
-            : `${euroRounded(profile.ral / 12)} lordi al mese${telework > 0 ? `, più ${euroRounded(telework)} di telelavoro` : ""}`,
+          note: wrong.ral ? "Scrivi un importo, come 45.000." : payNote(profile),
           wrong: wrong.ral,
           change: (text) => Message.EditedSalary({ text }),
         }),
@@ -309,11 +324,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
           tile(
             "Netto medio al mese",
             euroRounded(net / months.length),
-            changed
-              ? `${signed(gain / months.length)} ${reference.text}`
-              : lowest === highest
-                ? "uguale ogni mese"
-                : `da ${lowest} a ${highest}`,
+            changed ? `${signed(gain / months.length)} ${reference.text}` : rangeOf(nets),
             changed ? toneOf(theme, gain) : theme.muted,
           ),
           tile(

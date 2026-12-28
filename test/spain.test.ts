@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { rangeOf } from "../src/app/Forecast.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { compare, read, total, years } from "../src/domain/Analysis.ts";
@@ -210,6 +211,30 @@ describe("forecast", () => {
     expect(ordinary.changed).toBe(true);
     expect(ordinary.months[0]?.taxRate).toBeGreaterThan(24);
     expect(plan(model, { regime: "special" }).changed).toBe(false);
+  });
+
+  test("follows the payslips again after going back to what they say", () => {
+    const before = load(italian);
+    const there = State.chooseCountry(before, "es");
+    expect(there.plan.country).toBe("es");
+    const back = State.chooseCountry(there, "it");
+    expect(back.plan).toEqual(before.plan);
+    // So the first Spanish payslip changes the country.
+    expect(State.planned({ ...load(italian, special), plan: back.plan })?.profile).toMatchObject({
+      country: "es",
+      regime: "special",
+    });
+
+    const model = load(italian, special);
+    const ordinary = State.chooseRegime(model, "ordinary");
+    expect(ordinary.plan.regime).toBe("ordinary");
+    expect(State.chooseRegime(ordinary, "special").plan).toEqual(model.plan);
+  });
+
+  test("only calls the months equal when they are", () => {
+    expect(rangeOf([1870.1, 1870.1])).toBe("uguale ogni mese");
+    expect(rangeOf([1870.1, 1870.4])).toBe("quasi uguale ogni mese");
+    expect(rangeOf([1870.1, 1990.4])).toBe("da 1.870 € a 1.990 €");
   });
 
   test("moves the same salary to the other country", () => {

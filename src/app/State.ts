@@ -4,7 +4,8 @@ import { type DeelStatus, summary } from "../domain/Deel.ts";
 import { forecast, type Profile, profileOf, sameProfile } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
-import { type Payslip, sameEmployer } from "../domain/Payslip.ts";
+import type { Regime } from "../domain/ForecastSpain.ts";
+import { type Country, type Payslip, sameEmployer } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
@@ -91,6 +92,23 @@ export const planned = (model: Model) => {
   };
 };
 export type Planned = NonNullable<ReturnType<typeof planned>>;
+
+/** Changes the plan's country. Going back to the payslips' own follows them again. */
+export const chooseCountry = (model: Model, country: Country): Model => ({
+  ...model,
+  plan: {
+    ...model.plan,
+    country: country === profileOf(model.payslips)?.country ? null : country,
+    search: null,
+  },
+});
+
+/** Changes how Spain taxes the plan, in the same way. */
+export const chooseRegime = (model: Model, regime: Regime): Model => {
+  const own = profileOf(model.payslips, "es");
+  const known = own?.country === "es" ? own.regime : undefined;
+  return { ...model, plan: { ...model.plan, regime: regime === known ? null : regime } };
+};
 
 /** Moves to the next or previous month of the forecast. */
 const stepAhead = (model: Model, by: number): Model => {

@@ -5,6 +5,7 @@ import * as State from "../src/app/State.ts";
 import { before, lastMonths, read, total, trend, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { forecast, profileOf } from "../src/domain/Forecast.ts";
+import { paydays } from "../src/domain/ForecastItaly.ts";
 import { monthTitle } from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
@@ -353,6 +354,15 @@ describe("the forecast after a change of job", () => {
       .toEqual(alone);
   });
 
+  test("waits for the new job's salary", () => {
+    const unknown = month("Settembre 2026", NEW);
+    const starting = { ...unknown, text: unknown.text.replace(/TOTALE.*/, "") };
+    const { payslips } = read([month("Agosto 2026", OLD), starting], []);
+    expect(payslips.map((slip) => slip.ral)).toEqual([14_000, null]);
+    expect(profileOf(payslips)).toBeUndefined();
+    expect(profileOf(payslips.slice(0, 1))).toMatchObject({ ral: 14_000 });
+  });
+
   test("counts both jobs when the new employer does", () => {
     const both = settled(
       month("Agosto 2026", OLD, "2.000,00"),
@@ -401,7 +411,9 @@ test("pays the 13th salary in December when it's the only extra one", () => {
   );
   const profile = profileOf(payslips);
   expect(profile).toMatchObject({ ral: 13_000, salaries: 13 });
-  if (profile === undefined) return;
+  if (profile?.country !== "it") throw new Error("no Italian forecast");
+  expect(paydays(profile)).toEqual({ month: 1000, december: 1000 });
+  expect(paydays({ ral: 42_000, salaries: 14 })).toEqual({ month: 3500, december: 0 });
   const months = forecast(payslips, profile);
   expect(months.map((slip) => total(slip, "pay"))).toEqual([...Array(11).fill(1000), 2000]);
   const december = months[11];
@@ -442,6 +454,13 @@ test("never guesses which employer's payslip a PDF replaces", () => {
   const { copies, notes, replacements } = plan(payslips, { documents: [unnamed], unreadable: [] });
   expect([copies, replacements]).toEqual([[], []]);
   expect(notes).toMatchObject([{ ok: false }]);
+  // It doesn't get in the way of the others.
+  const fixed = simple("Novembre 2026", "d", "d.pdf", "Vecchia SPA P.IVA 01234567890");
+  const third = simple("Novembre 2026", "e", "e.pdf", "Terza SRL P.IVA 11111111111");
+  expect(plan(payslips, { documents: [unnamed, fixed, third], unreadable: [] })).toMatchObject({
+    replacements: [{ from: "/tmp/d.pdf", name: "a.pdf" }],
+    copies: [{ from: "/tmp/e.pdf" }],
+  });
   // The very same PDF is still recognised.
   const same = plan(payslips, { documents: [{ ...unnamed, hash: "b" }], unreadable: [] });
   expect(same.notes).toMatchObject([{ ok: true }]);

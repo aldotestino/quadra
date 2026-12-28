@@ -1,7 +1,7 @@
 import { fonteLimit, total } from "./Analysis.ts";
 import { type After, expected, monthAfter } from "./Expected.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
-import { monthsIn, type Payslip, round, sameEmployer, sum } from "./Payslip.ts";
+import { monthsIn, type Payslip, round, salaried, sameEmployer, sum } from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
 // The rules are those of 2026, for an employee under the Terziario contract in a
@@ -116,10 +116,16 @@ export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
 export const italianProfile = (ral: number, payslips: ReadonlyArray<Payslip>): ItalianProfile => ({
   country: "it",
   ral,
-  salaries: payslips.findLast((slip) => slip.ral !== null)?.salaries ?? SALARIES_PER_YEAR,
+  salaries: salaried(payslips)?.salaries ?? SALARIES_PER_YEAR,
   fonteRate: payslips.at(-1)?.fonteRate ?? 0,
   place: placeOf(payslips),
 });
+
+/** What a month pays, and what December adds to it. */
+export const paydays = ({ ral, salaries }: Pick<ItalianProfile, "ral" | "salaries">) =>
+  salaries === SALARIES_PER_YEAR
+    ? { month: ral / 12, december: 0 }
+    : { month: ral / salaries, december: ral - (ral / salaries) * 12 };
 
 /** What the year has added up to. */
 interface Year {
@@ -176,8 +182,8 @@ export const forecastItaly = (
 
     const monthly = ral / salaries;
     const spread = salaries === SALARIES_PER_YEAR;
-    const extraPay = spread ? ral / 12 - monthly : month === 12 ? ral - monthly * 12 : 0;
-    const gross = monthly + extraPay;
+    const usual = paydays(profile);
+    const gross = usual.month + (month === 12 ? usual.december : 0);
     const base = Math.round(gross);
     const pensionable = Math.min(base, Math.max(0, CEILING - year.gross));
     let extra = Math.min(pensionable, Math.max(0, base - Math.floor(THRESHOLD / 12))) * IVS_EXTRA;
@@ -243,7 +249,7 @@ export const forecastItaly = (
       },
       [
         ["pay", "Stipendio", monthly],
-        ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", extraPay],
+        ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - monthly],
         ["bonus", "Bonus fiscali", bonus(income) * days],
         ["social", "Contributi INPS e fondo EST", -social],
         ["fonte", "Fon.Te.", -own],

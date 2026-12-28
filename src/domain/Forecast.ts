@@ -2,8 +2,7 @@ import { netOf } from "./Analysis.ts";
 import { forecastItaly, type ItalianProfile, italianProfile } from "./ForecastItaly.ts";
 import { forecastSpain, type SpanishProfile, spanishProfile } from "./ForecastSpain.ts";
 import type { After } from "./Expected.ts";
-import type { Country, Payslip } from "./Payslip.ts";
-import { sum } from "./Payslip.ts";
+import { type Country, type Payslip, salaried, sum } from "./Payslip.ts";
 
 // What the next payslips should say, worked out the way each country's payroll does it.
 
@@ -13,14 +12,14 @@ const from = (payslips: ReadonlyArray<Payslip>, country: Country) =>
   payslips.filter((slip) => slip.country === country);
 
 /** What the payslips say about a job: the latest one, or the same salary in another
- * country. Undefined until the latest country's payslips tell the salary. */
+ * country. Undefined until the latest employer's payslips tell the salary. */
 export const profileOf = (
   payslips: ReadonlyArray<Payslip>,
   country = payslips.at(-1)?.country,
 ): Profile | undefined => {
   const last = payslips.at(-1);
   if (last === undefined || country === undefined) return undefined;
-  const ral = from(payslips, last.country).findLast((slip) => slip.ral !== null)?.ral;
+  const ral = salaried(payslips)?.ral;
   if (ral == null) return undefined;
   const own = from(payslips, country);
   switch (country) {
