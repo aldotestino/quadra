@@ -1,14 +1,36 @@
-import { fonte, fonteLimit, netOf } from "../domain/Analysis.ts";
+import { fonte, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
+import { COUNTRIES } from "../domain/Countries.ts";
 import { netTotal } from "../domain/Forecast.ts";
-import { euroRounded, monthName, monthTitle, number } from "../domain/Format.ts";
+import type { ItalianProfile } from "../domain/ForecastItaly.ts";
+import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
+import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
+import { Country, monthsIn } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
-import { planned } from "./State.ts";
+import { type Planned, planned } from "./State.ts";
 import { flowCard } from "./Summary.ts";
 import type { Color, Theme } from "./Theme.ts";
-import { button, card, type H, heading, small, space, toneOf } from "./Widgets.ts";
+import { button, card, type H, heading, segments, small, space, toneOf } from "./Widgets.ts";
+
+/** A name over what can be changed, and a note under it. */
+const labelled = (
+  h: H,
+  theme: Theme,
+  name: string,
+  note: string,
+  control: ReturnType<typeof segments>,
+  wrong = false,
+) =>
+  h.column
+    .key(name)
+    .style({ flex_1: true, min_w: 180, gap: 6 })
+    .children(
+      h.div.style({ text_size: 13, font_medium: true }).children(name),
+      control,
+      h.div.style({ ...small, text_color: wrong ? theme.down : theme.muted }).children(note),
+    );
 
 const field = (
   h: H,
@@ -24,81 +46,191 @@ const field = (
   },
 ) => {
   const { change, name, note, placeholder, unit, value, wrong } = options;
-  return h.column
-    .key(name)
-    .style({ flex_1: true, min_w: 180, gap: 6 })
-    .children(
-      h.div.style({ text_size: 13, font_medium: true }).children(name),
-      h.row
-        .style({
-          h: 34,
-          px: 10,
-          gap: 6,
-          rounded: 8,
-          border: 1,
-          border_color: wrong ? theme.down : theme.line,
-          bg: theme.background,
-        })
-        .children(
-          h.input
-            .label(name)
-            .value(value)
-            .placeholder(placeholder ?? "")
-            .on("change", change)
-            .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
-          unit !== undefined &&
-            h.div.style({ text_size: 13, text_color: theme.muted }).children(unit),
-        ),
-      h.div.style({ ...small, text_color: wrong ? theme.down : theme.muted }).children(note),
-    );
+  return labelled(
+    h,
+    theme,
+    name,
+    note,
+    h.row
+      .style({
+        h: 34,
+        px: 10,
+        gap: 6,
+        rounded: 8,
+        border: 1,
+        border_color: wrong ? theme.down : theme.line,
+        bg: theme.background,
+      })
+      .children(
+        h.input
+          .label(name)
+          .value(value)
+          .placeholder(placeholder ?? "")
+          .on("change", change)
+          .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
+        unit !== undefined &&
+          h.div.style({ text_size: 13, text_color: theme.muted }).children(unit),
+      ),
+    wrong,
+  );
 };
+
+const choice = (
+  h: H,
+  theme: Theme,
+  name: string,
+  note: string,
+  choices: Parameters<typeof segments>[2],
+) =>
+  labelled(
+    h,
+    theme,
+    name,
+    note,
+    // As tall as a field, and only as wide as its choices.
+    h.row.style({ h: 34 }).children(segments(h, theme, choices)),
+  );
 
 const signed = (value: number) => (Math.round(value) > 0 ? "+" : "") + euroRounded(value);
 
 const placeName = (place: Place) => `${place.town} (${place.province})`;
 
-const NOTES = [
-  "Festività, straordinari, rimborsi e 730 non si possono sapere prima, quindi non ci sono.",
-  "Le aliquote sono quelle del 2026. Una nuova legge di bilancio può cambiarle.",
-  "Le addizionali si pagano l'anno dopo, dove abitavi il 1° gennaio. Scegliendo un altro Comune vedi quanto pagheresti se ci abitassi già.",
-  "Detrazioni per figli e familiari a carico non sono considerate.",
+const NOTES: Record<Country, ReadonlyArray<string>> = {
+  it: [
+    "Festività, straordinari, rimborsi e 730 non si possono sapere prima, quindi non ci sono.",
+    "Le aliquote sono quelle del 2026. Una nuova legge di bilancio può cambiarle.",
+    "Le addizionali si pagano l'anno dopo, dove abitavi il 1° gennaio. Scegliendo un altro Comune vedi quanto pagheresti se ci abitassi già.",
+    "Detrazioni per figli e familiari a carico non sono considerate.",
+  ],
+  es: [
+    "Straordinari, bonus e rimborsi non si possono sapere prima, quindi non ci sono.",
+    "Le aliquote sono quelle del 2026 e del 2027. Quelle degli anni dopo non si sanno ancora.",
+    "La legge Beckham, o regime impatriati spagnolo, è per chi si trasferisce in Spagna per lavoro. Va chiesta con il modello 149, e vale per l'anno del trasferimento e i cinque dopo. Oltre 600.000 € l'anno l'aliquota è del 47%.",
+    "Nel regime ordinario figli e familiari a carico non sono considerati. Paesi Baschi e Navarra hanno regole loro, che qui non ci sono.",
+  ],
+};
+const ELSEWHERE =
+  "Per l'altro Paese i conti sono quelli di chi ci lavora già da qualche anno, con la stessa RAL.";
+const SAVED =
+  "La tua quota Fon.Te. abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
+
+/** Where the job is. The rest of the plan depends on it. */
+const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
+  choice(
+    h,
+    theme,
+    "Dove lavori",
+    profile.country === own.country
+      ? "Come nella tua ultima busta paga"
+      : "Come se ci lavorassi da tempo",
+    Country.literals.map((country) => ({
+      name: COUNTRIES[country].name,
+      selected: country === profile.country,
+      message: Message.ChoseCountry({ country }),
+    })),
+  );
+
+const italianFields = (
+  h: H,
+  theme: Theme,
+  model: Model,
+  { months, own, wrong }: Planned,
+  { fonteRate, place }: ItalianProfile,
+) => {
+  const { search } = model.plan;
+  const found = search === null ? [] : searchPlaces(search);
+  const elsewhere = own.country !== "it";
+  const last = months.at(-1);
+  // The next year in full, unless the forecast has only part of it. In another country
+  // every year is the same, so any 12 months make one.
+  const year = last === undefined || last.month === 12 ? (last?.year ?? 0) : last.year - 1;
+  const paid = fonte(
+    elsewhere ? months.map((slip) => ({ ...slip, year })) : [...model.payslips, ...months],
+    year,
+  );
+  const over = paid.months.find((month) => month.paidSoFar > paid.limit);
+  const overSlip = months.find((slip) => slip.key === over?.key);
+  const income = months.findLast((slip) => slip.month === 12)?.taxable ?? null;
+  return {
+    fields: [
+      field(h, theme, {
+        name: "La tua quota Fon.Te.",
+        value: model.plan.fonte ?? number(fonteRate),
+        unit: "%",
+        note: wrong.fonte
+          ? "Scrivi una percentuale da 0 a 50."
+          : fonteRate === 0
+            ? "Nessun versamento, nemmeno dall'azienda"
+            : overSlip === undefined
+              ? `Sotto il limite deducibile di ${euroRounded(paid.limit)}`
+              : elsewhere
+                ? `Oltre il limite deducibile di ${euroRounded(paid.limit)}`
+                : `Oltre il limite deducibile da ${monthName(overSlip)}`,
+        wrong: wrong.fonte,
+        change: (text) => Message.EditedFonte({ text }),
+      }),
+      field(h, theme, {
+        name: "Dove abiti",
+        value: search ?? (place === null ? "" : placeName(place)),
+        placeholder: "Cerca un Comune",
+        note:
+          search !== null && search !== "" && found.length === 0
+            ? "Nessun Comune con questo nome."
+            : place === null
+              ? "Senza un Comune mancano le addizionali."
+              : income === null
+                ? place.region
+                : `${place.region}. Sui redditi del ${year}: ${euroRounded(place.regional(income))} alla Regione, ${euroRounded(place.municipal(income))} al Comune.`,
+        change: (text) => Message.SearchedTown({ text }),
+      }),
+    ],
+    towns: found,
+  };
+};
+
+const REGIMES: ReadonlyArray<readonly [Regime, string]> = [
+  ["ordinary", "Ordinario"],
+  ["special", "Legge Beckham"],
 ];
+
+const regimeChoice = (h: H, theme: Theme, { months }: Planned, { regime }: SpanishProfile) => {
+  const rate = months.at(-1)?.taxRate ?? null;
+  return choice(
+    h,
+    theme,
+    "Regime fiscale",
+    regime === "special"
+      ? "Per chi si trasferisce: IRPF fissa al 24%"
+      : `Aliquota IRPF secondo il reddito${rate === null ? "" : `: ${percent(rate)}`}`,
+    REGIMES.map(([value, name]) => ({
+      name,
+      selected: value === regime,
+      message: Message.ChoseRegime({ regime: value }),
+    })),
+  );
+};
 
 export const forecastView = (h: H, theme: Theme, model: Model) => {
   const plan = planned(model);
   const [first, last] = [plan?.months[0], plan?.months.at(-1)];
   if (plan === undefined || first === undefined || last === undefined) {
     return card(h, theme).children(
-      heading(
-        h,
-        theme,
-        "Previsione",
-        model.payslips.at(-1)?.country === "es"
-          ? "Per ora conosce solo le regole italiane, e la tua ultima busta paga è spagnola."
-          : "Serve una busta paga in cui si legga lo stipendio.",
-      ),
+      heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
     );
   }
   const { changed, months, own, profile, unchanged, wrong } = plan;
-  const { place } = profile;
-  const { search } = model.plan;
   const net = netTotal(months);
   const chosen = months.find((slip) => slip.key === model.ahead) ?? first;
 
-  const past = model.payslips.slice(-12);
+  const lowest = euroRounded(Math.min(...months.map(netOf)));
+  const highest = euroRounded(Math.max(...months.map(netOf)));
+
+  const past = lastMonths(model.payslips, 12);
   const reference = changed
     ? { net: netTotal(unchanged), text: "rispetto a oggi" }
     : { net: netTotal(past), text: "rispetto agli ultimi 12 mesi" };
   const gain = net - reference.net;
-  const comparable = changed || past.length === 12;
-
-  // The next year in full, unless the forecast has only part of it.
-  const year = last.month === 12 ? last.year : last.year - 1;
-  const paid = fonte([...model.payslips, ...months], year);
-  const over = paid.months.find((month) => month.paidSoFar > paid.limit);
-  const overSlip = months.find((slip) => slip.key === over?.key);
-  const income =
-    [...model.payslips, ...months].findLast((slip) => slip.month === 12)?.taxable ?? null;
+  const comparable = changed || monthsIn(past) === 12;
 
   const tile = (name: string, value: string, note: string, color: Color = theme.muted) =>
     h.column
@@ -110,7 +242,17 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
         h.div.style({ ...small, text_color: color }).children(note),
       );
 
-  const found = search === null ? [] : searchPlaces(search);
+  const { fields, towns } =
+    profile.country === "it"
+      ? italianFields(h, theme, model, plan, profile)
+      : { fields: [regimeChoice(h, theme, plan, profile)], towns: [] };
+  const elsewhere = profile.country !== own.country;
+  const notes = [
+    ...(elsewhere ? [ELSEWHERE] : []),
+    ...(elsewhere && profile.country === "it" && profile.fonteRate > 0 ? [SAVED] : []),
+    ...NOTES[profile.country],
+  ];
+  const telework = profile.country === "es" ? profile.telework : 0;
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     card(h, theme).children(
       h.div
@@ -122,54 +264,28 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             "E se cambiasse qualcosa?",
             "Parte dalle tue buste paga. Cambia un valore per vedere l'effetto sul netto.",
           ),
-          (changed || wrong.ral || wrong.fonte || search !== null) &&
+          (changed || wrong.ral || wrong.fonte || model.plan.search !== null) &&
             button(h, theme, "Torna ai miei dati", Message.ClearedPlan()).children(
               "Torna ai miei dati",
             ),
         ),
       h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(
+        countryChoice(h, theme, plan),
         field(h, theme, {
           name: "RAL",
           value: model.plan.ral ?? number(own.ral, 0),
           unit: "€",
           note: wrong.ral
             ? "Scrivi un importo, come 45.000."
-            : `${euroRounded(profile.ral / 12)} lordi al mese`,
+            : `${euroRounded(profile.ral / 12)} lordi al mese${telework > 0 ? `, più ${euroRounded(telework)} di telelavoro` : ""}`,
           wrong: wrong.ral,
           change: (text) => Message.EditedSalary({ text }),
         }),
-        field(h, theme, {
-          name: "La tua quota Fon.Te.",
-          value: model.plan.fonte ?? number(own.fonteRate),
-          unit: "%",
-          note: wrong.fonte
-            ? "Scrivi una percentuale da 0 a 50."
-            : profile.fonteRate === 0
-              ? "Nessun versamento, nemmeno dall'azienda"
-              : overSlip === undefined
-                ? `Sotto il limite deducibile di ${euroRounded(fonteLimit(year))}`
-                : `Oltre il limite deducibile da ${monthName(overSlip)}`,
-          wrong: wrong.fonte,
-          change: (text) => Message.EditedFonte({ text }),
-        }),
-        field(h, theme, {
-          name: "Dove abiti",
-          value: search ?? (place === null ? "" : placeName(place)),
-          placeholder: "Cerca un Comune",
-          note:
-            search !== null && search !== "" && found.length === 0
-              ? "Nessun Comune con questo nome."
-              : place === null
-                ? "Senza un Comune mancano le addizionali."
-                : income === null
-                  ? place.region
-                  : `${place.region}. Sui redditi del ${year}: ${euroRounded(place.regional(income))} alla Regione, ${euroRounded(place.municipal(income))} al Comune.`,
-          change: (text) => Message.SearchedTown({ text }),
-        }),
+        ...fields,
       ),
-      found.length > 0 &&
+      towns.length > 0 &&
         h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(
-          found.map((town) =>
+          towns.map((town) =>
             button(
               h,
               theme,
@@ -195,7 +311,9 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             euroRounded(net / months.length),
             changed
               ? `${signed(gain / months.length)} ${reference.text}`
-              : `da ${euroRounded(Math.min(...months.map(netOf)))} a ${euroRounded(Math.max(...months.map(netOf)))}`,
+              : lowest === highest
+                ? "uguale ogni mese"
+                : `da ${lowest} a ${highest}`,
             changed ? toneOf(theme, gain) : theme.muted,
           ),
           tile(
@@ -226,7 +344,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       heading(h, theme, "Cosa tenere presente", ""),
       h.column
         .style({ gap: 6, text_size: 13, text_color: theme.muted })
-        .children(NOTES.map((note) => h.div.key(note).children(note))),
+        .children(notes.map((note) => h.div.key(note).children(note))),
     ),
   );
 };

@@ -4,7 +4,8 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { forecast, type Profile, profileOf } from "../src/domain/Forecast.ts";
+import { forecast, profileOf } from "../src/domain/Forecast.ts";
+import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -115,7 +116,8 @@ const printed = { ...december, text: `${december.text}\nImp. IRPEF\n30.000,00` }
 const { payslips } = read([printed], []);
 
 describe("forecast", () => {
-  const profile = (changes: Partial<Profile>): Profile => ({
+  const profile = (changes: Partial<ItalianProfile>): ItalianProfile => ({
+    country: "it",
     ral: 42_000,
     salaries: 14,
     fonteRate: 0,

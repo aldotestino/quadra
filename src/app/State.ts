@@ -1,7 +1,7 @@
 import { before, netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
-import { forecast, italian, type Profile, profileOf } from "../domain/Forecast.ts";
+import { forecast, type Profile, profileOf, sameProfile } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { type Payslip, sameEmployer } from "../domain/Payslip.ts";
@@ -61,33 +61,36 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
 /** What the payslips say, and what the person changed. Text that isn't a sensible
  * number counts as no change. */
 export const planned = (model: Model) => {
-  const payslips = italian(model.payslips);
+  const { payslips } = model;
+  const { country, fonte, ral, regime, town } = model.plan;
   const own = profileOf(payslips);
-  if (own === undefined) return undefined;
-  const { fonte, ral, town } = model.plan;
+  /** What the payslips say, in the chosen country. */
+  const start = profileOf(payslips, country ?? own?.country);
+  if (own === undefined || start === undefined) return undefined;
   const salary = typed(ral, 1_000_000, false);
   const rate = typed(fonte, 50, true);
-  const profile: Profile = {
-    ...own,
-    ral: salary ?? own.ral,
-    fonteRate: rate ?? own.fonteRate,
-    place: (town === null ? undefined : placeById(town)) ?? own.place,
-  };
+  const profile: Profile =
+    start.country === "it"
+      ? {
+          ...start,
+          ral: salary ?? start.ral,
+          fonteRate: rate ?? start.fonteRate,
+          place: (town === null ? undefined : placeById(town)) ?? start.place,
+        }
+      : { ...start, ral: salary ?? start.ral, regime: regime ?? start.regime };
   return {
     own,
     profile,
-    changed:
-      Math.round(profile.ral) !== Math.round(own.ral) ||
-      profile.fonteRate !== own.fonteRate ||
-      profile.place?.id !== own.place?.id,
+    changed: !sameProfile(profile, own),
     wrong: {
       ral: ral !== null && salary === undefined,
-      fonte: fonte !== null && rate === undefined,
+      fonte: profile.country === "it" && fonte !== null && rate === undefined,
     },
     months: forecast(payslips, profile),
     unchanged: forecast(payslips, own),
   };
 };
+export type Planned = NonNullable<ReturnType<typeof planned>>;
 
 /** Moves to the next or previous month of the forecast. */
 const stepAhead = (model: Model, by: number): Model => {

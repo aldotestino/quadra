@@ -1,5 +1,4 @@
 import {
-  allSpanish,
   before,
   deductionsOf,
   fonte,
@@ -13,6 +12,7 @@ import {
   years,
   yearsOf,
 } from "../domain/Analysis.ts";
+import { COUNTRIES, wordsOf } from "../domain/Countries.ts";
 import {
   euro,
   euroRounded,
@@ -100,7 +100,8 @@ const money = (h: H, theme: Theme, model: Model) => {
   const shown = MEASURES.flatMap(([measure, name, color]) => {
     const used = payslips.some((slip) => trend([slip], measure, "month")[0]?.value !== 0);
     const all = trend(payslips, measure, "total").at(-1)?.value ?? 0;
-    const called = measure === "irpef" && allSpanish(payslips) ? "IRPF" : name;
+    const short = wordsOf(payslips)?.short ?? {};
+    const called = (measure === "irpef" && short.irpef) || name;
     return used ? { measure, name: called, color: theme[color], all } : [];
   });
   const chosen = shown.find(({ measure }) => measure === model.measure);
@@ -285,7 +286,7 @@ const history = (
 
 const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
   const all = years(payslips);
-  const spanish = allSpanish(payslips);
+  const withFonte = payslips.some((slip) => COUNTRIES[slip.country].fonte);
   const width = 130;
   const line = (name: string, value: (year: (typeof all)[number]) => string) =>
     h.row
@@ -302,11 +303,10 @@ const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
     ),
     line("Netto", (year) => euro(year.net)).style({
       font_semibold: true,
-      ...(spanish && { border_b: 0, pb: 0 }),
+      ...(!withFonte && { border_b: 0, pb: 0 }),
     }),
-    ...(spanish
-      ? []
-      : [
+    ...(withFonte
+      ? [
           line("Versato in più a Fon.Te. dall'azienda", (year) => euro(year.fonteEmployer)).style({
             text_color: theme.muted,
           }),
@@ -315,7 +315,8 @@ const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
             border_b: 0,
             pb: 0,
           }),
-        ]),
+        ]
+      : []),
   );
 };
 
@@ -324,17 +325,16 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   const latest = payslips.at(-1);
   if (latest === undefined) return h.div;
   const { leave } = latest;
-  const salary = allSpanish(payslips)
-    ? "Stipendio del mese × 12, paghe extra comprese."
-    : "Lordo mensile × le mensilità del contratto.";
+  const salary = wordsOf(payslips)?.salary ?? "Lordo mensile × le mensilità del contratto.";
   // The last payslips of the old job overlap with the new one's, whose salary counts.
   const salaried = payslips.filter(
     (slip, i) =>
       slip.ral !== null &&
       !payslips.slice(i + 1).some((next) => next.ral !== null && monthKey(next) === monthKey(slip)),
   );
-  // Fon.Te. is an Italian fund.
-  const thisYear = payslips.filter((slip) => slip.year === latest.year && slip.country === "it");
+  const thisYear = payslips.filter(
+    (slip) => slip.year === latest.year && COUNTRIES[slip.country].fonte,
+  );
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     glance(h, theme, latest, before(payslips, latest)),

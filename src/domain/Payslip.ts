@@ -73,6 +73,8 @@ export const Payslip = Schema.Struct({
   fonteRate: Schema.NullOr(Schema.Number),
   /** Income subject to IRPEF since January. Teamsystem's payslips don't have it. */
   taxable: Schema.NullOr(Schema.Number),
+  /** The income tax rate, in percent, where a single one covers the whole pay. */
+  taxRate: Schema.NullOr(Schema.Number),
 });
 export type Payslip = typeof Payslip.Type;
 

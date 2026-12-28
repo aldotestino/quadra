@@ -334,7 +334,13 @@ describe("the forecast after a change of job", () => {
   };
   const settled = (...documents: ReadonlyArray<ReturnType<typeof month>>) => {
     const { payslips } = read(documents, []);
-    const profile = { ral: 28_000, salaries: 14, fonteRate: 0, place: null };
+    const profile = {
+      country: "it",
+      ral: 28_000,
+      salaries: 14,
+      fonteRate: 0,
+      place: null,
+    } as const;
     const [december] = forecast(payslips, profile, 1);
     if (december === undefined) throw new Error("no forecast");
     return { december: total(december, "yearEnd"), taxable: december.taxable };
@@ -370,7 +376,7 @@ test("the forecast counts a settlement that was already paid", () => {
       ...(settlement !== undefined && { settlement }),
       net: "0,00",
     });
-  const profile = { ral: 39_000, salaries: 13, fonteRate: 0, place: null };
+  const profile = { country: "it", ral: 39_000, salaries: 13, fonteRate: 0, place: null } as const;
   const december = (document: ReturnType<typeof november>) => {
     const { payslips } = read([document], []);
     const [slip] = forecast(payslips, profile, 1);

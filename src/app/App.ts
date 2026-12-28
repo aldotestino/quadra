@@ -439,10 +439,13 @@ export const App = Gpui.component({
     ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
     ToggledLines: ($) => $.evolve({ allLines: !$.model.allLines }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
+    ChoseCountry: ($, { country }) =>
+      $.evolve({ plan: { ...$.model.plan, country, search: null } }),
     EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text } }),
     EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),
     SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
     ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),
+    ChoseRegime: ($, { regime }) => $.evolve({ plan: { ...$.model.plan, regime } }),
     ClearedPlan: ($) => $.evolve({ plan: NO_PLAN }),
     ChoseAhead: ($, { key }) => $.evolve({ ahead: key }),
     ChoseTheme: ($, { theme }) => State.act({ ...$.model, theme }, { type: "theme", theme }),

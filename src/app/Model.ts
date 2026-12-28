@@ -5,7 +5,8 @@ import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
 import { Copy } from "../domain/Import.ts";
-import { Payslip } from "../domain/Payslip.ts";
+import { Regime } from "../domain/ForecastSpain.ts";
+import { Country, Payslip } from "../domain/Payslip.ts";
 
 /** How the PDF page fills its pane. "custom" keeps the chosen scale. */
 export const Fit = Schema.Literals(["page", "width", "custom"]);
@@ -75,15 +76,26 @@ export type UpdateCheck = typeof UpdateCheck.Type;
 export const Controlled = Schema.Struct({ seq: Schema.Number, request: Request });
 
 export const Plan = Schema.Struct({
+  /** Whose rules apply. */
+  country: Schema.NullOr(Country),
   ral: Schema.NullOr(Schema.String),
   fonte: Schema.NullOr(Schema.String),
   /** The town, by the ID it has in `Places.ts`. */
   town: Schema.NullOr(Schema.String),
   /** What is being typed to look for a town. */
   search: Schema.NullOr(Schema.String),
+  /** How Spain taxes the income. */
+  regime: Schema.NullOr(Regime),
 });
 export type Plan = typeof Plan.Type;
-export const NO_PLAN: Plan = { ral: null, fonte: null, town: null, search: null };
+export const NO_PLAN: Plan = {
+  country: null,
+  ral: null,
+  fonte: null,
+  town: null,
+  search: null,
+  regime: null,
+};
 
 export const Model = Schema.Struct({
   /** Null until the native side says, so the wrong colours never flash. */
@@ -248,10 +260,12 @@ export const Message = UiSchema.TaggedEnum({
   ChoseSpan: { span: Schema.String },
   ChoseMeasure: { measure: Schema.NullOr(Measure) },
   ChosePace: { pace: Pace },
+  ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
   EditedFonte: { text: Schema.String },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },
+  ChoseRegime: { regime: Regime },
   ClearedPlan: {},
   ChoseAhead: { key: Schema.String },
   ToggledLines: {},

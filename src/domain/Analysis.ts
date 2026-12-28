@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { wordsOf } from "./Countries.ts";
 import {
   euro,
   euroRounded,
@@ -24,14 +25,15 @@ import {
 /** Yearly limit for deductible pension contributions. */
 export const fonteLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
 
-/** The categories that make up the net, in display order, with their Italian names. */
+/** The categories that make up the net, in display order, with names that fit payslips
+ * of any country together. */
 const CATEGORIES = [
-  ["pay", "Stipendio, con 13ª e 14ª"],
+  ["pay", "Stipendio, con le mensilità extra"],
   ["holiday", "Festività non godute"],
   ["expenses", "Rimborsi spese e buoni pasto"],
   ["tfr", "TFR liquidato"],
   ["bonus", "Bonus fiscali (L.207/24 e L.21/20)"],
-  ["social", "Contributi INPS e di categoria"],
+  ["social", "Contributi"],
   ["fonte", "Fon.Te., quota tua"],
   ["irpef", "IRPEF"],
   ["yearEnd", "Conguaglio IRPEF"],
@@ -40,28 +42,11 @@ const CATEGORIES = [
   ["other", "Altro"],
 ] as const satisfies ReadonlyArray<readonly [Category, string]>;
 
-type Names = Partial<Record<Category, string>>;
-
-const SPANISH: Names = {
-  pay: "Stipendio, con le paghe extra",
-  social: "Contributi alla Seguridad Social",
-  irpef: "IRPF",
-};
-/** For payslips of both countries together. */
-const SHARED: Names = { pay: "Stipendio, con le mensilità extra", social: "Contributi" };
-
-export const allSpanish = (payslips: ReadonlyArray<Payslip>) =>
-  payslips.length > 0 && payslips.every((slip) => slip.country === "es");
-
 /** The categories that make up the net, in display order, as these payslips call them. */
 export const categoriesOf = (
   payslips: ReadonlyArray<Payslip>,
 ): ReadonlyArray<readonly [Category, string]> => {
-  const names = allSpanish(payslips)
-    ? SPANISH
-    : payslips.some((slip) => slip.country === "es")
-      ? SHARED
-      : {};
+  const names = wordsOf(payslips)?.categories ?? {};
   return CATEGORIES.map(([category, name]) => [category, names[category] ?? name]);
 };
 

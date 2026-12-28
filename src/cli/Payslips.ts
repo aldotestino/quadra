@@ -1,6 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Path, Option, Schedule, Schema } from "effect";
 import { before, compare, fonte, read, years } from "../domain/Analysis.ts";
 import type { Request } from "../domain/Control.ts";
+import { COUNTRIES } from "../domain/Countries.ts";
 import { summary } from "../domain/Deel.ts";
 import { monthTitle } from "../domain/Format.ts";
 import { type Copy, plan } from "../domain/Import.ts";
@@ -65,8 +66,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     });
 
     const fonteYear = Effect.fn("Payslips.fonteYear")(function* (year: Option.Option<number>) {
-      // Fon.Te. is an Italian fund.
-      const payslips = (yield* library).payslips.filter((slip) => slip.country === "it");
+      const payslips = (yield* library).payslips.filter((slip) => COUNTRIES[slip.country].fonte);
       const latest = payslips.at(-1)?.year;
       const wanted = Option.getOrElse(year, () => latest);
       if (wanted === undefined || !payslips.some((slip) => slip.year === wanted)) {
