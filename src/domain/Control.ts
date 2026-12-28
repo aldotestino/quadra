@@ -1,6 +1,13 @@
 import { Schema } from "effect";
 
-export const View = Schema.Literals(["overview", "changes", "pdf", "settings"]);
+export const View = Schema.Literals([
+  "overview",
+  "forecast",
+  "summary",
+  "changes",
+  "pdf",
+  "settings",
+]);
 export type View = typeof View.Type;
 
 /** What the command line asks the open window to do. */

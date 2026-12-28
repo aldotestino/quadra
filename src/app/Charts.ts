@@ -15,6 +15,7 @@ import {
   monthTitle,
   number,
 } from "../domain/Format.ts";
+import type { Brief } from "../domain/Brief.ts";
 import { type Category, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { Message } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
@@ -109,6 +110,8 @@ interface Options {
   readonly names?: number;
   /** Draws a filled line of this color instead of columns. */
   readonly line?: Color;
+  /** What clicking a month does, instead of opening it. */
+  readonly choose?: (key: string) => Message;
 }
 
 const percent = (ratio: number) => `${ratio * 100}%` as const;
@@ -133,13 +136,22 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
   const named = ({ slip }: Column) => (slip.month - 1) % step === 0;
   const first = months.findIndex(named);
 
+  const choose = options.choose ?? ((key) => Message.ChoseMonth({ key }));
+
   const bars = months.map(({ details, parts, slip }, i) =>
     h.div
       .key(slip.key)
       .label(spoken(monthTitle(slip), details))
-      .on("click", Message.ChoseMonth({ key: slip.key }))
+      .on("click", choose(slip.key))
       .hover({ bg: theme.hover })
-      .style({ flex_1: true, h_full: true, min_w: 0, relative: true, cursor: "pointer" })
+      .style({
+        flex_1: true,
+        h_full: true,
+        min_w: 0,
+        relative: true,
+        cursor: "pointer",
+        ...(slip.key === options.selected && { bg: theme.hover, rounded: 4 }),
+      })
       .children(
         options.line === undefined &&
           h.column
@@ -447,6 +459,7 @@ export const monthly = (
   theme: Theme,
   payslips: ReadonlyArray<Payslip>,
   selected: string | null,
+  choose?: (key: string) => Message,
 ) => {
   const months = payslips.map((slip): Column => {
     const net = netOf(slip);
@@ -483,14 +496,113 @@ export const monthly = (
   const legend = [{ name: "Netto", color: "net" as const }, ...STACK].map(({ color, name }) =>
     h.row.key(name).style({ gap: 6 }).children(swatch(h, theme[color]), name),
   );
-  return h.column
-    .style({ gap: 12 })
-    .children(
-      h.row
-        .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
-        .children(legend),
-      columns(h, theme, months, { height: 280, format: euroRounded, selected }),
-    );
+  return h.column.style({ gap: 12 }).children(
+    h.row
+      .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
+      .children(legend),
+    columns(h, theme, months, {
+      height: 280,
+      format: euroRounded,
+      selected,
+      ...(choose && { choose }),
+    }),
+  );
+};
+
+const STEP = 44;
+const NAME = 216;
+const AMOUNT = 92;
+const SHARE = 56;
+
+/** From everything earned to the net, narrowing with each deduction. */
+export const funnel = (h: H, theme: Theme, brief: Brief) => {
+  const { added, net, start, taken } = brief;
+  const wide = (value: number) => (start > 0 ? Math.max(0, value) / start : 0);
+  const share = (value: number) => `${number(wide(value) * 100, 1)}%`;
+  let left = start;
+  const steps = taken.map((line) => {
+    const from = left;
+    left = round(left + line.amount);
+    return { ...line, from, to: left, color: groupColor(theme, line.category) ?? theme.one };
+  });
+
+  const row = (
+    name: string,
+    category: string,
+    amount: string,
+    part: string,
+    details: ReadonlyArray<Detail>,
+    strong = false,
+  ) =>
+    h.row
+      .key(name)
+      .label(spoken(name, details))
+      .style({ h: STEP, relative: true, ...(strong && { font_semibold: true }) })
+      .children(
+        h.row
+          .style({ w: NAME, gap: 8, flex_none: true })
+          .children(
+            groupDot(h, theme, category),
+            h.div.style({ flex_1: true, min_w: 0, truncate: true }).children(name),
+          ),
+        h.div.style({ flex_1: true }),
+        h.row
+          .style({ w: AMOUNT, flex_none: true, justify_end: true, whitespace_nowrap: true })
+          .children(amount),
+        h.row
+          .style({
+            w: SHARE,
+            flex_none: true,
+            justify_end: true,
+            ...small,
+            text_color: theme.muted,
+          })
+          .children(part),
+        hint(h, name, details),
+      );
+
+  // With refunds or a bonus on top, it's more than the gross salary.
+  const gross = added.every(({ category }) => category === "pay" || category === "holiday");
+  return h.div.style({ relative: true, text_size: 13 }).children(
+    h
+      .el("funnel")
+      .prop("steps", [
+        { from: 1, to: 1 },
+        ...steps.map(({ color, from, to }) => ({ from: wide(from), to: wide(to), color })),
+        { from: wide(left), to: wide(left) },
+      ])
+      .prop("color", theme.net)
+      .prop("style", {
+        absolute: true,
+        top: 0,
+        bottom: 0,
+        left: NAME + 16,
+        right: AMOUNT + SHARE + 16,
+      }),
+    row(
+      gross ? "Lordo" : "Tutto quello che entra",
+      "pay",
+      euro(start),
+      "100%",
+      added.map((line) => ({ name: line.name, value: euro(line.amount) })),
+      true,
+    ),
+    ...steps.map((step) =>
+      row(step.name, step.category, euro(step.amount), share(-step.amount), [
+        { name: "Prima", value: euro(step.from) },
+        { name: step.name, value: euro(step.amount), color: step.color },
+        { name: "Resta", value: euro(step.to), strong: true },
+      ]),
+    ),
+    row(
+      "Netto",
+      "net",
+      euro(net),
+      share(net),
+      [{ name: "In tasca", value: euro(net), color: theme.net }],
+      true,
+    ),
+  );
 };
 
 /** The steps from one month's net to another's. */

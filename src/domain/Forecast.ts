@@ -1,0 +1,260 @@
+import { fonteLimit, netOf, total } from "./Analysis.ts";
+import {
+  type Category,
+  type Item,
+  type Payslip,
+  round,
+  SALARIES_PER_YEAR,
+  sum,
+} from "./Payslip.ts";
+import { type Place, placeNamed, progressive } from "./Places.ts";
+
+// What the next payslips should say, worked out the way payroll does it. The rules
+// are those of 2026, for an employee under the Terziario contract in a company with
+// more than 200 people. Next year's may differ.
+
+export interface Profile {
+  /** Yearly gross salary. */
+  readonly ral: number;
+  /** The employee's Fon.Te. contribution, in percent. */
+  readonly fonteRate: number;
+  /** Null when no payslip names a town yet: then there are no surtaxes. */
+  readonly place: Place | null;
+}
+
+const IVS = 0.0919;
+/** On what goes over the first threshold. */
+const IVS_EXTRA = 0.01;
+const THRESHOLD = 56_224;
+/** No pension contributions above this, for who started working after 1995. */
+const CEILING = 122_295;
+/** CIGS and FIS. */
+const FUNDS = 0.003 + 0.0026667;
+const EST = 2;
+const FONTE_EMPLOYER = 0.0155;
+const REGIONAL_RATES = 11;
+const ADVANCE_RATES = 9;
+const ADVANCE_FROM = 3;
+const ADVANCE = 0.3;
+
+const BRACKETS = [
+  [28_000, 23],
+  [50_000, 33],
+  [Infinity, 43],
+] as const;
+
+/** What an employee's yearly IRPEF is lowered by. */
+const credit = (income: number) => {
+  const base =
+    income <= 15_000
+      ? 1955
+      : income <= 28_000
+        ? 1910 + (1190 * (28_000 - income)) / 13_000
+        : income <= 50_000
+          ? (1910 * (50_000 - income)) / 22_000
+          : 0;
+  const middle = income > 25_000 && income <= 35_000 ? 65 : 0;
+  const wedge =
+    income > 20_000 && income <= 32_000
+      ? 1000
+      : income > 32_000 && income <= 40_000
+        ? (1000 * (40_000 - income)) / 8000
+        : 0;
+  return base + middle + wedge;
+};
+
+/** What a low income gets on top, untaxed, in a year. */
+const bonus = (income: number) => {
+  const rate = income <= 8500 ? 0.071 : income <= 15_000 ? 0.053 : income <= 20_000 ? 0.048 : 0;
+  const allowance = income <= 15_000 && progressive(income, BRACKETS) > 1955 - 75 ? 1200 : 0;
+  return income * rate + allowance;
+};
+
+/** IRPEF for a part of the year, when `income` is the whole year's. */
+const irpef = (taxable: number, income: number, part: number) => {
+  const brackets = BRACKETS.map(([top, rate]) => [top * part, rate] as const);
+  return Math.max(0, progressive(taxable, brackets) - credit(income) * part);
+};
+
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+const named = (slips: ReadonlyArray<Payslip>, pattern: RegExp) =>
+  sum(
+    slips
+      .flatMap((slip) => slip.items.filter((item) => pattern.test(item.label)))
+      .map((item) => item.amount),
+  );
+
+/** The year's income subject to IRPEF so far, as printed or nearly so. */
+const taxableOf = (slips: ReadonlyArray<Payslip>) =>
+  slips.at(-1)?.taxable ??
+  sum(slips.map((slip) => total(slip, "pay", "holiday", "social", "fonte")));
+
+/** Where the payslips say their owner lives, from the surtaxes. */
+export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
+  const last = (kind: string) => {
+    const pattern = new RegExp(`^Addizionale ${kind}\\s+\\d{4}\\s+(.+)$`, "i");
+    for (const slip of payslips.toReversed()) {
+      const found = slip.items.map((item) => item.label.match(pattern)?.[1]).find(Boolean);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const town = last("comunale");
+  return town === undefined ? null : (placeNamed(town, last("regionale") ?? "") ?? null);
+};
+
+/** The latest salary, pension contribution and town. */
+export const profileOf = (payslips: ReadonlyArray<Payslip>): Profile | undefined => {
+  const ral = payslips.findLast((slip) => slip.ral !== null)?.ral;
+  return ral == null
+    ? undefined
+    : { ral, fonteRate: payslips.at(-1)?.fonteRate ?? 0, place: placeOf(payslips) };
+};
+
+/** What the year has added up to. */
+interface Year {
+  readonly months: number;
+  readonly gross: number;
+  readonly extra: number;
+  readonly taxable: number;
+  readonly tax: number;
+  readonly fonte: number;
+  readonly advance: number;
+}
+
+const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fonte: 0, advance: 0 };
+
+const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
+  months: slips.length,
+  gross: sum(slips.map((slip) => total(slip, "pay", "holiday"))),
+  extra: -named(slips, /IVS agg/i),
+  taxable: taxableOf(slips),
+  tax: -named(slips, /Ritenute IRPEF|IRPEF netta/i),
+  fonte: sum(slips.map((slip) => total(slip, "memoEmployer") - total(slip, "fonte"))),
+  advance: -named(slips, /^Acconto addiz/i),
+});
+
+/** The payslips after the last one, for as many months. Holidays, refunds of
+ * expenses and the tax return aren't known in advance, so they're not there. */
+export const forecast = (
+  payslips: ReadonlyArray<Payslip>,
+  profile: Profile,
+  months = 12,
+): ReadonlyArray<Payslip> => {
+  const last = payslips.at(-1);
+  if (last === undefined) return [];
+  const { fonteRate, place, ral } = profile;
+  const inYear = (year: number) => payslips.filter((slip) => slip.year === year);
+  const before = inYear(last.year - 1);
+  let past = { taxable: taxableOf(before), advance: yearSoFar(before).advance };
+  let year = yearSoFar(inYear(last.year));
+  // The surtaxes being paid now go on as they are, until the last rate in November.
+  const running =
+    last.month >= ADVANCE_FROM && place !== null && place.id === placeOf(payslips)?.id
+      ? -total(last, "local")
+      : undefined;
+
+  return Array.from({ length: months }, (_, i): Payslip => {
+    const at = last.month + i;
+    const month = (at % 12) + 1;
+    const calendar = last.year + Math.floor(at / 12);
+    if (month === 1) {
+      past = { taxable: year.taxable, advance: year.advance };
+      year = EMPTY;
+    }
+
+    const gross = ral / 12;
+    const base = Math.round(gross);
+    const pensionable = Math.min(base, Math.max(0, CEILING - year.gross));
+    let extra = Math.min(pensionable, Math.max(0, base - Math.floor(THRESHOLD / 12))) * IVS_EXTRA;
+    if (month === 12) {
+      const whole = Math.min(CEILING, year.gross + base);
+      extra = Math.max(0, whole - THRESHOLD) * IVS_EXTRA - year.extra;
+    }
+    const social = round(pensionable * IVS + extra + base * FUNDS + EST);
+
+    const own = round((gross * fonteRate) / 100);
+    const employer = fonteRate > 0 ? round(gross * FONTE_EMPLOYER) : 0;
+    const tfr = fonteRate > 0 ? round(gross / 13.5 - base * 0.005) : 0;
+    const paid = year.fonte + own + employer;
+    const limit = fonteLimit(calendar);
+    // Over the limit both shares are taxed, the employer's too.
+    const over = Math.max(0, paid - limit) - Math.max(0, year.fonte - limit);
+
+    const taxable = gross - social - own + over;
+    const income = year.taxable + taxable * (13 - month);
+    const days = (DAYS[month - 1] ?? 30) / 365;
+    const worked = year.months + 1;
+    // Brackets are split in twelfths, and the credit by days.
+    const tax = round(Math.max(0, irpef(taxable, Infinity, 1 / 12) - credit(income) * days));
+    const settled =
+      month === 12
+        ? round(
+            Math.max(0, progressive(income, BRACKETS) - (credit(income) * worked) / 12) -
+              year.tax -
+              tax,
+          )
+        : 0;
+
+    let local = 0;
+    let advance = 0;
+    if (month <= REGIONAL_RATES && place !== null) {
+      const municipal = place.municipal(past.taxable);
+      if (month >= ADVANCE_FROM) advance = (municipal * ADVANCE) / ADVANCE_RATES;
+      const due = place.regional(past.taxable) + Math.max(0, municipal - past.advance);
+      local =
+        running !== undefined && calendar === last.year ? running : due / REGIONAL_RATES + advance;
+    }
+
+    year = {
+      months: worked,
+      gross: year.gross + base,
+      extra: year.extra + extra,
+      taxable: year.taxable + taxable,
+      tax: year.tax + tax,
+      fonte: paid,
+      advance: year.advance + advance,
+    };
+
+    const item = (category: Category, label: string, amount: number): ReadonlyArray<Item> =>
+      round(amount) === 0
+        ? []
+        : [{ code: "", label, category, amount: round(amount), page: 0, y: 0 }];
+    const items = [
+      ...item("pay", "Stipendio", ral / SALARIES_PER_YEAR),
+      ...item("pay", "13ma e 14ma Mensilita'", gross - ral / SALARIES_PER_YEAR),
+      ...item("bonus", "Bonus cuneo fiscale", bonus(income) * days),
+      ...item("social", "Contributi INPS e fondo EST", -social),
+      ...item("fonte", "Fon.Te.", -own),
+      ...item("irpef", "IRPEF", -tax),
+      ...item("yearEnd", "Conguaglio IRPEF", -settled),
+      ...item("local", "Addizionali", -local),
+      ...item("memoEmployer", "Fon.Te., quota dell'azienda", employer),
+      ...item("memoTfr", "TFR a Fon.Te.", tfr),
+    ];
+    const net = sum(
+      items.filter((one) => !one.category.startsWith("memo")).map((one) => one.amount),
+    );
+    return {
+      key: `${calendar}-${String(month).padStart(2, "0")}`,
+      year: calendar,
+      month,
+      file: "",
+      path: "",
+      hash: "",
+      pages: [],
+      items,
+      unknown: [],
+      net,
+      computedNet: net,
+      reconciles: true,
+      ral,
+      leave: null,
+      fonteRate: fonteRate === 0 ? null : fonteRate,
+      taxable: round(year.taxable),
+    };
+  });
+};
+
+export const netTotal = (payslips: ReadonlyArray<Payslip>) => sum(payslips.map(netOf));

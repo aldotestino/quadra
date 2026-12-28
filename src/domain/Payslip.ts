@@ -56,6 +56,8 @@ export const Payslip = Schema.Struct({
   leave: Schema.NullOr(Schema.Number),
   /** The employee's Fon.Te. contribution, in percent. */
   fonteRate: Schema.NullOr(Schema.Number),
+  /** Income subject to IRPEF since January. Only Zucchetti's payslips have it. */
+  taxable: Schema.NullOr(Schema.Number),
 });
 export type Payslip = typeof Payslip.Type;
 
@@ -153,6 +155,9 @@ const labelOf = (tokens: ReadonlyArray<Token>) =>
     .replace(/\s+[\d.,]+\s*\)$/, "")
     .trim();
 
+/** The year's running totals are either four names then four amounts, or in pairs. */
+const TAXABLE = /Imp\. IRPEF\s+(?:IRPEF pagata\s+[\d.]+,\d\d\s+[\d.]+,\d\d\s+)?([\d.]+,\d\d)/;
+
 const PERIOD = new RegExp(`(${MONTHS.join("|")})\\s+(20\\d\\d)`, "i");
 
 /** Reads a payslip, or returns `undefined` when the PDF isn't one. */
@@ -227,5 +232,6 @@ export const parse = (document: Document): Payslip | undefined => {
     ral: monthly === null ? null : round(monthly * SALARIES_PER_YEAR),
     leave,
     fonteRate: rates.size === 0 ? null : sum([...rates.values()]),
+    taxable: find(document, TAXABLE),
   };
 };

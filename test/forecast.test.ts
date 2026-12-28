@@ -1,0 +1,169 @@
+import { describe, expect, test } from "bun:test";
+import { initial, type Model } from "../src/app/Model.ts";
+import * as State from "../src/app/State.ts";
+import { read, total } from "../src/domain/Analysis.ts";
+import { brief } from "../src/domain/Brief.ts";
+import { forecast, type Profile, profileOf } from "../src/domain/Forecast.ts";
+import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
+import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
+
+const at = (label: string, amount: string, side: "pay" | "deduction") =>
+  ({ code: "Z00001", label, amount, at: side }) as const;
+
+describe("brief", () => {
+  test("adds up advances with their recoveries, and keeps the net", () => {
+    const [slip] = read(
+      [
+        zucchetti({
+          month: "Dicembre 2026",
+          lines: [
+            at("Anticipo Retribuzione", "1.000,00", "pay"),
+            at("Recupero Anticipo MP", "1.000,00", "deduction"),
+            pay("1.000,00"),
+            at("13ma Mensilita'", "80,00", "pay"),
+            at("Recupero Anticipo Fest. MP", "40,00", "deduction"),
+            at("Festivita' non godute MP", "40,00", "pay"),
+            irpef("200,00"),
+          ],
+          net: "880,00",
+        }),
+      ],
+      [],
+    ).payslips;
+    if (slip === undefined) throw new Error("not a payslip");
+    const short = brief(slip);
+    const amounts = (lines: typeof short.added) =>
+      lines.map(({ amount, count }) => [amount, count]);
+    expect(amounts(short.added)).toEqual([
+      [1000, 3],
+      [80, 1],
+    ]);
+    expect(amounts(short.taken)).toEqual([[-200, 1]]);
+    expect(short.cancelled).toMatchObject([{ category: "holiday", amount: 0, count: 2 }]);
+    expect(short).toMatchObject({ start: 1080, net: 880, count: 7 });
+  });
+});
+
+describe("places", () => {
+  test("knows each town's surtaxes", () => {
+    // By brackets, at a flat rate above an exemption, and with a region's own rule.
+    const torino = placeById("TORINO;TO");
+    expect(torino?.regional(30_000)).toBeCloseTo(243 + 348.4 + 66.2);
+    expect(torino?.municipal(30_000)).toBeCloseTo(224 + 22);
+    const roma = placeById("ROMA;RM");
+    expect(roma?.municipal(14_000)).toBe(0);
+    expect(roma?.municipal(20_000)).toBeCloseTo(180);
+    expect(roma?.regional(28_000)).toBeCloseTo(484.4);
+    expect(placeById("TRENTO;TN")?.regional(30_000)).toBe(0);
+    expect(placeById("BOLZANO;BZ")?.regional(20_000)).toBe(0);
+  });
+
+  test("finds towns by name, and tells apart those that share it", () => {
+    expect(searchPlaces("milano")[0]).toMatchObject({ town: "Milano", region: "Lombardia" });
+    expect(searchPlaces("Forlì (FC)")[0]).toMatchObject({ province: "FC" });
+    expect(searchPlaces("  ")).toEqual([]);
+    expect(placeNamed("SAMONE", "PIEMONTE")?.province).toBe("TO");
+    expect(placeNamed("SAMONE", "TRENTO")?.province).toBe("TN");
+  });
+});
+
+/** A payslip of 35,000 a year, in a town with known surtaxes. */
+const december = zucchetti({
+  month: "Dicembre 2026",
+  lines: [
+    pay("2.916,67"),
+    fonte("50,00", "2,00000"),
+    irpef("400,00"),
+    at("Addizionale comunale 2025 MILANO", "10,00", "deduction"),
+    at("Addizionale regionale 2025 LOMBARDIA", "20,00", "deduction"),
+  ],
+  net: "2.436,67",
+});
+const printed = { ...december, text: `${december.text}\nImp. IRPEF\n30.000,00` };
+const { payslips } = read([printed], []);
+
+describe("forecast", () => {
+  const profile = (changes: Partial<Profile>): Profile => ({
+    ral: 42_000,
+    fonteRate: 0,
+    place: null,
+    ...changes,
+  });
+
+  test("starts from what the payslips say", () => {
+    expect(payslips[0]?.taxable).toBe(30_000);
+    expect(profileOf(payslips)).toMatchObject({
+      ral: 14_000,
+      fonteRate: 2,
+      place: { id: "MILANO;MI" },
+    });
+  });
+
+  test("pays last year's surtaxes in 11 rates, and the town's advance from March", () => {
+    const months = forecast(payslips, profile({ place: placeById("MILANO;MI") ?? null }));
+    expect(months.map((slip) => slip.key).slice(0, 2)).toEqual(["2027-01", "2027-02"]);
+    const local = months.map((slip) => 0 - total(slip, "local"));
+    // 424.30 to the region and 240 to the town, then 30% of the town's again.
+    expect(local.slice(0, 3)).toEqual([60.39, 60.39, 68.39]);
+    expect(local.at(-1)).toBe(0);
+  });
+
+  test("withholds in a year what the year's income owes", () => {
+    const months = forecast(payslips, profile({}));
+    const last = months.at(-1);
+    const income = last?.taxable ?? 0;
+    const due = 28_000 * 0.23 + (income - 28_000) * 0.33 - (1910 * (50_000 - income)) / 22_000;
+    const wedge = (1000 * Math.max(0, 40_000 - income)) / 8000;
+    const paid = months.reduce((sum, slip) => sum - total(slip, "irpef", "yearEnd"), 0);
+    expect(paid).toBeCloseTo(due - wedge, 1);
+    expect(months.every((slip) => slip.computedNet === slip.net)).toBe(true);
+  });
+
+  test("taxes Fon.Te. once it's over the limit", () => {
+    const months = forecast(payslips, profile({ ral: 75_000, fonteRate: 10 }));
+    const tax = months.map((slip) => -total(slip, "irpef"));
+    expect(tax[6]).toBe(tax[0] ?? 0);
+    expect(tax[7]).toBeGreaterThan(tax[6] ?? 0);
+    expect(tax[8]).toBeGreaterThan(tax[7] ?? 0);
+  });
+
+  test("goes on into the next year", () => {
+    const months = forecast(
+      read([{ ...printed, text: printed.text.replace("Dicembre", "Ottobre") }], []).payslips,
+      profile({}),
+    );
+    expect(months.map((slip) => slip.key).slice(0, 3)).toEqual(["2026-11", "2026-12", "2027-01"]);
+    expect(months).toHaveLength(12);
+  });
+});
+
+describe("the plan on screen", () => {
+  const model: Model = { ...initial, loaded: true, payslips, view: "forecast" };
+  const plan = (changes: Partial<Model["plan"]>) =>
+    State.planned({ ...model, plan: { ...model.plan, ...changes } });
+
+  test("changes only with sensible values", () => {
+    expect(plan({})).toMatchObject({ changed: false, wrong: { ral: false, fonte: false } });
+    expect(plan({ ral: "50.000", fonte: "2,5" })).toMatchObject({
+      changed: true,
+      profile: { ral: 50_000, fonteRate: 2.5 },
+    });
+    expect(plan({ ral: "", fonte: "90" })).toMatchObject({
+      changed: false,
+      wrong: { ral: true, fonte: true },
+      profile: { ral: 14_000, fonteRate: 2 },
+    });
+    expect(plan({ town: "ROMA;RM" })).toMatchObject({ changed: true });
+  });
+
+  test("the arrows move through its months", () => {
+    const next = State.stepMonth(model, 1);
+    expect(next).toMatchObject({ view: "forecast", ahead: "2027-02" });
+    expect(State.stepMonth(next, -1).ahead).toBe("2027-01");
+  });
+
+  test("a month in brief stays in brief when another is chosen", () => {
+    expect(State.select({ ...model, view: "summary" }, "2026-12").view).toBe("summary");
+    expect(State.select(model, "2026-12").view).toBe("changes");
+  });
+});

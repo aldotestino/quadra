@@ -4,6 +4,7 @@ import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthShort, monthTitle } from "../domain/Format.ts";
+import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
   Agents,
@@ -14,6 +15,7 @@ import {
   LoadedLibrary,
   Message,
   Model,
+  NO_PLAN,
   Settings,
   UpdateCheck,
 } from "./Model.ts";
@@ -22,6 +24,7 @@ import { overview } from "./Overview.ts";
 import { receive } from "./Receive.ts";
 import { settings } from "./Settings.ts";
 import * as State from "./State.ts";
+import { summary } from "./Summary.ts";
 import { type Theme, themeOf } from "./Theme.ts";
 import { button, card, type H, icon, segments, small, space } from "./Widgets.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -79,7 +82,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
         h.div.style({ ...small, text_color: theme.muted }).children(value),
       );
 
-  const shown = model.view === "changes" || model.view === "pdf" ? model.month : null;
+  const shown = State.isMonthly(model.view) ? model.month : null;
 
   return h
     .el("dropzone")
@@ -111,6 +114,14 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
             model.view === "overview",
             Message.ChoseView({ view: "overview" }),
             "layout-dashboard",
+          ),
+          entry(
+            "forecast",
+            "Previsione",
+            "",
+            model.view === "forecast",
+            Message.ChoseView({ view: "forecast" }),
+            "trending-up",
           ),
           ...yearsOf(model.payslips)
             .toReversed()
@@ -284,9 +295,13 @@ const empty = (h: H, theme: Theme, model: Model) => {
 
 const main = (h: H, theme: Theme, model: Model) => {
   const slip = State.selected(model);
-  const place = model.view === "settings" ? "Impostazioni" : "Panoramica";
-  const month =
-    (model.view === "changes" || model.view === "pdf") && slip !== undefined ? slip : undefined;
+  const place =
+    model.view === "settings"
+      ? "Impostazioni"
+      : model.view === "forecast"
+        ? "Previsione"
+        : "Panoramica";
+  const month = State.isMonthly(model.view) ? slip : undefined;
   const first = model.payslips[0];
   const last = model.payslips.at(-1);
   const good = model.payslips.filter((known) => known.reconciles).length;
@@ -320,11 +335,18 @@ const main = (h: H, theme: Theme, model: Model) => {
               ? `Netto ${euro(netOf(month))} · ${month.reconciles ? "le voci tornano al centesimo" : "le voci non tornano con il netto"}`
               : model.view === "settings"
                 ? "Cartella, aspetto e collegamenti"
-                : `Da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()} · ${good} su ${model.payslips.length} tornano al centesimo`,
+                : model.view === "forecast"
+                  ? "Una stima delle prossime buste paga, dalle tue e dalle regole fiscali"
+                  : `Da ${monthTitle(first).toLowerCase()} a ${monthTitle(last).toLowerCase()} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
     month &&
       segments(h, theme, [
+        {
+          name: "In breve",
+          selected: model.view === "summary",
+          message: Message.ChoseView({ view: "summary" }),
+        },
         {
           name: "Cosa è cambiato",
           selected: model.view === "changes",
@@ -365,10 +387,14 @@ const main = (h: H, theme: Theme, model: Model) => {
           .children(
             ...notes,
             month
-              ? changes(h, theme, model, month)
+              ? model.view === "summary"
+                ? summary(h, theme, month)
+                : changes(h, theme, model, month)
               : model.view === "settings"
                 ? settings(h, theme, model)
-                : overview(h, theme, model),
+                : model.view === "forecast"
+                  ? forecastView(h, theme, model)
+                  : overview(h, theme, model),
           ),
   );
 };
@@ -409,6 +435,12 @@ export const App = Gpui.component({
     ChoseSpan: ($, { span }) => $.evolve({ span }),
     ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
+    EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text } }),
+    EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),
+    SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
+    ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),
+    ClearedPlan: ($) => $.evolve({ plan: NO_PLAN }),
+    ChoseAhead: ($, { key }) => $.evolve({ ahead: key }),
     ChoseTheme: ($, { theme }) => State.act({ ...$.model, theme }, { type: "theme", theme }),
     ChoseItem: ($, { index }) => $.evolve({ item: $.model.item === index ? null : index }),
     ReachedPage: ($, { page }) => $.evolve({ page }),

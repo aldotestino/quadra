@@ -12,7 +12,7 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
+    agents, area, deel, dropzone, funnel, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -364,6 +364,18 @@ fn a_line_goes_through_the_middle_of_its_columns() {
     let expected = [(35., 120.), (85., 70.), (135., 20.), (185., 95.)].map(|(x, y)| point(px(x), px(y)));
     assert_eq!(line, expected);
     assert!(area::points(&[], bounds).is_empty());
+}
+
+#[test]
+fn a_funnel_narrows_around_its_middle() {
+    let bounds = Bounds::new(point(px(10.), px(20.)), size(px(203.), px(100.)));
+    let rows = funnel::rows(3, bounds);
+    // They cover the whole height, each starting where the last one ends.
+    assert_eq!((rows[0].top(), rows[2].bottom()), (px(20.), px(120.)));
+    assert!(rows.windows(2).all(|pair| pair[0].bottom() == pair[1].top()));
+    assert_eq!(funnel::edges(1., rows[0]), (px(11.5), px(211.5)));
+    assert_eq!(funnel::edges(0.5, rows[1]), (px(61.5), px(161.5)));
+    assert!(funnel::rows(0, bounds).is_empty());
 }
 
 #[gpui_kit::test]

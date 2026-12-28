@@ -1,0 +1,107 @@
+import { netOf } from "./Analysis.ts";
+import { type Category, type Item, type Payslip, sum } from "./Payslip.ts";
+
+/** Several lines of a payslip as one. */
+export interface BriefLine {
+  readonly name: string;
+  readonly category: Category;
+  readonly amount: number;
+  readonly note: string;
+  /** How many of the payslip's lines it adds up. */
+  readonly count: number;
+}
+
+export interface Brief {
+  /** What adds to the net, then what lowers it. */
+  readonly added: ReadonlyArray<BriefLine>;
+  readonly taken: ReadonlyArray<BriefLine>;
+  /** Lines that add up to nothing, such as an advance and its recovery. */
+  readonly cancelled: ReadonlyArray<BriefLine>;
+  /** Everything added, before anything is taken. */
+  readonly start: number;
+  readonly net: number;
+  /** How many of the payslip's lines make up the net. */
+  readonly count: number;
+}
+
+const EXTRA_SALARY = /13ma|14ma|TREDICESIMA|QUATTORDICESIMA/i;
+
+interface Group {
+  readonly category: Category;
+  readonly name: string;
+  readonly note: string;
+  readonly only?: (item: Item) => boolean;
+}
+
+const GROUPS: ReadonlyArray<Group> = [
+  {
+    category: "pay",
+    name: "Stipendio",
+    note: "La paga del mese, ferie comprese. Anticipi e recuperi sono già compensati.",
+    only: (item) => !EXTRA_SALARY.test(item.label),
+  },
+  {
+    category: "pay",
+    name: "13ª e 14ª",
+    note: "Un pezzetto ogni mese, invece di due mensilità in più.",
+    only: (item) => EXTRA_SALARY.test(item.label),
+  },
+  {
+    category: "holiday",
+    name: "Festività non godute",
+    note: "Feste cadute in un giorno di riposo, pagate a parte.",
+  },
+  {
+    category: "expenses",
+    name: "Rimborsi spese",
+    note: "Soldi che avevi anticipato tu. Non sono tassati.",
+  },
+  {
+    category: "bonus",
+    name: "Bonus cuneo fiscale",
+    note: "Un aiuto ai redditi più bassi. Se non spettava, viene ripreso a rate.",
+  },
+  {
+    category: "social",
+    name: "Contributi INPS e fondo EST",
+    note: "Per la tua pensione pubblica e l'assistenza sanitaria.",
+  },
+  {
+    category: "fonte",
+    name: "Fon.Te.",
+    note: "Non è una tassa: va nel tuo fondo pensione.",
+  },
+  { category: "irpef", name: "IRPEF", note: "L'imposta sul reddito del mese." },
+  {
+    category: "yearEnd",
+    name: "Conguaglio IRPEF",
+    note: "Una volta l'anno l'IRPEF viene ricalcolata su tutto l'anno.",
+  },
+  {
+    category: "local",
+    name: "Addizionali",
+    note: "Regione e Comune: a rate, quasi tutte sui redditi dell'anno prima.",
+  },
+  { category: "tax730", name: "730", note: "Il risultato della dichiarazione dei redditi." },
+  { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
+];
+
+/** A payslip in a few lines that add up to the same net. */
+export const brief = (slip: Payslip): Brief => {
+  const lines = GROUPS.flatMap(({ category, name, note, only }): ReadonlyArray<BriefLine> => {
+    const items = slip.items.filter(
+      (item) => item.category === category && (only === undefined || only(item)),
+    );
+    const amount = sum(items.map((item) => item.amount));
+    return items.length === 0 ? [] : [{ name, category, note, amount, count: items.length }];
+  });
+  const added = lines.filter((line) => line.amount > 0);
+  return {
+    added,
+    taken: lines.filter((line) => line.amount < 0),
+    cancelled: lines.filter((line) => line.amount === 0),
+    start: sum(added.map((line) => line.amount)),
+    net: netOf(slip),
+    count: lines.reduce((count, line) => count + line.count, 0),
+  };
+};

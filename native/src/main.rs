@@ -7,6 +7,7 @@ mod control;
 mod dashes;
 mod deel;
 mod dropzone;
+mod funnel;
 mod hint;
 mod library;
 mod menu;
@@ -124,6 +125,7 @@ fn main() {
             .element("area", area::element)
             .element("hint", hint::element)
             .element("dashes", dashes::element)
+            .element("funnel", funnel::element)
             .element("dropzone", dropzone::element)
             .element("titlebar", titlebar::element)
             .run(&arguments),

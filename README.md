@@ -72,11 +72,27 @@ the folder, or a replacement turned down, only comes back with "Importa buste pa
 
 ## Keys
 
-- `↑` `↓`: previous and next month. `⌘1` `⌘2` `⌘3`: the three views. `⌘,`: settings.
+- `↑` `↓`: previous and next month. `⌘1` the overview, `⌘2` what changed,
+  `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast. `⌘,`: settings.
 - On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
 - `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
 
 The menu bar has them too, except the arrows. They are set in `native/src/menu.rs`.
+
+## In brief, and the forecast
+
+"In breve" adds up a payslip's lines into a few, says what each one is, and draws how
+the gross salary narrows down to the net. Advances and their recoveries cancel out.
+
+"Previsione" works out the next 12 payslips the way payroll does: contributions, IRPEF
+with the December settlement, the Fon.Te. deductible limit, and the regional and
+municipal surtaxes. It starts from the payslips, and the salary, the Fon.Te. rate and the
+town can be changed to compare. Holidays, refunds and the tax return aren't in it.
+
+The rules are 2026's, in `src/domain/Forecast.ts`. The surtaxes come from the
+[Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a town
+sends nothing. Every year, update the regions in `src/domain/Places.ts` by hand and the
+towns with `bun scripts/towns.ts 2027`.
 
 ## Command line and MCP
 
