@@ -114,7 +114,8 @@ const NOTES: Record<Country, ReadonlyArray<string>> = {
   es: [
     "Straordinari, bonus e rimborsi non si possono sapere prima, quindi non ci sono.",
     "Le aliquote sono quelle del 2026 e del 2027. Quelle degli anni dopo non si sanno ancora.",
-    "La legge Beckham, o regime impatriati spagnolo, è per chi si trasferisce in Spagna per lavoro. Va chiesta con il modello 149, e vale per l'anno del trasferimento e i cinque dopo. Oltre 600.000 € l'anno l'aliquota è del 47%.",
+    "La legge Beckham, o regime impatriati spagnolo, è per chi si trasferisce in Spagna per lavoro. Va chiesta con il modello 149, entro sei mesi dall'inizio del lavoro. Oltre 600.000 € l'anno l'aliquota è del 47%.",
+    "La legge Beckham vale dal primo anno solare con più di 183 giorni in Spagna, e per i cinque dopo. Chi arriva nella seconda metà dell'anno di solito parte quindi dall'anno successivo.",
     "Nel regime ordinario figli e familiari a carico non sono considerati. Paesi Baschi e Navarra hanno regole loro, che qui non ci sono.",
   ],
 };
