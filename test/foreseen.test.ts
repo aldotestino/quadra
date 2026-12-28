@@ -148,6 +148,18 @@ describe("a payslip against what was expected", () => {
     expect(surprise(expected, slip).notes).toEqual([expect.stringContaining("Ne restituisci")]);
   });
 
+  test("doesn't blame the salary for more than it can explain", () => {
+    const blamed = (holiday: number, category: "social" | "irpef", more: number) =>
+      surprise(
+        expected,
+        arrived(expected, { holiday, [category]: amountOf(category) - more }),
+      ).notes.some((note) => note.includes("Si calcolano sul lordo"));
+    expect(blamed(200, "irpef", 80)).toBe(true);
+    expect(blamed(5, "irpef", 200)).toBe(false);
+    expect(blamed(200, "social", 20)).toBe(true);
+    expect(blamed(200, "social", 80)).toBe(false);
+  });
+
   test("says when the rules may be old", () => {
     const next = lastOf(simple("Dicembre 2026"), simple("Gennaio 2027")) as Expected;
     const old = expect.stringContaining("le regole del 2026");
@@ -165,23 +177,32 @@ describe("a payslip against what was expected", () => {
 
   test("says when a difference isn't new", () => {
     /** The notes on the last month, when each one differs by this much from the expected. */
-    const notesAfter = (category: Category, ...differences: ReadonlyArray<number>) => {
+    const notesAfter = (...months: ReadonlyArray<Partial<Record<Category, number>>>) => {
       let payslips = read([simple("Agosto 2026")], []).payslips;
-      for (const difference of differences) {
+      for (const differences of months) {
         const profile = profileOf(payslips);
         const next = profile && forecast(payslips, profile, 1)[0];
         if (next === undefined) throw new Error("no forecast");
-        payslips = [...payslips, arrived(next, { [category]: total(next, category) + difference })];
+        const amounts = Object.entries(differences).map(([category, difference]) => [
+          category,
+          total(next, category as Category) + difference,
+        ]);
+        payslips = [...payslips, arrived(next, Object.fromEntries(amounts))];
       }
       return against(payslips, payslips.at(-1) as Payslip)?.notes;
     };
-    const known = [expect.stringMatching(/^IRPEF\. Il mese prima la differenza era quasi uguale/)];
-    expect(notesAfter("irpef", -70)).toEqual([]);
-    expect(notesAfter("irpef", -70, -72)).toEqual(known);
-    expect(notesAfter("irpef", -70, -90)).toEqual([]);
+    const known = expect.stringMatching(/^IRPEF\. Il mese prima la differenza era quasi uguale/);
+    const unknowable = expect.stringContaining("sapere prima");
+    expect(notesAfter({ irpef: -70 })).toEqual([]);
+    expect(notesAfter({ irpef: -70 }, { irpef: -72 })).toEqual([known]);
+    expect(notesAfter({ irpef: -70 }, { irpef: -90 })).toEqual([]);
     // Too small to have been there the month before.
-    expect(notesAfter("irpef", -4, -6)).toEqual([]);
+    expect(notesAfter({ irpef: -4 }, { irpef: -6 })).toEqual([]);
     // One reason is enough.
-    expect(notesAfter("tax730", 100, 100)).toEqual([expect.stringContaining("sapere prima")]);
+    expect(notesAfter({ tax730: 100 }, { tax730: 100 })).toEqual([unknowable]);
+    // It isn't this month's holiday pay, then.
+    const notes = notesAfter({ irpef: -70 }, { irpef: -72, holiday: 200 });
+    expect(notes).toHaveLength(2);
+    expect(notes).toEqual(expect.arrayContaining([known, unknowable]));
   });
 });

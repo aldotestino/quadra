@@ -32,7 +32,8 @@ export const SMALL = 5;
 const UNKNOWABLE = ["holiday", "expenses", "tax730"];
 const BONUS_BACK = "Ne restituisci una parte, perché non ti spettava.";
 const GROSS = ["pay", "holiday"];
-const ON_GROSS = ["social", "irpef"];
+/** What depends on the gross pay, and the most of a difference in it that each one takes. */
+const ON_GROSS: Readonly<Record<string, number>> = { social: 0.12, irpef: 0.5 };
 
 export interface Surprise {
   readonly netBefore: number;
@@ -74,17 +75,14 @@ export const surprise = (
   const gross = sum(
     changes.filter(({ category }) => GROSS.includes(category)).map((change) => change.effect),
   );
-  const following = changes.filter(
-    (change) => ON_GROSS.includes(change.category) && change.effect * gross < 0,
-  );
   const causes = changes.flatMap((change) => {
     const { after, category } = change;
     const cause =
       category === "bonus" && after < 0 ? BONUS_BACK : causeOf(category, expected, slip);
     return cause === "" ? [] : [{ change, cause }];
   });
+  const explained = [...unknowable, ...causes.map(({ change }) => change)];
   // Such as a tax that the forecast doesn't know. It would look new every month.
-  const explained = [...unknowable, ...following, ...causes.map(({ change }) => change)];
   const repeated = changes.filter(
     (change) =>
       !explained.includes(change) &&
@@ -95,6 +93,15 @@ export const surprise = (
           Math.abs(effect - change.effect) < SMALL,
       ),
   );
+  const following = changes.filter((change) => {
+    const share = ON_GROSS[change.category];
+    return (
+      share !== undefined &&
+      !repeated.includes(change) &&
+      change.effect * gross < 0 &&
+      Math.abs(change.effect) <= Math.abs(gross) * share
+    );
+  });
   return {
     netBefore,
     netAfter,
