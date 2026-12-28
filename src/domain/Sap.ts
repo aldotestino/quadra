@@ -2,7 +2,7 @@ import type { Layout, Part } from "./Italy.ts";
 import type { Category } from "./Payslip.ts";
 import { round, sum } from "./Payslip.ts";
 import type { Document, Row } from "./Pdf.ts";
-import { find, isAmount, lineOf, toNumber } from "./Reading.ts";
+import { box, cell, find, isAmount, toNumber } from "./Reading.ts";
 
 // SAP's "Libro unico del lavoro". Its lines leave out contributions and taxes: they are
 // in boxes below, with a row for the month, one for the year and one for the settlement.
@@ -11,15 +11,6 @@ export const isSap = (document: Document) => /ARR\.MESE PREC/.test(document.text
 
 /** How many salaries a year has. Other contracts have 12 or 14, and aren't known here. */
 const SALARIES: ReadonlyArray<readonly [RegExp, number]> = [[/C\.C\.N\.L\.\s+Metalmeccanico/i, 13]];
-
-/** The rows between the one with a box's name and the next box. */
-const box = ({ rows }: Document, name: RegExp, next: RegExp) => {
-  const start = rows.findIndex((row) => name.test(lineOf(row)));
-  if (start < 0) return [];
-  const below = rows.slice(start + 1);
-  const end = below.findIndex((row) => next.test(lineOf(row)));
-  return end < 0 ? below : below.slice(0, end);
-};
 
 const contributions = (document: Document) => box(document, /Ctr IVS 1%/, /Prev\.Comp\.C\/Dip/);
 const funds = (document: Document) => box(document, /Prev\.Comp\.C\/Dip/, /Imp\. IRPEF/);
@@ -30,17 +21,6 @@ const surtaxes = (document: Document) => box(document, /Add\.Reg\.AP/, /^IBAN|AR
 const only = (rows: ReadonlyArray<Row>, kind: "M" | "A" | "C") =>
   rows.filter((row) => row.tokens[0]?.text.match(/^(?:[A-Z] )?([MAC])(?=\s|$)/)?.[1] === kind);
 
-/** The first amount that ends between two edges. */
-const cell = (rows: ReadonlyArray<Row>, from: number, to: number) => {
-  for (const { page, tokens, y } of rows) {
-    for (const { text, x1 } of tokens) {
-      // A long amount touches the name of its row.
-      const printed = text.replace(/^[A-Z ]+(?=\d)/, "");
-      if (x1 > from && x1 <= to && isAmount(printed)) return { page, y, amount: toNumber(printed) };
-    }
-  }
-  return undefined;
-};
 type Cell = ReturnType<typeof cell>;
 
 const SUBTOTAL = [440, 485] as const;

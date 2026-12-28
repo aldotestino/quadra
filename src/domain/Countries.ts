@@ -104,6 +104,11 @@ export const COUNTRIES: Record<Country, CountryWords> = {
         note: "Regione e Comune: a rate, quasi tutte sui redditi dell'anno prima.",
       },
       { category: "tax730", name: "730", note: "Il risultato della dichiarazione dei redditi." },
+      {
+        category: "recovery",
+        name: "Penali e recuperi",
+        note: "Penali, somme che l'azienda si riprende, e i debiti di una busta sotto zero, che passano a quella dopo.",
+      },
       OTHER,
     ],
   },

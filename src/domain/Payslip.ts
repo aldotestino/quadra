@@ -13,6 +13,8 @@ export const Category = Schema.Literals([
   "yearEnd",
   "local",
   "tax730",
+  // Penalties, what the company takes back, and debts moved between months.
+  "recovery",
   "other",
   // Paid by the employer to the pension fund, so not part of the net.
   "memoEmployer",
@@ -79,6 +81,8 @@ export const Payslip = Schema.Struct({
   ral: Schema.NullOr(Schema.Number),
   /** How many salaries it's made of, in Italy: the 12 months and the extra ones. */
   salaries: Schema.NullOr(Schema.Number),
+  /** What the yearly salary has on top of them, once a year and the same for any salary. */
+  yearlyBonus: Schema.NullOr(Schema.Number),
   /** Holiday hours left. */
   leave: Schema.NullOr(Schema.Number),
   /** Null when nothing goes to a pension fund. */

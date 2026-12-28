@@ -439,7 +439,7 @@ const STACK: ReadonlyArray<{
   {
     name: "Restituzioni, altro",
     color: "one",
-    categories: ["bonus", "expenses", "tfr", "other"],
+    categories: ["bonus", "expenses", "tfr", "recovery", "other"],
     apart: true,
   },
 ];

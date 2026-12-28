@@ -21,6 +21,7 @@ import {
   simple,
   simpleSpanish,
   teamsystem,
+  tim,
   zucchetti,
 } from "./fixtures.ts";
 
@@ -153,6 +154,197 @@ describe("SAP's layout", () => {
     expect(slip).toMatchObject({ reconciles: true, unknown: ["Altre trattenute fiscali"] });
     expect(linesOf(slip)).toContainEqual(["other", "Altre trattenute fiscali", -8]);
   });
+});
+
+describe("the TIM group's layout", () => {
+  const line = (code: string, label: string, amount: string, at: "pay" | "deduction" | "info") => ({
+    code,
+    label,
+    amount,
+    at,
+  });
+  const month = {
+    month: "Marzo 2027",
+    lines: [
+      line("0RLM", "Retribuzione lorda mese", "1.000,00", "pay"),
+      line("", "Contributi previdenziali", "90,00", "deduction"),
+      line("", "Contributi previd complem", "10,00", "deduction"),
+      line("", "Ritenute fiscali", "150,00", "deduction"),
+      line("84W7", "Ult.detraz.LDip. 2027", "50,00", "pay"),
+      line("9110", "Rata Acq. App. Tel.", "20,00", "deduction"),
+      line("6BFC", "Benefit Cellulare", "4,50", "info"),
+      { ...line("5WHE", "Assoggettament C.OreRes", "21,57", "info"), extra: ["1,87"] },
+    ],
+    totals: ["1.050,00", "270,00"],
+    net: "780 00",
+    pension: ["70,00", "14,00-"],
+    days: [
+      ["26,00", "20,00"],
+      ["1,50", "1,50"],
+    ],
+  } as const;
+
+  test("reads the lines without a code, and the pension fund's box", () => {
+    const slip = slipOf(tim(month));
+    expect(slip).toMatchObject({
+      key: "2027-03",
+      employer: { id: "TIM A200", name: "Olivetti" },
+      net: 780,
+      reconciles: true,
+      unknown: [],
+      // 13 salaries and the yearly bonus.
+      ral: 14_032.91,
+      salaries: 13,
+      yearlyBonus: 1032.91,
+      // Days, at 8 hours each.
+      leave: 172,
+      taxable: 2700,
+      fund: { name: null, rate: null },
+    });
+    expect(linesOf(slip)).toEqual([
+      ["pay", "Retribuzione lorda mese", 1000],
+      ["social", "Contributi previdenziali", -90],
+      ["fund", "Contributi previd complem", -10],
+      ["irpef", "Ritenute fiscali", -150],
+      ["bonus", "Ult.detraz.LDip. 2027", 50],
+      ["recovery", "Rata Acq. App. Tel.", -20],
+      ["memoEmployer", "Previdenza complementare, quota dell'azienda", 14],
+      ["memoTfr", "TFR alla previdenza complementare", 70],
+    ]);
+  });
+
+  test("keeps the yearly bonus as it is when the salary changes", () => {
+    const { payslips } = read([tim(month)], []);
+    const profile = profileOf(payslips);
+    if (profile?.country !== "it") throw new Error("no Italian forecast");
+    const paid = (ral: number) => {
+      const months = forecast(payslips, { ...profile, ral });
+      const december = months.find((slip) => slip.month === 12);
+      return [months[0], december].map((slip) =>
+        slip?.items.filter(({ category }) => category === "pay").map(({ amount }) => amount),
+      );
+    };
+    expect(paid(profile.ral)).toEqual([[1000], [1000, 1000, 1032.91]]);
+    expect(paid(27_032.91)).toEqual([[2000], [2000, 2000, 1032.91]]);
+    // Less than the bonus alone.
+    expect(paydays({ ...profile, ral: 500 })).toEqual({ month: 0, december: 500 });
+  });
+
+  test("takes the pension fund's name from the month that has it", () => {
+    const enrolled = {
+      ...month,
+      month: "Febbraio 2027",
+      lines: [...month.lines, line("16F1", "Q. Iscriz c Dip Telemaco", "5,00", "deduction")],
+    } as const;
+    const other = simple("Marzo 2027", "new", "new.pdf", "09876543210 \nNuova S.P.A.");
+    const { payslips } = read([tim(month), tim(enrolled), other], []);
+    expect(payslips.map(({ fund }) => fund?.name)).toEqual(["Telemaco", "Telemaco", undefined]);
+    expect(years(payslips)[0]?.fund).toBe("Telemaco");
+    // Another company's fund can be another one.
+    const sister = read([tim({ ...month, company: "B100" }), tim(enrolled)], []).payslips;
+    expect(sister.map(({ fund }) => fund?.name)).toEqual(["Telemaco", null]);
+    // Two names don't tell which one it is.
+    const moved = {
+      ...enrolled,
+      month: "Gennaio 2027",
+      lines: [line("16F1", "Q. Iscriz c Dip Cometa", "5,00", "deduction")],
+    } as const;
+    const unsure = read([tim(moved), tim(enrolled), tim(month)], []).payslips;
+    expect(unsure.map(({ fund }) => fund?.name)).toEqual(["Cometa", "Telemaco", null]);
+  });
+
+  test("moves a debt to the next payslip", () => {
+    const { net: _, ...unpaid } = month;
+    const debt = {
+      ...unpaid,
+      lines: [
+        line("0RLM", "Retribuzione lorda mese", "1.000,00", "pay"),
+        line("11AP", "Addebito penale", "1.500,00", "deduction"),
+        line("9561", "Importo foglio paga neg.", "500,00", "pay"),
+      ],
+      totals: ["1.500,00", "1.500,00"],
+    } as const;
+    const slip = slipOf(tim(debt));
+    expect(slip).toMatchObject({ net: 0, reconciles: true, unknown: [] });
+    expect(total(slip, "recovery")).toBe(-1000);
+    expect(brief(slip).taken).toMatchObject([{ name: "Penali e recuperi", amount: -1000 }]);
+    // Without a net, totals that differ mean that something wasn't read.
+    expect(slipOf(tim({ ...debt, totals: ["1.500,00", "1.400,00"] })).net).toBeNull();
+  });
+
+  test("reads the last payslip of a job", () => {
+    const slip = slipOf(
+      tim({
+        ...month,
+        ended: true,
+        lines: [
+          line("2T01", "Tratt. Assunti - Cessati", "100,00", "deduction"),
+          line("5WC1", "13ma mensilita'", "500,00", "pay"),
+          line("5WC2", "Premio Annuo", "200,00", "pay"),
+          line("5WC5", "Pagamento EF", "50,00", "pay"),
+          line("4DHE", "Rec. Contr c/dip su C.Ore", "2,00", "pay"),
+          line("/TQ3", "Liq. TFR accanton. anno", "400,00", "pay"),
+          line("/TDX", "Detraz.TassazioneTFR 2008", "30,00", "pay"),
+          line("4Y60", "IRPEF su TFR Totale", "92,00", "deduction"),
+          line("4YQ3", "Imposta Rivalut. TFR anno", "1,00", "deduction"),
+          line("84BD", "Conguaglio IRPEF netta", "60,00", "pay"),
+          line("84C3", "Liquidaz.addiz.reg.AC", "40,00", "deduction"),
+          line("/TD0", "IRPEF su TFR da 2001", "-92,00", "info"),
+        ],
+        net: "1.009,00",
+      }),
+    );
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    const kinds = ["pay", "pay", "pay", "pay", "social", "tfr", "irpef", "irpef", "irpef"];
+    expect(slip.items.map(({ category }) => category).slice(0, 11)).toEqual([
+      ...(kinds as ReadonlyArray<Payslip["items"][number]["category"]>),
+      "yearEnd",
+      "local",
+    ]);
+  });
+
+  test("keeps it beside another employer's of the same month", () => {
+    const other = simple("Marzo 2027", "new", "2027-03.pdf", "09876543210 \nNuova S.P.A.");
+    const old = tim(month);
+    const { payslips } = read([other], []);
+    expect(plan(payslips, { documents: [old], unreadable: [] })).toMatchObject({
+      copies: [{ name: "2027-03-2.pdf" }],
+      replacements: [],
+    });
+    // Another company of the group is another employer, even without a name.
+    const sister = slipOf(tim({ ...month, company: "B100" }));
+    expect(sister.employer).toEqual({ id: "TIM B100", name: null });
+  });
+});
+
+test("refuses a payslip in a layout that it can't read", () => {
+  const document: Document = {
+    ...simple("Marzo 2027"),
+    file: "ignoto.pdf",
+    text: "Cedolino di Marzo 2027",
+    rows: [],
+  };
+  expect(parse(document)).toBeUndefined();
+  expect(read([document], [])).toMatchObject({
+    payslips: [],
+    problems: [expect.stringContaining("ignoto.pdf")],
+  });
+  expect(plan([], { documents: [document], unreadable: [] }).copies).toEqual([]);
+});
+
+test("doesn't give a new payslip the name of a file that it can't read", () => {
+  const unknown = { ...simple("Marzo 2027"), text: "Marzo 2027", rows: [], file: "2027-03.PDF" };
+  const library = read([unknown], ["2027-03-2.pdf"]);
+  expect(library.ignored).toEqual(["2027-03-2.pdf", "2027-03.PDF"]);
+  const files = { documents: [simple("Marzo 2027", "good", "good.pdf")], unreadable: [] };
+  expect(plan(library.payslips, files, library.ignored)).toMatchObject({
+    copies: [{ name: "2027-03-3.pdf" }],
+    replacements: [],
+  });
+  // The window knows them too.
+  const folder = { documents: [unknown], unreadable: [], folder: "/tmp", error: null };
+  const { actions } = State.offered(State.loaded(initial, folder), files);
+  expect(actions).toContainEqual(expect.objectContaining({ name: "2027-03-2.pdf" }));
 });
 
 describe("lines", () => {

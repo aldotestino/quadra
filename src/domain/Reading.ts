@@ -12,6 +12,7 @@ export type Reading = Pick<
   | "net"
   | "ral"
   | "salaries"
+  | "yearlyBonus"
   | "leave"
   | "fund"
   | "taxable"
@@ -30,6 +31,27 @@ export const lineOf = (row: Row) => row.tokens.map((token) => token.text).join("
 export const find = (document: Document, pattern: RegExp, decimals = 2) => {
   const found = document.text.match(pattern)?.[1];
   return found === undefined ? null : toNumber(found, decimals);
+};
+
+/** The rows between the one with a box's name and the next box. */
+export const box = ({ rows }: Document, name: RegExp, next: RegExp) => {
+  const start = rows.findIndex((row) => name.test(lineOf(row)));
+  if (start < 0) return [];
+  const below = rows.slice(start + 1);
+  const end = below.findIndex((row) => next.test(lineOf(row)));
+  return end < 0 ? below : below.slice(0, end);
+};
+
+/** The first amount that ends between two edges. */
+export const cell = (rows: ReadonlyArray<Row>, from: number, to: number) => {
+  for (const { page, tokens, y } of rows) {
+    for (const { text, x1 } of tokens) {
+      // A long amount touches the name of its row.
+      const printed = text.replace(/^[A-Z ]+(?=\d)/, "");
+      if (x1 > from && x1 <= to && isAmount(printed)) return { page, y, amount: toNumber(printed) };
+    }
+  }
+  return undefined;
 };
 
 /** A company's name, before its legal form. */

@@ -22,8 +22,13 @@ export interface Plan {
   readonly notes: ReadonlyArray<{ readonly ok: boolean; readonly text: string }>;
 }
 
-/** Decides what to do with new PDFs, given the payslips already there. */
-export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan => {
+/** Decides what to do with new PDFs, given the payslips already there and the names of the
+ * folder's other PDFs. */
+export const plan = (
+  payslips: ReadonlyArray<Payslip>,
+  files: Extraction,
+  ignored: ReadonlyArray<string> = [],
+): Plan => {
   const copies: Array<Copy> = [];
   const replacements: Array<Copy> = [];
   const notes = files.unreadable.map((file) => ({
@@ -31,9 +36,15 @@ export const plan = (payslips: ReadonlyArray<Payslip>, files: Extraction): Plan 
     text: `${file}: non è un PDF leggibile.`,
   }));
   const seen: Array<Payslip> = [];
-  /** `YYYY-MM.pdf`, or with a number after it when another employer's has that name. */
+  /** `YYYY-MM.pdf`, or with a number after it when another PDF has that name. */
   const freeName = (slip: Payslip) => {
-    const taken = new Set([...payslips.map(({ file }) => file), ...copies.map(({ name }) => name)]);
+    const names = [
+      ...payslips.map(({ file }) => file),
+      ...ignored,
+      ...copies.map(({ name }) => name),
+    ];
+    // Macs don't tell capital letters apart in file names.
+    const taken = new Set(names.map((name) => name.toLowerCase()));
     let name = `${monthKey(slip)}.pdf`;
     for (let i = 2; taken.has(name); i++) name = `${monthKey(slip)}-${i}.pdf`;
     return name;
