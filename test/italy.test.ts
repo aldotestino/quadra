@@ -272,6 +272,33 @@ describe("the TIM group's layout", () => {
     expect(slipOf(tim({ ...debt, totals: ["1.500,00", "1.400,00"] })).net).toBeNull();
   });
 
+  test("names a debt that no penalty explains", () => {
+    const { net: _, ...unpaid } = month;
+    const pay = line("0RLM", "Retribuzione lorda mese", "300,00", "pay");
+    const installment = line("9110", "Rata Acq. App. Tel.", "20,00", "deduction");
+    const debt = line("9561", "Importo foglio paga neg.", "200,00", "pay");
+    const social = (amount: string) => line("", "Contributi previdenziali", amount, "deduction");
+    const short = (lines: ReadonlyArray<typeof pay>, total: string, net?: string) => {
+      const paid = net === undefined ? {} : { net };
+      const slip = slipOf(
+        tim({ ...unpaid, ...paid, lines, totals: [total, net ? "0,00" : total] }),
+      );
+      expect(slip.reconciles).toBe(true);
+      return brief(slip);
+    };
+    const alone = short([pay, social("500,00"), debt], "500,00");
+    expect(alone).toMatchObject({ start: 500, net: 0, count: 3 });
+    expect(alone.added[1]).toMatchObject({ name: "Debito rimandato", amount: 200, count: 1 });
+    // The debt is the one printed, and the installment stays apart.
+    const both = short([pay, social("480,00"), installment, debt], "500,00");
+    expect(both).toMatchObject({ start: 500, net: 0, count: 4 });
+    expect(both.added[1]).toMatchObject({ name: "Debito rimandato", amount: 200, count: 1 });
+    expect(both.taken[1]).toMatchObject({ name: "Penali e recuperi", amount: -20, count: 1 });
+    // A penalty given back isn't a debt.
+    const refund = short([pay, line("11AQ", "Storno penale", "150,00", "pay")], "450,00", "450,00");
+    expect(refund.added[1]).toMatchObject({ name: "Penali e recuperi", amount: 150 });
+  });
+
   test("reads the last payslip of a job", () => {
     const slip = slipOf(
       tim({

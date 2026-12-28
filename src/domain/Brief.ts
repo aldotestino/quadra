@@ -34,6 +34,12 @@ const BONUS_BACK = {
   name: "Bonus restituito",
   note: "Bonus fiscali ricevuti e non spettanti, ripresi a rate.",
 };
+/** What a payslip below zero leaves to the next one. */
+const DEBT = /foglio paga neg/i;
+const DEBT_MOVED = {
+  name: "Debito rimandato",
+  note: "Il mese è finito sotto zero. Quello che manca viene tolto dalla busta paga dopo.",
+};
 
 /** A payslip in a few lines that add up to the same net. */
 export const brief = (slip: Payslip): Brief => {
@@ -44,10 +50,25 @@ export const brief = (slip: Payslip): Brief => {
           (ROUNDING.test(item.label) ? "pay" : item.category) === category &&
           (only === undefined || only(item)),
       );
-      const amount = sum(items.map((item) => item.amount));
       if (items.length === 0) return [];
-      const line = { name, category, note, amount, count: items.length };
-      if (category === "bonus" && amount < 0) return [{ ...line, ...BONUS_BACK }];
+      const lineOf = (some: typeof items) => ({
+        name,
+        category,
+        note,
+        amount: sum(some.map((item) => item.amount)),
+        count: some.length,
+      });
+      const line = lineOf(items);
+      if (category === "bonus" && line.amount < 0) return [{ ...line, ...BONUS_BACK }];
+      if (category === "recovery" && line.amount > 0) {
+        // A debt bigger than the month's penalties isn't there because of them.
+        const debt = items.filter((item) => item.amount > 0 && DEBT.test(item.label));
+        const others = items.filter((item) => !debt.includes(item));
+        return [
+          ...(debt.length > 0 ? [{ ...lineOf(debt), ...DEBT_MOVED }] : []),
+          ...(others.length > 0 ? [lineOf(others)] : []),
+        ];
+      }
       if (category === "fund") return [{ ...line, name: slip.fund?.name ?? name }];
       const isThirteenth =
         items.every((item) => EXTRA_SALARY.test(item.label)) &&
