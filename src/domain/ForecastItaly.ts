@@ -207,7 +207,7 @@ const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
   gross: sum(slips.map((slip) => total(slip, "pay", "holiday"))),
   extra: -named(slips, /IVS agg/i),
   taxable: taxableOf(slips),
-  tax: -named(slips, /Ritenute IRPEF|IRPEF netta(?! TFR)|Conguaglio IRPEF/i),
+  tax: -named(slips, /Ritenute (?:IRPEF|fiscali)|IRPEF netta(?! TFR)|Conguaglio IRPEF/i),
   fund: sum(
     slips
       .filter((slip) => hasLimit(slip.fund?.name ?? null))

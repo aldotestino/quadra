@@ -169,6 +169,75 @@ export const sap = (options: SapOptions): Document => {
   };
 };
 
+interface TimOptions {
+  readonly month: string;
+  readonly lines: ReadonlyArray<Line>;
+  /** What is paid and taken in all. */
+  readonly totals: readonly [string, string];
+  /** Left out when nothing is paid. */
+  readonly net?: string;
+  /** What the TFR and the employer give to the pension fund. */
+  readonly pension?: readonly [string, string];
+  /** Days of holiday: to take and left, this year's and the last one's. */
+  readonly days?: readonly [readonly [string, string], readonly [string, string]];
+  readonly company?: string;
+  readonly ended?: boolean;
+}
+
+/** The TIM group's layout, with contributions and taxes in lines without a code. */
+export const tim = (options: TimOptions): Document => {
+  const { company = "A200", days, pension, totals } = options;
+  const edges = { pay: 456, deduction: 553, info: 285 };
+  const rows = [
+    [token(`70000000 ${company} ABCD S001`, 557)],
+    [token(`Competenze mese: ${options.month}`, 204)],
+    [token("MINIMO", 87), token("CONTINGENZA", 155), token("ANZIANITA'", 558)],
+    // The last one is how many raises there are.
+    [token("900,00", 94), token("100,00", 152), token("2", 545)],
+    [token("VOCE", 63), token("DESCRIZIONE VOCE", 208), token("TRATTENUTE", 534)],
+    ...options.lines.map(({ amount, at, code, extra = [], label }) => [
+      token(`${code} ${label}`.trim(), 200),
+      ...extra.map((text) => token(text, 377)),
+      token(amount, edges[at]),
+    ]),
+    [
+      token("CONTRIBUTI PREVIDENZIALI E ASSISTENZIALI", 189),
+      token("TOTALE", 397),
+      token(totals[0], 457),
+      token("TOTALE", 487),
+      token(totals[1], 553),
+    ],
+    [
+      token("FPLD", 56),
+      token("1000,00", 153),
+      token("90,00-", 205),
+      ...(options.net === undefined ? [] : [token(options.net, 522)]),
+    ],
+    [token("QUOTA TFR", 244), ...(pension ? [token(pension[0], 369)] : [])],
+    [token("UOTA AZIENDA", 256)],
+    [token("Q", 220), ...(pension ? [token("1000,00", 322), token(pension[1], 374)] : [])],
+    [token("TOTALE", 160), token("QUOTA DEDUCIBILE", 265)],
+    [token("RITENUTE FISCALI", 102)],
+    [token("PROGRESSIVI ANNO", 92), token("2700,00", 171), token("600,00-", 272)],
+    [token("DETTAGLIO DETRAZIONI", 117)],
+    ...(["DIRITTO", "RESIDUO"] as const).map((name, i) => [
+      token(name, 67),
+      ...(days ? [token(days[0][i] ?? "", 110), token(days[1][i] ?? "", 144)] : []),
+      token("32,00", 216),
+    ]),
+    [token("FESTIV.", 104)],
+    [token("RESIDUO", 67), token("40", 364)],
+  ];
+  return {
+    file: "tim.pdf",
+    path: "/tmp/tim.pdf",
+    hash: `${company} ${options.month}`,
+    pages: [{ width: 595, height: 842 }],
+    text: `Competenze mese: ${options.month}\n${options.ended === true ? "CESSAZIONE 20.03.2027\n" : ""}TIM PER NOI - n° Telefono`,
+    rows: rows.map((tokens, i) => ({ page: 0, y: 800 - i * 10, tokens })),
+  };
+};
+
 interface SpanishLine {
   readonly label: string;
   readonly amount: string;

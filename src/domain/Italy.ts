@@ -1,9 +1,10 @@
 import { MONTHS } from "./Format.ts";
 import { type FundLine, fundIn } from "./Funds.ts";
-import { type Category, type Item, round, sum } from "./Payslip.ts";
-import type { Document, Token } from "./Pdf.ts";
+import { type Category, type Employer, type Item, round, sum } from "./Payslip.ts";
+import type { Document, Row, Token } from "./Pdf.ts";
 import { employerOf, find, isAmount, lineOf, type Reading, toNumber } from "./Reading.ts";
 import { isSap, sap } from "./Sap.ts";
+import { isTim, tim } from "./Tim.ts";
 
 /** 12 months, 13th and 14th, in the Terziario contract. */
 export const SALARIES_PER_YEAR = 14;
@@ -23,18 +24,23 @@ const LOCAL: Rules = [
 ];
 const RULES: Rules = [
   [/C\/AZIE/i, "memo"],
+  // What the company takes back, and a payslip below zero that the next one makes up for.
+  [/\bpenale\b|foglio paga neg|Acq\. App\. Tel/i, "recovery"],
   // It could be a pension fund that isn't known, or a public one.
   [/^(?!.*\bINPS\b).*\bprevidenza\b|\bPIP\b/i, undefined],
   // L.207/24 pays a bonus or lowers the tax. L.21/2020 is the older one, of 100 € a month.
-  [/L\.207|L\.21\/2020|DL 3\/20|Bonus 100|somma aggiunt|\bUlt\. detr/i, "bonus"],
-  [/IRPEF netta TFR|Imposta sost.*rivalut/i, "irpef"],
+  [/L\.207|L\.21\/2020|DL 3\/20|Bonus 100|somma aggiunt|\bUlt\. ?detr/i, "bonus"],
+  [/IRPEF (?:netta|su) TFR|Imposta (?:sost.*)?rivalut|Detraz\.\s?Tassazione\s?TFR/i, "irpef"],
   [/IRPEF netta|Imposta sost.*cng/i, "yearEnd"],
-  [/Ritenute IRPEF|Imposta sostitutiva/i, "irpef"],
-  [/Contributo|CONTRIBUTI INPS|CONTR\. EST|CIGS|\bE?FIS\b|Eson\.cont/i, "social"],
+  [/Ritenute (?:IRPEF|fiscali)|Imposta sostitutiva/i, "irpef"],
+  [
+    /Contributo|CONTRIBUTI (?:INPS|previdenziali)|\bContr c\/dip|CONTR\. EST|CIGS|\bE?FIS\b|Eson\.cont/i,
+    "social",
+  ],
   [/Rimborso|off-cycle|EXPENSE|Ticket/i, "expenses"],
   [/Festivita|Anticipo Fest/i, "holiday"],
   [
-    /Retribuzione|Retrib\.|Recupero Anticipo|Ferie|Permessi|\bPAR\b|Mensilita|\b13 ma\b|LAVORO ORDINARIO|FEST\. GOD|ASSENZ[AE]|Carenza mal|QUATTORDICESIMA/i,
+    /Retribuzione|Retrib\.|Recupero Anticipo|Ferie|Permessi|\bPAR\b|Mensilita|\b13 ?ma\b|\b(?:Premio |Pr\.)Annuo|Retention|Assunti - Cessati|Pagamento EF\b|LAVORO ORDINARIO|FEST\. GOD|ASSENZ[AE]|Carenza mal|QUATTORDICESIMA/i,
     "pay",
   ],
   // Last, because other lines mention it.
@@ -50,6 +56,8 @@ export type Part = Omit<Item, "code" | "category"> & { readonly category: Catego
 
 /** What differs between the payroll providers' payslips. */
 export interface Layout {
+  /** Where the line items are, when other rows could be taken for them. */
+  readonly rows?: (document: Document) => ReadonlyArray<Row>;
   /** A line item: its code, then the rest. */
   readonly line: RegExp;
   /** Amounts ending left of this are information only, not money. */
@@ -57,6 +65,8 @@ export interface Layout {
   /** Whether an amount ending at `x` is in the pay column. */
   readonly isPay: (x: number) => boolean;
   readonly period: (document: Document) => Pick<Reading, "year" | "month"> | undefined;
+  /** Who pays, when it isn't written with a tax number. */
+  readonly employer?: (document: Document) => Employer | null;
   readonly net: (document: Document) => number | null;
   readonly ral: (document: Document) => number | null;
   readonly salaries: (document: Document) => number | null;
@@ -127,7 +137,13 @@ const zucchetti: Layout = {
 };
 
 const layoutOf = (document: Document) =>
-  isSap(document) ? sap : /Teamsystem/i.test(document.text) ? teamsystem : zucchetti;
+  isSap(document)
+    ? sap
+    : isTim(document)
+      ? { ...tim, period }
+      : /Teamsystem/i.test(document.text)
+        ? teamsystem
+        : zucchetti;
 
 /** The line's name, without its code and its figures. */
 const labelOf = (tokens: ReadonlyArray<Token>, code: string) =>
@@ -168,7 +184,7 @@ export const readItalian = (document: Document): Reading | undefined => {
     Map<string, number>
   >;
 
-  for (const row of document.rows) {
+  for (const row of layout.rows?.(document) ?? document.rows) {
     const line = lineOf(row);
     const code = line.match(layout.line)?.[1];
     const last = row.tokens.at(-1);
@@ -217,7 +233,7 @@ export const readItalian = (document: Document): Reading | undefined => {
 
   return {
     ...period,
-    employer: employerOf(document, TAX_NUMBER),
+    employer: layout.employer ? layout.employer(document) : employerOf(document, TAX_NUMBER),
     items: sorted,
     unknown,
     net: layout.net(document),

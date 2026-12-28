@@ -53,8 +53,8 @@ macOS may ask again for access to Documents after an update.
 
 ## Countries
 
-Italian payslips are read in Zucchetti's, Teamsystem's and SAP's ("Libro unico del
-lavoro") layouts, and Spanish ones in Deel's. A folder can have all of them. The app
+Italian payslips are read in Zucchetti's, Teamsystem's, SAP's ("Libro unico del
+lavoro") and the TIM group's layouts, and Spanish ones in Deel's. A folder can have all of them. The app
 refuses any other payslip, and says so. Spanish payslips have no holiday hours, and a
 yearly salary only for whole months with the "pagas extra" spread over the year.
 
@@ -164,7 +164,8 @@ payslips it asks for, so they reach that assistant's provider.
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
 `src/domain/Spain.ts`. SAP's layout, whose taxes are in boxes instead of lines, is in
-`src/domain/Sap.ts`.
+`src/domain/Sap.ts`. The TIM group's is in `src/domain/Tim.ts`, with the names of its companies:
+the payslips only have a code for them.
 
 Any Italian pension fund is read, from the lines that name one or say "fondo pensione" or
 "previdenza complementare". `src/domain/Funds.ts` has the names the app knows, and which one

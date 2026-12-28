@@ -54,7 +54,7 @@ export const hasLimit = (name: string | null) => name !== "Mario Negri";
 /** How a line says that it's about a pension fund, whatever its name. Zucchetti's say that
  * the basic or voluntary share is worked out on the same pay as the TFR. */
 const UNNAMED =
-  /\b(?:fond[oi]|f\.?d[oi]\.?)\s?pens(?:ione\b|\.)|\bprev(?:idenza|\.)?\s?(?:compl|integr)|T\.?F\.?R\.? (?:trasferito|- fond[oi]\b)|\bcontr\S* (?:base|vol)\S* .*\bsu retr/i;
+  /\b(?:fond[oi]|f\.?d[oi]\.?)\s?pens(?:ione\b|\.)|\bprev(?:idenza|id\.?|\.)?\s?(?:compl|integr)|T\.?F\.?R\.? (?:trasferito|- fond[oi]\b)|\bcontr\S* (?:base|vol)\S* .*\bsu retr/i;
 /** INPS has a "fondo pensioni" too, and one for the TFR. */
 const PUBLIC = /\bINPS\b|\bINPDAP\b|tesoreria|\bpens\S* lav/i;
 /** What the employer pays to INPS on top of its share: it doesn't reach the fund. */

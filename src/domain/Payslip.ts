@@ -13,6 +13,8 @@ export const Category = Schema.Literals([
   "yearEnd",
   "local",
   "tax730",
+  // Penalties, what the company takes back, and debts moved between months.
+  "recovery",
   "other",
   // Paid by the employer to the pension fund, so not part of the net.
   "memoEmployer",

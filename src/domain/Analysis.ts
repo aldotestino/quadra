@@ -41,6 +41,7 @@ const CATEGORIES = [
   ["yearEnd", "Conguaglio IRPEF"],
   ["local", "Addizionali regionale e comunale"],
   ["tax730", "Rate del 730"],
+  ["recovery", "Penali e recuperi"],
   ["other", "Altro"],
 ] as const satisfies ReadonlyArray<readonly [Category, string]>;
 
@@ -250,6 +251,8 @@ export const causeOf = (category: string, a: Payslip, b: Payslip) => {
         : "";
     case "yearEnd":
       return "Succede a fine anno, o quando finisce il lavoro: l'IRPEF viene ricalcolata sull'intero anno.";
+    case "recovery":
+      return "Sono penali, somme che l'azienda si riprende, o debiti spostati da un mese all'altro.";
     case "tfr":
       return "È la liquidazione, pagata quando finisce il lavoro.";
     case "other":
