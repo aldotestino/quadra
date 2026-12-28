@@ -1,5 +1,27 @@
 # buste-paga
 
+## 0.7.0
+
+### Minor Changes
+
+- 40b6c41: "Previsione" shows what the company spends in the 12 months, with its own contributions and, in Italy, the TFR. When comparing with the other country, "A parità di" chooses what stays the same: the salary, as before, or the company's cost, and then the app works out the salary.
+- 78d15fc: Any Italian pension fund is read now, not only Fon.Te.: the app calls it by its name, such as Cometa or Fonchim, or "Fondo pensione" when the payslip doesn't name one it knows. "Previsione" takes the employer's share from the payslip instead of always using Fon.Te.'s 1.55%, works the shares out from the amounts when they aren't printed, and goes on with what the employer or the TFR gives to a fund by itself. The deductible limit doesn't apply to Mario Negri, which has none. Surtaxes of towns called like a fund, such as Fonte Nuova, are no longer taken for it, nor is an amount of 730,00 € for the tax return.
+
+  `buste-paga fonte` is now `buste-paga fund`, and the old name still works. The MCP server's `get_fonte_status` is now `get_fund_status`. In their JSON, `fonteRate` is now `fund`, with the name and the shares, `fonteEmployer` and `fonteTfr` are `fundEmployer` and `fundTfr`, and the category `fonte` is `fund`. The `limit` and `over` of a year are null for a fund without a limit.
+
+- ba1c84e: "Totali per anno" can split a year between its employers, such as after a change of job or a move from Italy to Spain: a column for each, with its country and months, and the total. `buste-paga years 2026` prints the same, and the MCP server's yearly totals have it too.
+- 1de77cb: Payslips of the TIM group, such as Olivetti's, are read too. They only have a code for the company, which tells them apart from another employer's of the same month.
+
+  Penalties, what the company takes back in installments and the debts that move from a payslip below zero to the next one are in a group of their own, "Penali e recuperi", so they don't change the salary or the taxes.
+
+  A payslip in a layout that the app can't read is now refused, instead of counting as a month without pay.
+
+  When only some payslips of an employer name the pension fund, the others take that name too. A new PDF no longer gets the name of a file in the folder that the app can't read, which stopped it from being added.
+
+### Patch Changes
+
+- 7cb7c10: The note about the Beckham law says when it starts: the first calendar year with more than 183 days in Spain, which can be the one after the move. It also says that there are six months to apply for it.
+
 ## 0.6.0
 
 ### Minor Changes
