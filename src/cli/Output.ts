@@ -150,7 +150,9 @@ export const yearSplit = (year: YearTotals) => {
       ...amounts.map((amount) => maybe(amount, euro)),
     ]),
     ["Netto", ...employers.map((job) => euro(job.net)), euro(year.net)],
-    ...(hasFund(year) ? fundRows(year.fund, [...employers, year]) : []),
+    ...(employers.some((job) => job.fundEmployer !== null || job.fundTfr !== null)
+      ? fundRows(year.fund, [...employers, year])
+      : []),
   ]);
 };
 

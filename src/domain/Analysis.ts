@@ -413,8 +413,13 @@ const employersIn = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<EmployerTo
   return jobs.map((job) => {
     const name = nameOf(job);
     const namesakes = jobs.filter((other) => nameOf(other) === name);
-    const known = totalsOf(job, usedIn(job));
-    const has = (category: Category) => job.some((slip) => total(slip, category));
+    // A line of zero counts: it's there, unlike one that its payslips never have.
+    const has = (category: Category) =>
+      job.some((slip) => slip.items.some((item) => item.category === category));
+    const known = totalsOf(
+      job,
+      categoriesOf(job).filter(([category]) => has(category)),
+    );
     return {
       country: job[0].country,
       employer:
@@ -425,9 +430,6 @@ const employersIn = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<EmployerTo
     };
   });
 };
-
-const usedIn = (payslips: ReadonlyArray<Payslip>) =>
-  categoriesOf(payslips).filter(([category]) => payslips.some((slip) => total(slip, category)));
 
 const totalsOf = (
   payslips: ReadonlyArray<Payslip>,
@@ -449,7 +451,9 @@ const totalsOf = (
 };
 
 export const years = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<YearTotals> => {
-  const used = usedIn(payslips);
+  const used = categoriesOf(payslips).filter(([category]) =>
+    payslips.some((slip) => total(slip, category)),
+  );
   return yearsOf(payslips).map((year) => {
     const slips = payslips.filter((slip) => slip.year === year);
     return {
