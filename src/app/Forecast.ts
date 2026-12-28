@@ -223,7 +223,7 @@ const italianFields = (
     year,
   );
   const { limit } = paid;
-  const over = paid.months.find((month) => limit !== null && month.paidSoFar > limit);
+  const over = paid.months.find((month) => limit !== null && month.countedSoFar > limit);
   const overSlip = months.find((slip) => slip.key === over?.key);
   const income = months.findLast((slip) => slip.month === 12)?.taxable ?? null;
   return {

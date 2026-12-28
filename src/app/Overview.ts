@@ -196,14 +196,15 @@ const money = (h: H, theme: Theme, model: Model) => {
 };
 
 const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: number) => {
-  const { fund, limit, months, over, paid } = fundYear(slips, year);
+  const { counted, fund, limit, months, over, paid } = fundYear(slips, year);
   const against =
     over === null
       ? ""
       : over > 0
         ? `, ${euro(over)} oltre il limite`
         : `, ${euro(-over)} sotto il limite`;
-  const note = `Nel ${year} versati ${euro(paid)} senza TFR${against}.`;
+  const part = limit === null || counted === paid ? "" : `, ${euro(counted)} contano per il limite`;
+  const note = `Nel ${year} versati ${euro(paid)} senza TFR${part}${against}.`;
   const rate = slips.at(-1)?.fund?.rate ?? null;
   return card(h, theme)
     .style({ flex_1: true, min_w: 0 })
@@ -222,22 +223,24 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
         slips.flatMap((slip, i) => {
           const month = months[i];
           if (month === undefined) return [];
-          const within = Math.min(month.paidSoFar, limit ?? Infinity);
+          // Without a limit, everything is within it.
+          const shown = limit === null ? month.paidSoFar : month.countedSoFar;
+          const within = Math.min(shown, limit ?? Infinity);
           return {
             slip,
             parts: [
               { value: within, color: theme.fund },
-              { value: month.paidSoFar - within, color: theme.down },
+              { value: shown - within, color: theme.down },
             ],
             details: [
               ...(limit === null
                 ? []
                 : [{ name: "Entro il limite", value: euro(within), color: theme.fund }]),
-              ...(month.paidSoFar > within
+              ...(shown > within
                 ? [
                     {
                       name: "Oltre il limite",
-                      value: euro(month.paidSoFar - within),
+                      value: euro(shown - within),
                       color: theme.down,
                     },
                   ]
