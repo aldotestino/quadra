@@ -2,7 +2,7 @@ import { version } from "../../package.json" with { type: "json" };
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, Layer, Logger, Option, Path, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { Comparison, FonteYear, YearTotals } from "../domain/Analysis.ts";
+import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
 import { Payslip } from "../domain/Payslip.ts";
@@ -90,14 +90,18 @@ const years = Command.make(
   }),
 ).pipe(Command.withDescription("Print the totals of each year, or of one year by employer"));
 
-const fonte = Command.make(
-  "fonte",
+const fund = Command.make(
+  "fund",
   { year: Argument.Int("year").pipe(Argument.optional), json },
-  Effect.fn("cli.fonte")(function* ({ json, year }) {
-    const value = yield* (yield* Payslips).fonteYear(year);
-    yield* print(FonteYear, value, json, Output.fonteYear);
+  Effect.fn("cli.fund")(function* ({ json, year }) {
+    const value = yield* (yield* Payslips).fund(year);
+    yield* print(FundYear, value, json, Output.fundYear);
   }),
-).pipe(Command.withDescription("Check Fon.Te. contributions against the deductible limit"));
+).pipe(
+  Command.withDescription("Check pension fund contributions against the deductible limit"),
+  // Its name when Fon.Te. was the only fund.
+  Command.withAlias("fonte"),
+);
 
 const add = Command.make(
   "add",
@@ -207,7 +211,7 @@ Command.make("buste-paga").pipe(
     text,
     compare,
     years,
-    fonte,
+    fund,
     add,
     sync,
     deel,

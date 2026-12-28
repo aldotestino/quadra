@@ -19,8 +19,8 @@ interface CountryWords {
   readonly short: Partial<Record<Category, string>>;
   /** Where the yearly salary comes from. */
   readonly salary: string;
-  /** Whether its payslips can have Fon.Te., which is an Italian fund. */
-  readonly fonte: boolean;
+  /** Whether its payslips can have a pension fund that the app knows how to read. */
+  readonly fund: boolean;
   readonly brief: ReadonlyArray<Group>;
 }
 
@@ -45,7 +45,7 @@ export const COUNTRIES: Record<Country, CountryWords> = {
     },
     short: {},
     salary: "Lordo mensile × le mensilità del contratto.",
-    fonte: true,
+    fund: true,
     brief: [
       {
         category: "pay",
@@ -88,8 +88,8 @@ export const COUNTRIES: Record<Country, CountryWords> = {
         note: "Per la tua pensione pubblica e l'assistenza sanitaria.",
       },
       {
-        category: "fonte",
-        name: "Fon.Te.",
+        category: "fund",
+        name: "Fondo pensione",
         note: "Non è una tassa: va nel tuo fondo pensione.",
       },
       { category: "irpef", name: "IRPEF", note: "L'imposta sul reddito del mese." },
@@ -116,7 +116,7 @@ export const COUNTRIES: Record<Country, CountryWords> = {
     },
     short: { irpef: "IRPF", other: "Altro" },
     salary: "Stipendio del mese × 12, paghe extra comprese.",
-    fonte: false,
+    fund: false,
     brief: [
       {
         category: "pay",

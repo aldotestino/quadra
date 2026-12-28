@@ -1,5 +1,5 @@
 import { Context, Effect, FileSystem, Layer, Path, Option, Schedule, Schema } from "effect";
-import { before, compare, fonte, read, years } from "../domain/Analysis.ts";
+import { before, compare, fundYear, read, years } from "../domain/Analysis.ts";
 import type { Request } from "../domain/Control.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { summary } from "../domain/Deel.ts";
@@ -65,14 +65,14 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       return documents[0]?.text ?? "";
     });
 
-    const fonteYear = Effect.fn("Payslips.fonteYear")(function* (year: Option.Option<number>) {
-      const payslips = (yield* library).payslips.filter((slip) => COUNTRIES[slip.country].fonte);
+    const fund = Effect.fn("Payslips.fund")(function* (year: Option.Option<number>) {
+      const payslips = (yield* library).payslips.filter((slip) => COUNTRIES[slip.country].fund);
       const latest = payslips.at(-1)?.year;
       const wanted = Option.getOrElse(year, () => latest);
       if (wanted === undefined || !payslips.some((slip) => slip.year === wanted)) {
         return yield* new NotFound({ message: `No Italian payslips for ${wanted ?? "any year"}` });
       }
-      return fonte(payslips, wanted);
+      return fundYear(payslips, wanted);
     });
 
     /** Every year's totals, or only the wanted one's. */
@@ -161,7 +161,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       comparison,
       text,
       years: yearTotals,
-      fonteYear,
+      fund,
       add,
       sync,
       deel: native.deel,

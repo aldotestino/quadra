@@ -444,7 +444,7 @@ export const App = Gpui.component({
     // A typed salary and one that follows the cost take each other's place.
     EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text, keeps: null } }),
     ChoseKeeps: ($, { keeps }) => $.evolve({ plan: { ...$.model.plan, ral: null, keeps } }),
-    EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),
+    EditedFundRate: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fundRate: text } }),
     SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
     ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),
     ChoseRegime: ($, { regime }) => State.chooseRegime($.model, regime),

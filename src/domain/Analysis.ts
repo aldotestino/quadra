@@ -9,6 +9,7 @@ import {
   monthTitle,
   percent,
 } from "./Format.ts";
+import { fundOf, fundTitle, hasLimit } from "./Funds.ts";
 import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
 import {
@@ -23,8 +24,8 @@ import {
   sum,
 } from "./Payslip.ts";
 
-/** Yearly limit for deductible pension contributions. */
-export const fonteLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
+/** Yearly limit for deductible pension contributions, for the funds that have one. */
+export const deductibleLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
 
 /** The categories that make up the net, in display order, with names that fit payslips
  * of any country together. */
@@ -35,7 +36,7 @@ const CATEGORIES = [
   ["tfr", "TFR liquidato"],
   ["bonus", "Bonus fiscali (L.207/24 e L.21/20)"],
   ["social", "Contributi"],
-  ["fonte", "Fon.Te., quota tua"],
+  ["fund", "Fondo pensione, quota tua"],
   ["irpef", "IRPEF"],
   ["yearEnd", "Conguaglio IRPEF"],
   ["local", "Addizionali regionale e comunale"],
@@ -47,13 +48,16 @@ const CATEGORIES = [
 export const categoriesOf = (
   payslips: ReadonlyArray<Payslip>,
 ): ReadonlyArray<readonly [Category, string]> => {
-  const names = wordsOf(payslips)?.categories ?? {};
+  const names = {
+    ...wordsOf(payslips)?.categories,
+    fund: `${fundTitle(fundOf(payslips))}, quota tua`,
+  };
   return CATEGORIES.map(([category, name]) => [category, names[category] ?? name]);
 };
 
 const DEDUCTIONS: ReadonlyArray<Category> = [
   "social",
-  "fonte",
+  "fund",
   "irpef",
   "yearEnd",
   "local",
@@ -68,7 +72,7 @@ export const netOf = (slip: Payslip) => slip.net ?? slip.computedNet;
 export const grossOf = (slip: Payslip) => total(slip, "pay", "holiday");
 export const deductionsOf = (slip: Payslip) => -total(slip, ...DEDUCTIONS);
 
-/** What can be followed over time. Fon.Te. is missing because it's savings, not a tax. */
+/** What can be followed over time. The pension fund is missing because it's savings, not a tax. */
 export const Measure = Schema.Literals(["net", "taxes", "irpef", "social", "local", "tax730"]);
 export type Measure = typeof Measure.Type;
 
@@ -236,9 +240,9 @@ export type Comparison = typeof Comparison.Type;
 /** What made a category change, when the payslips say it. */
 export const causeOf = (category: string, a: Payslip, b: Payslip) => {
   switch (category) {
-    case "fonte":
-      return a.fonteRate && b.fonteRate && a.fonteRate !== b.fonteRate
-        ? `La tua quota è passata dal ${percent(a.fonteRate)} al ${percent(b.fonteRate)}.`
+    case "fund":
+      return a.fund?.rate && b.fund?.rate && a.fund.rate !== b.fund.rate
+        ? `La tua quota è passata dal ${percent(a.fund.rate)} al ${percent(b.fund.rate)}.`
         : "";
     case "pay":
       return a.ral && b.ral && Math.abs(a.ral - b.ral) > 5
@@ -294,13 +298,18 @@ export const compare = (a: Payslip, b: Payslip): Comparison => {
   };
 };
 
-export const FonteYear = Schema.Struct({
+export const FundYear = Schema.Struct({
   year: Schema.Number,
-  limit: Schema.Number,
-  /** Employee and employer. The TFR doesn't count towards the limit. */
+  /** The fund's name, when the payslips agree on one. */
+  fund: Schema.NullOr(Schema.String),
+  /** Null when the year's fund has none. */
+  limit: Schema.NullOr(Schema.Number),
+  /** From the employee and the employer, without the TFR. */
   paid: Schema.Number,
+  /** The part of it that counts towards the limit: not what went to a fund without one. */
+  counted: Schema.Number,
   /** Positive when over the limit. */
-  over: Schema.Number,
+  over: Schema.NullOr(Schema.Number),
   months: Schema.Array(
     Schema.Struct({
       key: Schema.String,
@@ -308,24 +317,44 @@ export const FonteYear = Schema.Struct({
       employer: Schema.Number,
       tfr: Schema.Number,
       paidSoFar: Schema.Number,
+      countedSoFar: Schema.Number,
     }),
   ),
 });
-export type FonteYear = typeof FonteYear.Type;
+export type FundYear = typeof FundYear.Type;
 
-/** Fon.Te. contributions against the deductible limit. */
-export const fonte = (payslips: ReadonlyArray<Payslip>, year: number): FonteYear => {
+/** What went to the pension fund, against the deductible limit. */
+export const fundYear = (payslips: ReadonlyArray<Payslip>, year: number): FundYear => {
   let paidSoFar = 0;
-  const months = payslips
-    .filter((slip) => slip.year === year)
-    .map((slip) => {
-      const employee = -total(slip, "fonte");
-      const employer = total(slip, "memoEmployer");
-      paidSoFar = sum([paidSoFar, employee, employer]);
-      return { key: slip.key, employee, employer, tfr: total(slip, "memoTfr"), paidSoFar };
-    });
-  const limit = fonteLimit(year);
-  return { year, limit, paid: paidSoFar, over: round(paidSoFar - limit), months };
+  let countedSoFar = 0;
+  const slips = payslips.filter((slip) => slip.year === year);
+  const funds = slips.flatMap(({ fund }) => (fund === null ? [] : [fund.name]));
+  const limit = funds.length > 0 && !funds.some(hasLimit) ? null : deductibleLimit(year);
+  const months = slips.map((slip) => {
+    const employee = -total(slip, "fund");
+    const employer = total(slip, "memoEmployer");
+    paidSoFar = sum([paidSoFar, employee, employer]);
+    if (hasLimit(slip.fund?.name ?? null)) {
+      countedSoFar = sum([countedSoFar, employee, employer]);
+    }
+    return {
+      key: slip.key,
+      employee,
+      employer,
+      tfr: total(slip, "memoTfr"),
+      paidSoFar,
+      countedSoFar,
+    };
+  });
+  return {
+    year,
+    fund: fundOf(slips),
+    limit,
+    paid: paidSoFar,
+    counted: countedSoFar,
+    over: limit === null ? null : round(countedSoFar - limit),
+    months,
+  };
 };
 
 const totals = {
@@ -334,8 +363,10 @@ const totals = {
     Schema.Struct({ category: Schema.String, label: Schema.String, amount: Schema.Number }),
   ),
   net: Schema.Number,
-  fonteEmployer: Schema.Number,
-  fonteTfr: Schema.Number,
+  /** The pension fund's name, when the payslips agree on one. */
+  fund: Schema.NullOr(Schema.String),
+  fundEmployer: Schema.Number,
+  fundTfr: Schema.Number,
 };
 
 /** What one employer paid in a year, with its country's names and only what it has. */
@@ -345,8 +376,8 @@ export const EmployerTotals = Schema.Struct({
   employer: Schema.NullOr(Schema.String),
   ...totals,
   /** Null when its payslips never have it. */
-  fonteEmployer: Schema.NullOr(Schema.Number),
-  fonteTfr: Schema.NullOr(Schema.Number),
+  fundEmployer: Schema.NullOr(Schema.Number),
+  fundTfr: Schema.NullOr(Schema.Number),
 });
 export type EmployerTotals = typeof EmployerTotals.Type;
 
@@ -394,8 +425,8 @@ const employersIn = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<EmployerTo
       employer:
         name === null || namesakes.length === 1 ? name : `${name} (${namesakes.indexOf(job) + 1})`,
       ...known,
-      fonteEmployer: has("memoEmployer") ? known.fonteEmployer : null,
-      fonteTfr: has("memoTfr") ? known.fonteTfr : null,
+      fundEmployer: has("memoEmployer") ? known.fundEmployer : null,
+      fundTfr: has("memoTfr") ? known.fundTfr : null,
     };
   });
 };
@@ -413,8 +444,9 @@ const totalsOf = (
       amount: add((slip) => total(slip, category)),
     })),
     net: add(netOf),
-    fonteEmployer: add((slip) => total(slip, "memoEmployer")),
-    fonteTfr: add((slip) => total(slip, "memoTfr")),
+    fund: fundOf(payslips),
+    fundEmployer: add((slip) => total(slip, "memoEmployer")),
+    fundTfr: add((slip) => total(slip, "memoTfr")),
   };
 };
 

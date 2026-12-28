@@ -4,7 +4,7 @@ import {
   type Comparison,
   deductionsOf,
   type EmployerTotals,
-  type FonteYear,
+  type FundYear,
   grossOf,
   netOf,
   split,
@@ -12,7 +12,8 @@ import {
 } from "../domain/Analysis.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { euro, euroSigned, hours, months, monthTitle, percent } from "../domain/Format.ts";
-import { Country, type Payslip } from "../domain/Payslip.ts";
+import { fundOf, fundTitle, sameName, toFund } from "../domain/Funds.ts";
+import { Country, Fund, type Payslip } from "../domain/Payslip.ts";
 
 /** One payslip without its lines. */
 export const Summary = Schema.Struct({
@@ -24,7 +25,7 @@ export const Summary = Schema.Struct({
   deductions: Schema.Number,
   ral: Schema.NullOr(Schema.Number),
   holidayHoursLeft: Schema.NullOr(Schema.Number),
-  fonteRate: Schema.NullOr(Schema.Number),
+  fund: Schema.NullOr(Fund),
   /** Whether the lines add up to the printed net. */
   reconciles: Schema.Boolean,
 });
@@ -39,7 +40,7 @@ export const summarize = (slip: Payslip): Summary => ({
   deductions: deductionsOf(slip),
   ral: slip.ral,
   holidayHoursLeft: slip.leave,
-  fonteRate: slip.fonteRate,
+  fund: slip.fund,
   reconciles: slip.reconciles,
 });
 
@@ -63,14 +64,14 @@ const maybe = (value: number | null, format: (value: number) => string) =>
 
 export const list = (payslips: ReadonlyArray<Payslip>) =>
   table([
-    ["Mese", "Netto", "Lordo", "Trattenute", "RAL", "Fon.Te.", "Ferie"],
+    ["Mese", "Netto", "Lordo", "Trattenute", "RAL", fundTitle(fundOf(payslips)), "Ferie"],
     ...payslips.map((slip) => [
       slip.tag === null ? slip.key : `${slip.key} (${slip.tag})`,
       euro(netOf(slip)),
       euro(grossOf(slip)),
       euro(deductionsOf(slip)),
       maybe(slip.ral, euro),
-      maybe(slip.fonteRate, percent),
+      maybe(slip.fund?.rate ?? null, percent),
       maybe(slip.leave, hours),
     ]),
   ]);
@@ -110,6 +111,17 @@ export const comparison = (value: Comparison) =>
     ),
   ].join("\n");
 
+const hasFund = (totals: YearTotals) => totals.fundEmployer !== 0 || totals.fundTfr !== 0;
+
+/** What the employer pays to the fund, under the net that it isn't part of. */
+const fundRows = (
+  name: string | null,
+  columns: ReadonlyArray<Pick<EmployerTotals, "fundEmployer" | "fundTfr">>,
+) => [
+  [`${fundTitle(name)} dall'azienda`, ...columns.map((of) => maybe(of.fundEmployer, euro))],
+  [`TFR ${toFund(name)}`, ...columns.map((of) => maybe(of.fundTfr, euro))],
+];
+
 export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
   table([
     ["", ...values.map((year) => `${year.year} (${months(year.months)})`)],
@@ -118,19 +130,14 @@ export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
       ...values.map((year) => euro(year.categories[i]?.amount ?? 0)),
     ]),
     ["Netto", ...values.map((year) => euro(year.net))],
-    ...(values.some((year) => year.fonteEmployer !== 0 || year.fonteTfr !== 0)
-      ? [
-          ["Fon.Te. dall'azienda", ...values.map((year) => euro(year.fonteEmployer))],
-          ["TFR a Fon.Te.", ...values.map((year) => euro(year.fonteTfr))],
-        ]
+    ...(values.some(hasFund)
+      ? fundRows(sameName(values.filter(hasFund).map(({ fund }) => fund)), values)
       : []),
   ]);
 
 /** One year, with what each employer paid. */
 export const yearSplit = (year: YearTotals) => {
   const { employers } = year;
-  const fonteOf = (value: (totals: YearTotals | EmployerTotals) => number | null) =>
-    [...employers, year].map((totals) => maybe(value(totals), euro));
   return table([
     ["", ...employers.map((job) => job.employer ?? "Datore di lavoro"), `Totale ${year.year}`],
     [
@@ -143,16 +150,13 @@ export const yearSplit = (year: YearTotals) => {
       ...amounts.map((amount) => maybe(amount, euro)),
     ]),
     ["Netto", ...employers.map((job) => euro(job.net)), euro(year.net)],
-    ...(employers.some((job) => job.fonteEmployer !== null || job.fonteTfr !== null)
-      ? [
-          ["Fon.Te. dall'azienda", ...fonteOf((totals) => totals.fonteEmployer)],
-          ["TFR a Fon.Te.", ...fonteOf((totals) => totals.fonteTfr)],
-        ]
+    ...(employers.some((job) => job.fundEmployer !== null || job.fundTfr !== null)
+      ? fundRows(year.fund, [...employers, year])
       : []),
   ]);
 };
 
-export const fonteYear = (value: FonteYear) =>
+export const fundYear = (value: FundYear) =>
   [
     table([
       ["Mese", "Tu", "Azienda", "TFR", "Da inizio anno"],
@@ -165,7 +169,11 @@ export const fonteYear = (value: FonteYear) =>
       ]),
     ]),
     "",
-    `Limite ${value.year}: ${euro(value.limit)}. ${
-      value.over > 0 ? `Superato di ${euro(value.over)}.` : `Restano ${euro(-value.over)}.`
-    } Il TFR non conta.`,
+    value.limit === null || value.over === null
+      ? "Questo fondo non ha un limite deducibile."
+      : `Limite ${value.year}: ${euro(value.limit)}. ${
+          value.counted === value.paid ? "" : `Contano ${euro(value.counted)}. `
+        }${
+          value.over > 0 ? `Superato di ${euro(value.over)}.` : `Restano ${euro(-value.over)}.`
+        } Il TFR non conta.`,
   ].join("\n");

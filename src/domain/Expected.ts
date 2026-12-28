@@ -19,7 +19,7 @@ export interface Expected extends Payslip {
 /** An expected payslip, from what its lines should add up to. */
 export const expected = (
   known: Pick<Expected, "country" | "year" | "month" | "ral" | "cost"> &
-    Partial<Pick<Payslip, "fonteRate" | "salaries" | "taxable" | "taxRate">>,
+    Partial<Pick<Payslip, "fund" | "salaries" | "taxable" | "taxRate">>,
   lines: ReadonlyArray<readonly [Category, string, number]>,
 ): Expected => {
   const items = lines
@@ -37,7 +37,7 @@ export const expected = (
   );
   return {
     salaries: null,
-    fonteRate: null,
+    fund: null,
     taxable: null,
     taxRate: null,
     ...known,

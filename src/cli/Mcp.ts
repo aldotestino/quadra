@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
-import { Comparison, FonteYear, YearTotals } from "../domain/Analysis.ts";
+import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
 import { Category } from "../domain/Payslip.ts";
 import { summarize, Summary } from "./Output.ts";
@@ -34,7 +34,7 @@ const Details = Schema.Struct({
 const tools = Toolkit.make(
   Tool.make("list_payslips", {
     description:
-      "Lists every payslip with its country (Italy or Spain), employer, net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
+      "Lists every payslip with its country (Italy or Spain), employer, net, gross, deductions, RAL (yearly gross salary), holiday hours left and pension fund, with what the employee and the employer pay to it in percent, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
     success: Schema.Struct({
       payslips: Schema.Array(Summary),
       problems: Schema.Array(Schema.String),
@@ -64,15 +64,15 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_year_totals", {
     description:
-      "Returns yearly totals by category, with the net and what went to Fon.Te. `employers` splits each year by employer, with its country: Italian and Spanish taxes follow different rules, so don't present their sum as one country's.",
+      "Returns yearly totals by category, with the net and what the employer paid to the pension fund. `employers` splits each year by employer, with its country: Italian and Spanish taxes follow different rules, so don't present their sum as one country's.",
     success: Schema.Struct({ years: Schema.Array(YearTotals) }),
     failure: Failure,
   }).annotateMerge(reads),
-  Tool.make("get_fonte_status", {
+  Tool.make("get_fund_status", {
     description:
-      "For Italian payslips only. Returns a year's Fon.Te. pension contributions, month by month, against the yearly tax-deductible limit. The latest year by default.",
+      "For Italian payslips only. Returns a year's contributions to the pension fund, month by month, against the yearly tax-deductible limit, which is null for a fund without one. The latest year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
-    success: FonteYear,
+    success: FundYear,
     failure: Failure,
   }).annotateMerge(reads),
   Tool.make("add_payslips", {
@@ -158,7 +158,7 @@ const handlers = tools.toLayer(
           Effect.map((years) => ({ years })),
           failure,
         ),
-      get_fonte_status: ({ year }) => payslips.fonteYear(optional(year)).pipe(failure),
+      get_fund_status: ({ year }) => payslips.fund(optional(year)).pipe(failure),
       add_payslips: ({ paths, replace }) => payslips.add(paths, replace ?? false).pipe(failure),
       sync_from_deel: ({ replace }) => payslips.sync(replace ?? false).pipe(failure),
       show_in_app: (request) => payslips.control({ type: "show", ...request }, true).pipe(failure),

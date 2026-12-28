@@ -48,6 +48,7 @@ export const brief = (slip: Payslip): Brief => {
       if (items.length === 0) return [];
       const line = { name, category, note, amount, count: items.length };
       if (category === "bonus" && amount < 0) return [{ ...line, ...BONUS_BACK }];
+      if (category === "fund") return [{ ...line, name: slip.fund?.name ?? name }];
       const isThirteenth =
         items.every((item) => EXTRA_SALARY.test(item.label)) &&
         !items.some((item) => FOURTEENTH.test(item.label));

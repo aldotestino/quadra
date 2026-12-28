@@ -16,6 +16,7 @@ import {
   monthTitle,
   number,
 } from "../domain/Format.ts";
+import { fundOf, fundTitle } from "../domain/Funds.ts";
 import type { Brief } from "../domain/Brief.ts";
 import { wordsOf } from "../domain/Countries.ts";
 import { type Category, monthKey, type Payslip, round, sum } from "../domain/Payslip.ts";
@@ -431,7 +432,7 @@ const STACK: ReadonlyArray<{
   readonly apart?: true;
 }> = [
   { name: "Contributi", color: "social", categories: ["social"] },
-  { name: "Fon.Te.", color: "fonte", categories: ["fonte"] },
+  { name: "Fondo pensione", color: "fund", categories: ["fund"] },
   { name: "IRPEF", color: "irpef", categories: ["irpef", "yearEnd"] },
   { name: "Addizionali", color: "local", categories: ["local"] },
   { name: "730", color: "tax730", categories: ["tax730"] },
@@ -453,7 +454,7 @@ export const takenBy = (slip: Payslip, { apart, categories }: (typeof STACK)[num
 
 /** The deductions these payslips have, as they call them. */
 export const stackOf = (payslips: ReadonlyArray<Payslip>) => {
-  const names = wordsOf(payslips)?.short ?? {};
+  const names = { ...wordsOf(payslips)?.short, fund: fundTitle(fundOf(payslips)) };
   return STACK.filter((part) => payslips.some((slip) => takenBy(slip, part) > 0)).map((part) => ({
     ...part,
     name: part.categories.map((category) => names[category]).find(Boolean) ?? part.name,
@@ -462,8 +463,8 @@ export const stackOf = (payslips: ReadonlyArray<Payslip>) => {
 
 /** The color a group has in the overview. Some have none, such as the pay. */
 export const groupColor = (theme: Theme, category: string): Color | undefined => {
-  // What the employer adds also ends up in Fon.Te.
-  const known = category === "memoEmployer" || category === "memoTfr" ? "fonte" : category;
+  // What the employer adds also ends up in the pension fund.
+  const known = category === "memoEmployer" || category === "memoTfr" ? "fund" : category;
   const color =
     known === "net"
       ? "net"

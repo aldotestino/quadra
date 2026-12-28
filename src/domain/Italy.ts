@@ -1,4 +1,5 @@
 import { MONTHS } from "./Format.ts";
+import { type FundLine, fundIn } from "./Funds.ts";
 import { type Category, type Item, round, sum } from "./Payslip.ts";
 import type { Document, Token } from "./Pdf.ts";
 import { employerOf, find, isAmount, lineOf, type Reading, toNumber } from "./Reading.ts";
@@ -8,17 +9,22 @@ import { isSap, sap } from "./Sap.ts";
 export const SALARIES_PER_YEAR = 14;
 
 type Kind = Category | "memo";
+/** A rule without a kind is for lines that someone has to check. */
+type Rules = ReadonlyArray<readonly [RegExp, Kind | undefined]>;
 
 // First match wins, so the order matters. Codes are not used because payroll
 // reuses some of them (Z00010 is both an advance and a contribution).
-const RULES: ReadonlyArray<readonly [RegExp, Kind]> = [
-  [/T\.F\.R\. trasferito|TFR - FON/i, "memoTfr"],
-  [/FONTE.*C\/Ditta|C\/AZIE FON\.?TE/i, "memoEmployer"],
-  [/C\/AZIE/i, "memo"],
-  [/FON\.?TE/i, "fonte"],
-  // "Dich." is the tax return.
-  [/\b730\b|\bDich\./i, "tax730"],
+
+/** Before the pension funds: they name a town, and some funds are called like one. */
+const LOCAL: Rules = [
+  // "Dich." is the tax return, and 730 too, unless it's an amount.
+  [/(?<!\d[.,])\b730\b(?![.,]\d)|\bDich\./i, "tax730"],
   [/addizionale|addiz\.|\badd\.\s?(reg|com)\./i, "local"],
+];
+const RULES: Rules = [
+  [/C\/AZIE/i, "memo"],
+  // It could be a pension fund that isn't known, or a public one.
+  [/^(?!.*\bINPS\b).*\bprevidenza\b|\bPIP\b/i, undefined],
   // L.207/24 pays a bonus or lowers the tax. L.21/2020 is the older one, of 100 € a month.
   [/L\.207|L\.21\/2020|DL 3\/20|Bonus 100|somma aggiunt|\bUlt\. detr/i, "bonus"],
   [/IRPEF netta TFR|Imposta sost.*rivalut/i, "irpef"],
@@ -32,8 +38,12 @@ const RULES: ReadonlyArray<readonly [RegExp, Kind]> = [
     "pay",
   ],
   // Last, because other lines mention it.
-  [/T\.?F\.?R\b|Trattenuta fondo pensione/i, "tfr"],
+  [/T\.?F\.?R\b/i, "tfr"],
 ];
+/** When a job ends, also what comes off its TFR because the fund already has it. */
+const FROM_TFR = /Trattenuta fondo pensione/i;
+
+const matching = (rules: Rules, line: string) => rules.find(([pattern]) => pattern.test(line))?.[1];
 
 /** An amount found outside the lines. Without a category, it counts as unknown. */
 export type Part = Omit<Item, "code" | "category"> & { readonly category: Category | undefined };
@@ -135,6 +145,12 @@ const labelOf = (tokens: ReadonlyArray<Token>, code: string) =>
     .replace(/\s+[\d.,]+\s*\)$/, "")
     .trim();
 
+/** With all of its decimals, as commas can be lost. */
+const RATE = /^([\d.,\s]*\d{5})\s*%$/;
+/** A fund can have a line for each part of a share, such as the basic one and the rest. */
+const added = (rates: ReadonlyMap<string, number>) =>
+  rates.size === 0 ? null : sum([...rates.values()]);
+
 /** An Italian company's tax number. A person's has letters. */
 const TAX_NUMBER = /\b\d{11}\b/;
 
@@ -146,7 +162,11 @@ export const readItalian = (document: Document): Reading | undefined => {
 
   const items: Array<Item> = [];
   const unknown: Array<string> = [];
-  const rates = new Map<string, number>();
+  const names: Array<string | null> = [];
+  const rates = { fund: new Map(), memoEmployer: new Map(), memoTfr: new Map() } satisfies Record<
+    FundLine["category"],
+    Map<string, number>
+  >;
 
   for (const row of document.rows) {
     const line = lineOf(row);
@@ -161,13 +181,16 @@ export const readItalian = (document: Document): Reading | undefined => {
       : last.text;
     if (!isAmount(printed)) continue;
 
-    const matched = RULES.find(([pattern]) => pattern.test(line))?.[1];
+    const local = matching(LOCAL, line);
+    const paid = local === undefined ? fundIn(line) : undefined;
+    const matched = local ?? paid?.category ?? matching(RULES, line);
     const isMemo = matched === "memoTfr" || matched === "memoEmployer";
     if (matched === "memo" || (!isMemo && (memo || last.x1 < layout.infoEdge))) continue;
 
-    if (matched === "fonte") {
-      const rate = row.tokens.map((token) => token.text.match(/([\d.,]+)\s*%$/)?.[1]).find(Boolean);
-      if (rate !== undefined) rates.set(code, toNumber(rate, 5));
+    if (paid !== undefined) {
+      names.push(paid.name);
+      const rate = row.tokens.map((token) => token.text.match(RATE)?.[1]).find(Boolean);
+      if (rate !== undefined) rates[paid.category].set(code, toNumber(rate, 5));
     }
     const label = labelOf(row.tokens, code);
     if (matched === undefined) unknown.push(`${code} ${label}`);
@@ -187,16 +210,28 @@ export const readItalian = (document: Document): Reading | undefined => {
     items.push({ ...part, code: "", category: category ?? "other" });
   }
 
+  const ended = items.some((item) => item.category === "tfr");
+  const sorted = items.map((item): Item =>
+    ended && FROM_TFR.test(item.label) ? { ...item, category: "tfr" } : item,
+  );
+
   return {
     ...period,
     employer: employerOf(document, TAX_NUMBER),
-    items,
+    items: sorted,
     unknown,
     net: layout.net(document),
     ral: layout.ral(document),
     salaries: layout.salaries(document),
     leave: layout.leave(document),
-    fonteRate: rates.size === 0 ? null : sum([...rates.values()]),
+    fund: sorted.some((item) => item.category in rates)
+      ? {
+          name: names.find((name) => name !== null) ?? null,
+          rate: added(rates.fund),
+          employerRate: added(rates.memoEmployer),
+          tfrRate: added(rates.memoTfr),
+        }
+      : null,
     taxable: layout.taxable(document),
     taxRate: null,
   };

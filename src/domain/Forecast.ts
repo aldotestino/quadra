@@ -34,7 +34,7 @@ export const profileOf = (
 export const sameProfile = (a: Profile, b: Profile): boolean => {
   if (Math.round(a.ral) !== Math.round(b.ral)) return false;
   return a.country === "it"
-    ? b.country === "it" && a.fonteRate === b.fonteRate && a.place?.id === b.place?.id
+    ? b.country === "it" && a.fund.rate === b.fund.rate && a.place?.id === b.place?.id
     : b.country === "es" && a.regime === b.regime;
 };
 
