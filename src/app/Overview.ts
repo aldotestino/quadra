@@ -1,8 +1,8 @@
 import {
   before,
   deductionsOf,
-  fonte,
-  fonteLimit,
+  fundYear,
+  deductibleLimit,
   grossOf,
   lastMonths,
   type Measure,
@@ -25,6 +25,7 @@ import {
   number,
   percent,
 } from "../domain/Format.ts";
+import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
 import { monthKey, monthsIn, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { columns, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
@@ -195,19 +196,19 @@ const money = (h: H, theme: Theme, model: Model) => {
     );
 };
 
-const fonteCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: number) => {
-  const { limit, months, over, paid } = fonte(slips, year);
+const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: number) => {
+  const { fund, limit, months, over, paid } = fundYear(slips, year);
   const note = `Nel ${year} versati ${euro(paid)} senza TFR, ${
     over > 0 ? `${euro(over)} oltre il limite` : `${euro(-over)} sotto il limite`
   }.`;
-  const rate = slips.at(-1)?.fonteRate ?? null;
+  const rate = slips.at(-1)?.fund?.rate ?? null;
   return card(h, theme)
     .style({ flex_1: true, min_w: 0 })
     .children(
       latestOf(
         h,
         theme,
-        "Fon.Te. e limite deducibile",
+        `${fundTitle(fund)} e limite deducibile`,
         note,
         rate === null ? "–" : percent(rate),
         "la tua quota",
@@ -222,11 +223,11 @@ const fonteCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numb
           return {
             slip,
             parts: [
-              { value: within, color: theme.fonte },
+              { value: within, color: theme.fund },
               { value: month.paidSoFar - within, color: theme.down },
             ],
             details: [
-              { name: "Entro il limite", value: euro(within), color: theme.fonte },
+              { name: "Entro il limite", value: euro(within), color: theme.fund },
               ...(month.paidSoFar > within
                 ? [
                     {
@@ -246,7 +247,7 @@ const fonteCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numb
         {
           height: 170,
           format: euroRounded,
-          limit: { value: limit, text: `Limite ${euroRounded(fonteLimit(year))}` },
+          limit: { value: limit, text: `Limite ${euroRounded(deductibleLimit(year))}` },
         },
       ),
     );
@@ -309,10 +310,11 @@ const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
           amounts: all.map((year) => year.categories[i]?.amount ?? 0),
         }))
       : split(chosen);
-  const withFonte =
+  const withFund =
     chosen === undefined
-      ? payslips.some((slip) => COUNTRIES[slip.country].fonte)
-      : chosen.employers.some((job) => job.fonteEmployer !== null || job.fonteTfr !== null);
+      ? payslips.some((slip) => COUNTRIES[slip.country].fund)
+      : chosen.employers.some((job) => job.fundEmployer !== null || job.fundTfr !== null);
+  const to = toFund(chosen === undefined ? fundOf(payslips) : chosen.fund);
   const width = chosen === undefined ? 130 : Math.min(190, 680 / columns.length);
   const line = (name: string, amounts: ReadonlyArray<number | null>) =>
     h.row
@@ -358,16 +360,16 @@ const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
       line(
         "Netto",
         columns.map(({ net }) => net),
-      ).style({ font_semibold: true, ...(!withFonte && last) }),
-      ...(withFonte
+      ).style({ font_semibold: true, ...(!withFund && last) }),
+      ...(withFund
         ? [
             line(
-              "Versato in più a Fon.Te. dall'azienda",
-              columns.map(({ fonteEmployer }) => fonteEmployer),
+              `Versato in più ${to} dall'azienda`,
+              columns.map(({ fundEmployer }) => fundEmployer),
             ).style({ text_color: theme.muted }),
             line(
-              "TFR versato a Fon.Te.",
-              columns.map(({ fonteTfr }) => fonteTfr),
+              `TFR versato ${to}`,
+              columns.map(({ fundTfr }) => fundTfr),
             ).style({ text_color: theme.muted, ...last }),
           ]
         : []),
@@ -388,14 +390,14 @@ export const overview = (h: H, theme: Theme, model: Model) => {
       !payslips.slice(i + 1).some((next) => next.ral !== null && monthKey(next) === monthKey(slip)),
   );
   const thisYear = payslips.filter(
-    (slip) => slip.year === latest.year && COUNTRIES[slip.country].fonte,
+    (slip) => slip.year === latest.year && COUNTRIES[slip.country].fund,
   );
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     glance(h, theme, latest, before(payslips, latest)),
     money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(
-      thisYear.length > 0 && fonteCard(h, theme, thisYear, latest.year),
+      thisYear.length > 0 && fundCard(h, theme, thisYear, latest.year),
       card(h, theme)
         .style({ flex_1: true, min_w: 0 })
         .children(

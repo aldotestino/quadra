@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   compare,
-  fonte as fonteYear,
+  fundYear,
   type Measure,
   type Pace,
   read,
@@ -56,13 +56,13 @@ describe("parse", () => {
       key: "2027-01",
       net: 745.5,
       reconciles: true,
-      fonteRate: 5.45,
+      fund: { name: "Fon.Te.", rate: 5.45, employerRate: null },
       ral: 14_000,
       unknown: [],
     });
     expect(slip.items.map((item) => [item.category, item.amount])).toEqual([
       ["pay", 1000],
-      ["fonte", -54.5],
+      ["fund", -54.5],
       ["irpef", -200],
       ["memoEmployer", 15.5],
     ]);
@@ -149,14 +149,19 @@ describe("analysis", () => {
     ]);
   });
 
-  test("adds up a year and its Fon.Te. limit", () => {
+  test("adds up a year and its pension fund's limit", () => {
     const big = zucchetti({
       month: "Gennaio 2027",
       lines: [pay("9.000,00"), fonte("5.400,00", "60,00000")],
       net: "3.600,00",
     });
     const { payslips } = read([big, simple("Febbraio 2027")], []);
-    expect(fonteYear(payslips, 2027)).toMatchObject({ limit: 5300, paid: 5400, over: 100 });
+    expect(fundYear(payslips, 2027)).toMatchObject({
+      fund: "Fon.Te.",
+      limit: 5300,
+      paid: 5400,
+      over: 100,
+    });
     expect(years(payslips)).toMatchObject([{ year: 2027, months: 2, net: 4400 }]);
   });
 });
@@ -180,7 +185,7 @@ test("follows the net and the taxes by month and in total", () => {
     [2, 1600],
     [3, 2550],
   ]);
-  // Fon.Te. isn't a tax, and a refund lowers the total.
+  // A pension fund isn't a tax, and a refund lowers the total.
   expect(values("taxes", "month")).toEqual([
     [1, 200],
     [1, 200],

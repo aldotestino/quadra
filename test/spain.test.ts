@@ -132,8 +132,8 @@ test("splits a year between countries, each with what it has", () => {
   if (before === undefined || year === undefined) throw new Error("not two years");
   expect(year.employers).toMatchObject([
     // It pays into Fon.Te., but the TFR stays out of it.
-    { country: "it", months: 1, net: 700, fonteEmployer: 15, fonteTfr: null },
-    { country: "es", months: 1, net: 900, fonteEmployer: null, fonteTfr: null },
+    { country: "it", months: 1, net: 700, fundEmployer: 15, fundTfr: null },
+    { country: "es", months: 1, net: 900, fundEmployer: null, fundTfr: null },
   ]);
   // The rows that only one has keep its name for them.
   expect(split(year)).toEqual([
@@ -300,7 +300,7 @@ describe("forecast", () => {
     const { changed, months, own, profile, unchanged } = plan(model, { country: "it" });
     expect(changed).toBe(true);
     expect(own.country).toBe("es");
-    expect(profile).toMatchObject({ country: "it", ral: 72_000, fonteRate: 0 });
+    expect(profile).toMatchObject({ country: "it", ral: 72_000, fund: { rate: 0 } });
     expect(unchanged).toEqual(plan(model).months);
     expect(months.map((slip) => slip.key)).toEqual(unchanged.map((slip) => slip.key));
     expect(new Set(months.map((slip) => slip.country))).toEqual(new Set(["it"]));
@@ -316,8 +316,8 @@ describe("forecast", () => {
     expect(cost({ country: "it" })).toBeGreaterThan(today);
     const equal = { country: "it", keeps: "cost" } as const;
     expect(Math.abs(cost(equal) - today)).toBeLessThan(1);
-    // The company adds to Fon.Te., so there is less left for the salary.
-    const fund = { ...equal, fonte: "1" };
+    // The company adds to the pension fund, so there is less left for the salary.
+    const fund = { ...equal, fundRate: "1" };
     expect(Math.abs(cost(fund) - today)).toBeLessThan(1);
     const { ral } = plan(model, equal).profile;
     expect(ral).toBeLessThan(72_000);

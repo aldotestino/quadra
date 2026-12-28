@@ -115,7 +115,7 @@ export const readSpanish = (document: Document): Reading | undefined => {
     ral: regular ? round(sum(contract.map(({ amount }) => amount)) * 12) : null,
     salaries: null,
     leave: null,
-    fonteRate: null,
+    fund: null,
     taxable: null,
     // Arrears have a line and a rate of their own.
     taxRate: taxRates.length === 1 ? (taxRates[0] ?? null) : null,

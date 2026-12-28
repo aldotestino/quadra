@@ -115,12 +115,15 @@ const december = zucchetti({
 const printed = { ...december, text: `${december.text}\nImp. IRPEF\n30.000,00` };
 const { payslips } = read([printed], []);
 
+/** Someone who pays this much to a fund, under the "terziario" contract. */
+const fund = (rate: number) => ({ name: null, rate, employerRate: 1.55 });
+
 describe("forecast", () => {
   const profile = (changes: Partial<ItalianProfile>): ItalianProfile => ({
     country: "it",
     ral: 42_000,
     salaries: 14,
-    fonteRate: 0,
+    fund: fund(0),
     place: null,
     ...changes,
   });
@@ -129,7 +132,7 @@ describe("forecast", () => {
     expect(payslips[0]?.taxable).toBe(30_000);
     expect(profileOf(payslips)).toMatchObject({
       ral: 14_000,
-      fonteRate: 2,
+      fund: { name: "Fon.Te.", rate: 2 },
       place: { id: "MILANO;MI" },
     });
   });
@@ -154,8 +157,44 @@ describe("forecast", () => {
     expect(months.every((slip) => slip.computedNet === slip.net)).toBe(true);
   });
 
-  test("taxes Fon.Te. once it's over the limit", () => {
-    const months = forecast(payslips, profile({ ral: 75_000, fonteRate: 10 }));
+  test("goes on with the payslip's own fund, and its employer's share", () => {
+    const paidTo = (...lines: Parameters<typeof zucchetti>[0]["lines"]) => {
+      const known = read(
+        [zucchetti({ month: "Dicembre 2026", lines: [pay("2.000,00"), ...lines], net: "0,00" })],
+        [],
+      ).payslips;
+      const planned = profileOf(known);
+      if (planned?.country !== "it") throw new Error("no profile");
+      return { known, planned };
+    };
+    const { known, planned } = paidTo(
+      { ...at("Contr. COMETA su retr.TFR", "24,00", "deduction"), extra: ["1,20000 %"] },
+      { ...at("Contr. COMETA su retr.TFR C/Ditta", "( 44,00 )", "pay"), extra: ["2,20000 %"] },
+    );
+    expect(planned.fund).toEqual({ name: "Cometa", rate: 1.2, employerRate: 2.2 });
+    const [january] = forecast(known, { ...planned, ral: 28_000 }, 1);
+    expect(january?.items.map(({ amount, label }) => [label, amount])).toEqual(
+      expect.arrayContaining([
+        ["Cometa", -28],
+        ["Cometa, quota dell'azienda", 51.33],
+        ["TFR a Cometa", 161.17],
+      ]),
+    );
+    expect(known.flatMap((slip) => brief(slip).taken).map(({ name }) => name)).toEqual(["Cometa"]);
+
+    // Without printed rates, they come from the amounts.
+    const bare = paidTo(
+      at("Contributo COMETA c/dip", "24,00", "deduction"),
+      at("Contributo COMETA c/ditta", "( 44,00 )", "pay"),
+    );
+    expect(bare.planned.fund).toEqual({ name: "Cometa", rate: 1.2, employerRate: 2.2 });
+    // With only the TFR, nothing tells what the employer would add.
+    const tfr = paidTo(at("T.F.R. trasferito COMETA", "( 140,00 )", "deduction"));
+    expect(tfr.planned.fund).toEqual({ name: "Cometa", rate: 0, employerRate: 1.55 });
+  });
+
+  test("taxes the pension fund once it's over the limit", () => {
+    const months = forecast(payslips, profile({ ral: 75_000, fund: fund(10) }));
     const tax = months.map((slip) => -total(slip, "irpef"));
     expect(tax[6]).toBe(tax[0] ?? 0);
     expect(tax[7]).toBeGreaterThan(tax[6] ?? 0);
@@ -170,7 +209,7 @@ describe("forecast", () => {
       ral * (1 + 0.2963333 + 0.004) + 14.3 * 12 + ral / 13.5 - ral * 0.005;
     expect(spent({ ral: 42_000 })).toBeCloseTo(cost(42_000), 1);
     // The company's 1.55% costs a tenth more.
-    expect(spent({ ral: 42_000, fonteRate: 2 })).toBeCloseTo(cost(42_000) + 651 * 1.1, 1);
+    expect(spent({ ral: 42_000, fund: fund(2) })).toBeCloseTo(cost(42_000) + 651 * 1.1, 1);
     // Over the ceiling the company pays no more for the pension, until January.
     const without = (over: number) => cost(240_000) - over * 0.2381;
     expect(spent({ ral: 240_000 })).toBeCloseTo(without(240_000 - 122_295), 1);
@@ -197,15 +236,15 @@ describe("the plan on screen", () => {
     State.planned({ ...model, plan: { ...model.plan, ...changes } });
 
   test("changes only with sensible values", () => {
-    expect(plan({})).toMatchObject({ changed: false, wrong: { ral: false, fonte: false } });
-    expect(plan({ ral: "50.000", fonte: "2,5" })).toMatchObject({
+    expect(plan({})).toMatchObject({ changed: false, wrong: { ral: false, fundRate: false } });
+    expect(plan({ ral: "50.000", fundRate: "2,5" })).toMatchObject({
       changed: true,
-      profile: { ral: 50_000, fonteRate: 2.5 },
+      profile: { ral: 50_000, fund: { rate: 2.5 } },
     });
-    expect(plan({ ral: "", fonte: "90" })).toMatchObject({
+    expect(plan({ ral: "", fundRate: "90" })).toMatchObject({
       changed: false,
-      wrong: { ral: true, fonte: true },
-      profile: { ral: 14_000, fonteRate: 2 },
+      wrong: { ral: true, fundRate: true },
+      profile: { ral: 14_000, fund: { rate: 2 } },
     });
     expect(plan({ town: "ROMA;RM" })).toMatchObject({ changed: true });
   });

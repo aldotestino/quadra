@@ -117,6 +117,8 @@ interface SapOptions {
   readonly taxes: string;
   readonly settlement?: string;
   readonly tfrTax?: string;
+  /** What the employee, the employer and the TFR give to a pension fund, and what is taken. */
+  readonly pension?: readonly [string, string, string, string];
   readonly regional?: string;
   readonly rounding?: readonly [string, string];
   /** Holiday hours left, or null when that row is empty. */
@@ -133,7 +135,14 @@ export const sap = (options: SapOptions): Document => {
     cells(["V M", 27], ["1.000,00", 71], [options.inps, 141]),
     cells(["D C", 27], [options.inps, 480]),
     cells(["Prev.Comp.C/Dip Prev.Comp.C/Az.", 167], ["Irpef TFR/Antic", 419]),
-    cells(["P M", 27], [options.tfrTax, 409]),
+    cells(
+      ["P M", 27],
+      [options.pension?.[0], 97],
+      [options.pension?.[1], 167],
+      [options.pension?.[2], 243],
+      [options.tfrTax, 409],
+    ),
+    cells(["C A", 27], [options.pension?.[3], 480]),
     cells(["Imp. IRPEF", 75], ["Irpef Lorda", 132], ["IRPEF Netta", 331]),
     cells(["I M", 27], ["900,00", 75], [options.tax, 326], ["FISCALI", 462]),
     // A long amount touches the name of its row.

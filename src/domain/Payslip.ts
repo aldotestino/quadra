@@ -8,13 +8,13 @@ export const Category = Schema.Literals([
   "tfr",
   "bonus",
   "social",
-  "fonte",
+  "fund",
   "irpef",
   "yearEnd",
   "local",
   "tax730",
   "other",
-  // Paid by the employer to Fon.Te., so not part of the net.
+  // Paid by the employer to the pension fund, so not part of the net.
   "memoEmployer",
   "memoTfr",
 ]);
@@ -30,6 +30,16 @@ export const Item = Schema.Struct({
   y: Schema.Number,
 });
 export type Item = typeof Item.Type;
+
+/** A payslip's pension fund. The shares are percentages, null when they aren't printed. */
+export const Fund = Schema.Struct({
+  /** Null when the payslip doesn't name it. */
+  name: Schema.NullOr(Schema.String),
+  /** What the employee pays. */
+  rate: Schema.NullOr(Schema.Number),
+  employerRate: Schema.NullOr(Schema.Number),
+});
+export type Fund = typeof Fund.Type;
 
 /** Whose rules a payslip follows. */
 export const Country = Schema.Literals(["it", "es"]);
@@ -69,8 +79,8 @@ export const Payslip = Schema.Struct({
   salaries: Schema.NullOr(Schema.Number),
   /** Holiday hours left. */
   leave: Schema.NullOr(Schema.Number),
-  /** The employee's Fon.Te. contribution, in percent. */
-  fonteRate: Schema.NullOr(Schema.Number),
+  /** Null when nothing goes to a pension fund. */
+  fund: Schema.NullOr(Fund),
   /** Income subject to IRPEF since January. Teamsystem's payslips don't have it. */
   taxable: Schema.NullOr(Schema.Number),
   /** The income tax rate, in percent, where a single one covers the whole pay. */

@@ -28,6 +28,7 @@ const slipOf = (document: Document): Payslip => {
   if (slip === undefined) throw new Error("not a payslip");
   return slip;
 };
+const NO_FUND = { name: null, rate: 0, employerRate: 0 };
 const linesOf = (slip: Payslip) =>
   slip.items.map(({ amount, category, label }) => [category, label, amount]);
 
@@ -80,6 +81,26 @@ describe("SAP's layout", () => {
     ]);
     // A few cents aren't worth a line of their own.
     expect(brief(slip).added.map(({ name }) => name)).toEqual(["Stipendio", "Bonus fiscali"]);
+  });
+
+  test("reads what goes to a pension fund from its box", () => {
+    const funded = {
+      ...month,
+      pension: ["20,00", "22,00", "60,00", "20,00"],
+      net: "804,00",
+    } as const;
+    const slip = slipOf(sap(funded));
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], fund: { name: null, rate: null } });
+    expect(linesOf(slip)).toEqual(
+      expect.arrayContaining([
+        ["fund", "Previdenza complementare", -20],
+        ["memoEmployer", "Previdenza complementare, quota dell'azienda", 22],
+        ["memoTfr", "TFR alla previdenza complementare", 60],
+      ]),
+    );
+    // Something else is in the total too, so it's left to check.
+    const other = slipOf(sap({ ...funded, pension: ["20,00", "22,00", "60,00", "25,00"] }));
+    expect(other.unknown).toEqual(["Trattenute fondi"]);
   });
 
   test("reads the last payslip of a job", () => {
@@ -192,6 +213,74 @@ describe("lines", () => {
     expect(left()).toBeNull();
   });
 
+  test("reads any pension fund, and who pays what", () => {
+    const fundLines = (...lines: ReadonlyArray<ReturnType<typeof item>>) => {
+      const slip = slipOf(
+        zucchetti({ month: "Marzo 2027", lines: [pay("1.000,00"), ...lines], net: "0,00" }),
+      );
+      const [, ...items] = slip.items;
+      return { items: items.map(({ category }) => category), fund: slip.fund, slip };
+    };
+    const own = (label: string) => fundLines(item("Z20003", label, "10,00", "deduction"));
+    const given = (label: string) => fundLines(item("Z20003", label, "( 10,00 )", "pay"));
+
+    expect(own("Contr. vol. COMETA su retr.TFR")).toMatchObject({
+      items: ["fund"],
+      fund: { name: "Cometa" },
+    });
+    expect(own("Contributo FONCHIM").fund?.name).toBe("Fonchim");
+    expect(own("CTR C/DIPE SOLIDARIETA' VENETO").fund?.name).toBe("Solidarietà Veneto");
+    // One that isn't named, or isn't known.
+    for (const label of [
+      "Contr. FONDO PENSIONE APERTO",
+      "Prev. complementare c/dip",
+      "Contr. vol. ESEMPIO su retr.TFR",
+    ]) {
+      expect(own(label)).toMatchObject({ items: ["fund"], fund: { name: null } });
+    }
+    expect(given("Contributo COMETA c/ditta").items).toEqual(["memoEmployer"]);
+    expect(given("Quota azienda fondo pensione").items).toEqual(["memoEmployer"]);
+    expect(given("T.F.R. trasferito COMETA").items).toEqual(["memoTfr"]);
+    expect(given("TFR a fondo pensione").items).toEqual(["memoTfr"]);
+    expect(given("TFR - Fondo aperto").items).toEqual(["memoTfr"]);
+
+    // It may be a pension fund or not, so it's left to check.
+    const unclear = own("Contributo ESEMPIO PREVIDENZA");
+    expect(unclear).toMatchObject({ items: ["other"], fund: null });
+    expect(unclear.slip.unknown).toHaveLength(1);
+  });
+
+  test("doesn't take other lines for a pension fund", () => {
+    const categoryOf = (label: string, amount = "10,00") =>
+      slipOf(
+        zucchetti({
+          month: "Marzo 2027",
+          lines: [item("Z20003", label, amount, "deduction")],
+          net: "0,00",
+        }),
+      ).items[0]?.category;
+    // Towns.
+    for (const town of ["FONTE", "FONTE NUOVA", "ARCO"]) {
+      expect(categoryOf(`Addizionale comunale 2026 ${town}`)).toBe("local");
+    }
+    expect(categoryOf("Contributo fondo pensioni INPS")).toBe("social");
+    expect(categoryOf("Contributo fondo pens. lav. dip.")).toBe("social");
+    expect(categoryOf("Ritenuta alla fonte")).toBe("other");
+    // The TFR that INPS keeps, and what the employer pays to INPS for the fund.
+    expect(categoryOf("T.F.R. trasferito Tesoreria INPS", "( 10,00 )")).toBeUndefined();
+    expect(categoryOf("Contr. solidarieta 10% COMETA c/ditta", "( 10,00 )")).toBeUndefined();
+  });
+
+  test("tells a contribution from what the fund already has of the TFR", () => {
+    const kept = item("ZP8138", "Trattenuta fondo pensione", "50,00", "deduction");
+    const slip = (...lines: ReadonlyArray<typeof kept>) =>
+      slipOf(zucchetti({ month: "Marzo 2027", lines: [...lines, kept], net: "0,00" }));
+    expect(slip(pay("1.000,00"))).toMatchObject({ fund: { name: null } });
+    const last = slip(item("ZP8130", "TFR liquidato", "900,00", "pay"));
+    expect(last.fund).toBeNull();
+    expect(total(last, "tfr")).toBe(850);
+  });
+
   test("reads Fon.Te. in Teamsystem's payslips", () => {
     const slip = slipOf(
       teamsystem({
@@ -210,7 +299,7 @@ describe("lines", () => {
     expect(slip).toMatchObject({ reconciles: true, unknown: [] });
     expect(slip.items.map(({ amount, category }) => [category, amount])).toEqual([
       ["pay", 1000],
-      ["fonte", -100],
+      ["fund", -100],
       ["memoEmployer", 15],
       ["memoTfr", 70],
       ["bonus", -50],
@@ -360,7 +449,7 @@ describe("the forecast after a change of job", () => {
       country: "it",
       ral: 28_000,
       salaries: 14,
-      fonteRate: 0,
+      fund: NO_FUND,
       place: null,
     } as const;
     const [december] = forecast(payslips, profile, 1);
@@ -381,7 +470,7 @@ describe("the forecast after a change of job", () => {
       [month("Dicembre 2026", OLD, "24.000,00"), month("Gennaio 2027", NEW, "2.000,00")],
       [],
     );
-    const profile = { country: "it", ral: 28_000, salaries: 14, fonteRate: 0, place } as const;
+    const profile = { country: "it", ral: 28_000, salaries: 14, fund: NO_FUND, place } as const;
     const local = forecast(payslips, profile, 12).map((slip) => 0 - total(slip, "local"));
     // From February to December, then January, when the new job's own begin.
     expect(local.slice(0, 11)).toEqual(Array(11).fill(0));
@@ -420,7 +509,7 @@ test("the forecast counts a settlement that was already paid", () => {
       ...(settlement !== undefined && { settlement }),
       net: "0,00",
     });
-  const profile = { country: "it", ral: 39_000, salaries: 13, fonteRate: 0, place: null } as const;
+  const profile = { country: "it", ral: 39_000, salaries: 13, fund: NO_FUND, place: null } as const;
   const december = (document: ReturnType<typeof november>) => {
     const { payslips } = read([document], []);
     const [slip] = forecast(payslips, profile, 1);

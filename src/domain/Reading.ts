@@ -13,7 +13,7 @@ export type Reading = Pick<
   | "ral"
   | "salaries"
   | "leave"
-  | "fonteRate"
+  | "fund"
   | "taxable"
   | "taxRate"
 >;

@@ -111,9 +111,10 @@ The company's cost is the salary with the employer's contributions and accident 
 for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates are those
 of a large company in the "terziario".
 
-- Italy: contributions, IRPEF with the December settlement, the Fon.Te. deductible limit,
-  and the regional and municipal surtaxes. The salary, the Fon.Te. rate and the town can
-  change.
+- Italy: contributions, IRPEF with the December settlement, the deductible limit of pension
+  funds, and the regional and municipal surtaxes. The salary, what goes to the fund and the
+  town can change. The employer's share is the one on the payslip or, without a fund,
+  Fon.Te.'s 1.55%.
 - Spain: contributions with their cap and the "cotización de solidaridad", and IRPF. The
   salary and the tax regime can change: the ordinary one, or the 24% of the Beckham law
   ("régimen de impatriados"), which is recognised from the rate on the payslip. Children
@@ -140,7 +141,7 @@ buste-paga show 2026-12-2                # the month's second payslip
 buste-paga compare 2026-12 --with 2025-12
 buste-paga years                         # every year's totals
 buste-paga years 2026                    # one year, by employer
-buste-paga fonte                         # pension fund against the deductible limit
+buste-paga fund                          # pension fund against the deductible limit
 buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
 buste-paga sync                          # download new payslips from Deel
 buste-paga deel                          # check what `sync` needs
@@ -164,6 +165,10 @@ A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
 `src/domain/Spain.ts`. SAP's layout, whose taxes are in boxes instead of lines, is in
 `src/domain/Sap.ts`.
+
+Any Italian pension fund is read, from the lines that name one or say "fondo pensione" or
+"previdenza complementare". `src/domain/Funds.ts` has the names the app knows; the others
+show as "Fondo pensione".
 
 Another country needs a file that reads its payslips, a line in `src/domain/Parse.ts`, its
 words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type

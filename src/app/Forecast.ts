@@ -1,10 +1,11 @@
-import { fonte, lastMonths, netOf } from "../domain/Analysis.ts";
+import { fundYear, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { costTotal, netTotal, type Profile } from "../domain/Forecast.ts";
 import { type ItalianProfile, paydays, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
+import { toFund } from "../domain/Funds.ts";
 import { Country, monthsIn } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
@@ -123,7 +124,7 @@ const ELSEWHERE = "Per l'altro Paese i conti sono quelli di chi ci lavora già d
 const COST =
   "Il costo per l'azienda è una stima: stipendio, contributi, assicurazione per un lavoro d'ufficio e, in Italia, TFR e quota dell'azienda al fondo pensione.";
 const SAVED =
-  "La tua quota Fon.Te. abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
+  "La tua quota al fondo pensione abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
 
 /** What only the Italian side of a comparison has. */
 const tfrNote = (own: Profile, profile: Profile) => {
@@ -188,7 +189,7 @@ const italianFields = (
   theme: Theme,
   model: Model,
   { months, own, wrong }: Planned,
-  { fonteRate, place }: ItalianProfile,
+  { fund, place }: ItalianProfile,
 ) => {
   const { search } = model.plan;
   const found = search === null ? [] : searchPlaces(search);
@@ -197,7 +198,7 @@ const italianFields = (
   // The next year in full, unless the forecast has only part of it. In another country
   // every year is the same, so any 12 months make one.
   const year = last === undefined || last.month === 12 ? (last?.year ?? 0) : last.year - 1;
-  const paid = fonte(
+  const paid = fundYear(
     elsewhere ? months.map((slip) => ({ ...slip, year })) : [...model.payslips, ...months],
     year,
   );
@@ -207,20 +208,23 @@ const italianFields = (
   return {
     fields: [
       field(h, theme, {
-        name: "La tua quota Fon.Te.",
-        value: model.plan.fonte ?? number(fonteRate),
+        name:
+          fund.name === null
+            ? "La tua quota al fondo pensione"
+            : `La tua quota ${toFund(fund.name)}`,
+        value: model.plan.fundRate ?? number(fund.rate),
         unit: "%",
-        note: wrong.fonte
+        note: wrong.fundRate
           ? "Scrivi una percentuale da 0 a 50."
-          : fonteRate === 0
+          : fund.rate === 0
             ? "Nessun versamento, nemmeno dall'azienda"
             : overSlip === undefined
               ? `Sotto il limite deducibile di ${euroRounded(paid.limit)}`
               : elsewhere
                 ? `Oltre il limite deducibile di ${euroRounded(paid.limit)}`
                 : `Oltre il limite deducibile da ${monthName(overSlip)}`,
-        wrong: wrong.fonte,
-        change: (text) => Message.EditedFonte({ text }),
+        wrong: wrong.fundRate,
+        change: (text) => Message.EditedFundRate({ text }),
       }),
       field(h, theme, {
         name: "Dove abiti",
@@ -303,7 +307,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const elsewhere = profile.country !== own.country;
   const notes = [
     ...(elsewhere ? [ELSEWHERE] : []),
-    ...(elsewhere && profile.country === "it" && profile.fonteRate > 0 ? [SAVED] : []),
+    ...(elsewhere && profile.country === "it" && profile.fund.rate > 0 ? [SAVED] : []),
     ...(elsewhere ? [tfrNote(own, profile)] : []),
     ...NOTES[profile.country],
     COST,

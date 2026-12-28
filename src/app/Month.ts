@@ -1,6 +1,7 @@
 import { categoriesOf, causeOf, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
 import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
+import { toFund } from "../domain/Funds.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
 import { groupColor, groupDot, waterfall } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
@@ -176,10 +177,13 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   );
 };
 
-const MEMO = [
-  ["memoEmployer", "Versato a Fon.Te. dall'azienda (non nel netto)"],
-  ["memoTfr", "TFR a Fon.Te. (non nel netto)"],
-] as const;
+const memos = ({ fund }: Payslip) => {
+  const to = toFund(fund?.name ?? null);
+  return [
+    ["memoEmployer", `Versato ${to} dall'azienda (non nel netto)`],
+    ["memoTfr", `TFR ${to} (non nel netto)`],
+  ] as const;
+};
 
 const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   const row = (item: Item, index: number) => {
@@ -224,7 +228,7 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
       gap: space.parts,
     })
     .children(
-      ...[...categoriesOf([slip]), ...MEMO].map(([category, name]) => {
+      ...[...categoriesOf([slip]), ...memos(slip)].map(([category, name]) => {
         const items = slip.items.flatMap((item, index) =>
           item.category === category ? [row(item, index)] : [],
         );

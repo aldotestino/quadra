@@ -81,7 +81,8 @@ export const Plan = Schema.Struct({
   ral: Schema.NullOr(Schema.String),
   /** What the other country's job has in common with today's. Null is the salary. */
   keeps: Schema.NullOr(Schema.Literals(["cost"])),
-  fonte: Schema.NullOr(Schema.String),
+  /** What the employee pays to the pension fund, in percent. */
+  fundRate: Schema.NullOr(Schema.String),
   /** The town, by the ID it has in `Places.ts`. */
   town: Schema.NullOr(Schema.String),
   /** What is being typed to look for a town. */
@@ -94,7 +95,7 @@ export const NO_PLAN: Plan = {
   country: null,
   ral: null,
   keeps: null,
-  fonte: null,
+  fundRate: null,
   town: null,
   search: null,
   regime: null,
@@ -270,7 +271,7 @@ export const Message = UiSchema.TaggedEnum({
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
   ChoseKeeps: { keeps: Plan.fields.keeps },
-  EditedFonte: { text: Schema.String },
+  EditedFundRate: { text: Schema.String },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },
   ChoseRegime: { regime: Regime },

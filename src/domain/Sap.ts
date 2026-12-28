@@ -46,6 +46,9 @@ type Cell = ReturnType<typeof cell>;
 const SUBTOTAL = [440, 485] as const;
 const NET_TAX = [290, 340] as const;
 const TFR_TAX = [380, 425] as const;
+/** What goes to a pension fund, which isn't named: no example has any of these yet. The
+ * edges are those of the columns' names. */
+const FUND = { employee: [30, 100], employer: [100, 172], tfr: [172, 245] } as const;
 /** Their group already says that they are surtaxes. */
 const SURTAXES = [
   ["Regionale, anno prima", 40, 80],
@@ -80,20 +83,28 @@ const boxes = (document: Document): ReadonlyArray<Part> => {
     settled !== undefined &&
     Math.abs(rest.amount) === Math.abs(settled.amount);
 
+  // The month's share is the whole deduction, or something else is in there too.
+  const paid = (edges: readonly [number, number]) => cell(only(funds(document), "M"), ...edges);
+  const held = cell(funds(document), ...SUBTOTAL);
+  const isFund = held !== undefined && held.amount === paid(FUND.employee)?.amount;
+
   const rounding = box(document, /ARR\.MESE PREC/, /^SPETT\./);
+  const given = (category: Category, label: string, found: Cell) =>
+    taken(category, label, found).map((part) => ({ ...part, amount: -part.amount }));
   const rounded = (label: string, from: number, to: number) =>
-    taken("other", label, cell(rounding, from, to)).map((part) => ({
-      ...part,
-      amount: -part.amount,
-    }));
+    given("other", label, cell(rounding, from, to));
 
   return [
     ...taken("social", "Contributi INPS", cell(contributions(document), ...SUBTOTAL)),
-    ...taken(undefined, "Trattenute fondi", cell(funds(document), ...SUBTOTAL)),
+    ...(isFund
+      ? taken("fund", "Previdenza complementare", held)
+      : taken(undefined, "Trattenute fondi", held)),
     ...taxes,
     ...(isSettlement
       ? taken("yearEnd", "Conguaglio IRPEF", { ...rest, page: settled.page, y: settled.y })
       : taken(undefined, "Altre trattenute fiscali", rest)),
+    ...given("memoEmployer", "Previdenza complementare, quota dell'azienda", paid(FUND.employer)),
+    ...given("memoTfr", "TFR alla previdenza complementare", paid(FUND.tfr)),
     ...rounded("Arrotondamento del mese prima", 440, 485),
     ...rounded("Arrotondamento del mese", 485, 545),
   ];

@@ -70,19 +70,19 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
  * number counts as no change. */
 export const planned = (model: Model) => {
   const { payslips } = model;
-  const { country, fonte, keeps, ral, regime, town } = model.plan;
+  const { country, fundRate, keeps, ral, regime, town } = model.plan;
   const own = profileOf(payslips);
   /** What the payslips say, in the chosen country. */
   const start = profileOf(payslips, country ?? own?.country);
   if (own === undefined || start === undefined) return undefined;
   const salary = typed(ral, 1_000_000, false);
-  const rate = typed(fonte, 50, true);
+  const rate = typed(fundRate, 50, true);
   const chosen: Profile =
     start.country === "it"
       ? {
           ...start,
           ral: salary ?? start.ral,
-          fonteRate: rate ?? start.fonteRate,
+          fund: { ...start.fund, rate: rate ?? start.fund.rate },
           place: (town === null ? undefined : placeById(town)) ?? start.place,
         }
       : { ...start, ral: salary ?? start.ral, regime: regime ?? start.regime };
@@ -97,7 +97,7 @@ export const planned = (model: Model) => {
     changed: !sameProfile(profile, own),
     wrong: {
       ral: ral !== null && salary === undefined,
-      fonte: profile.country === "it" && fonte !== null && rate === undefined,
+      fundRate: profile.country === "it" && fundRate !== null && rate === undefined,
     },
     months: forecast(payslips, profile),
     unchanged,

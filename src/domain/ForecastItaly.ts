@@ -1,11 +1,21 @@
-import { fonteLimit, total } from "./Analysis.ts";
+import { deductibleLimit, total } from "./Analysis.ts";
 import { type After, type Expected, expected, monthAfter } from "./Expected.ts";
+import { fundTitle, toFund } from "./Funds.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
 import { monthsIn, type Payslip, round, salaried, sameEmployer, sum } from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
 // The rules are those of 2026, for an employee under the Terziario contract in a
 // company with more than 200 people. Next year's may differ.
+
+/** A pension fund, with the shares of the gross salary that go to it, in percent. */
+export interface PlannedFund {
+  /** Null when the payslips don't name one. */
+  readonly name: string | null;
+  readonly rate: number;
+  /** Only paid when the employee pays too. */
+  readonly employerRate: number;
+}
 
 export interface ItalianProfile {
   readonly country: "it";
@@ -14,8 +24,7 @@ export interface ItalianProfile {
   /** How many salaries it's made of. The two after the 12th are paid a bit every month,
    * and a single one in December. */
   readonly salaries: number;
-  /** The employee's Fon.Te. contribution, in percent. */
-  readonly fonteRate: number;
+  readonly fund: PlannedFund;
   /** Null when no payslip names a town yet: then there are no surtaxes. */
   readonly place: Place | null;
 }
@@ -29,7 +38,9 @@ const CEILING = 122_295;
 /** CIGS and FIS. */
 const FUNDS = 0.003 + 0.0026667;
 const EST = 2;
-const FONTE_EMPLOYER = 0.0155;
+/** What the employer gives to Fon.Te., the fund of the "terziario", in percent. It's for
+ * payslips that don't tell another fund's share. */
+const EMPLOYER_RATE = 1.55;
 /** The employer's IVS, up to the ceiling: 33% less the employee's. */
 const EMPLOYER_IVS = 0.2381;
 /** The employer's other contributions, in the "terziario": NASpI, illness, maternity,
@@ -98,7 +109,7 @@ const named = (slips: ReadonlyArray<Payslip>, pattern: RegExp) =>
   );
 
 const incomeOf = (slips: ReadonlyArray<Payslip>) =>
-  sum(slips.map((slip) => total(slip, "pay", "holiday", "social", "fonte")));
+  sum(slips.map((slip) => total(slip, "pay", "holiday", "social", "fund")));
 
 /** The year's income subject to IRPEF so far, as printed or nearly so. */
 const taxableOf = (slips: ReadonlyArray<Payslip>) => slips.at(-1)?.taxable ?? incomeOf(slips);
@@ -126,12 +137,29 @@ export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
   return town === undefined ? null : (placeNamed(town, last("regionale") ?? "") ?? null);
 };
 
+/** The fund on the last payslip. Shares that aren't printed come from the amounts. */
+const plannedFund = (last: Payslip | undefined): PlannedFund => {
+  if (last === undefined || last.fund === null) {
+    return { name: null, rate: 0, employerRate: EMPLOYER_RATE };
+  }
+  const { employerRate, name, rate } = last.fund;
+  const pay = total(last, "pay");
+  const shareOf = (amount: number) => (pay > 0 ? Math.max(0, round((amount / pay) * 100)) : 0);
+  const own = rate ?? shareOf(-total(last, "fund"));
+  return {
+    name,
+    rate: own,
+    employerRate:
+      own === 0 ? EMPLOYER_RATE : (employerRate ?? shareOf(total(last, "memoEmployer"))),
+  };
+};
+
 /** What the last Italian payslips say, if any. */
 export const italianProfile = (ral: number, payslips: ReadonlyArray<Payslip>): ItalianProfile => ({
   country: "it",
   ral,
   salaries: salaried(payslips)?.salaries ?? SALARIES_PER_YEAR,
-  fonteRate: payslips.at(-1)?.fonteRate ?? 0,
+  fund: plannedFund(payslips.at(-1)),
   place: placeOf(payslips),
 });
 
@@ -151,11 +179,12 @@ interface Year {
   readonly extra: number;
   readonly taxable: number;
   readonly tax: number;
-  readonly fonte: number;
+  /** What went to the pension fund, without the TFR. */
+  readonly fund: number;
   readonly advance: number;
 }
 
-const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fonte: 0, advance: 0 };
+const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fund: 0, advance: 0 };
 
 const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
   months: monthsIn(slips),
@@ -163,7 +192,7 @@ const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
   extra: -named(slips, /IVS agg/i),
   taxable: taxableOf(slips),
   tax: -named(slips, /Ritenute IRPEF|IRPEF netta(?! TFR)|Conguaglio IRPEF/i),
-  fonte: sum(slips.map((slip) => total(slip, "memoEmployer") - total(slip, "fonte"))),
+  fund: sum(slips.map((slip) => total(slip, "memoEmployer") - total(slip, "fund"))),
   advance: -named(slips, /^Acconto addiz/i),
 });
 
@@ -176,7 +205,7 @@ export const forecastItaly = (
   months: number,
 ): ReadonlyArray<Expected> => {
   const last = payslips.at(-1);
-  const { fonteRate, place, ral, salaries } = profile;
+  const { fund, place, ral, salaries } = profile;
   const inYear = (year: number) => (last === undefined ? [] : countedBy(last, payslips, year));
   // Without a former employer's payslips: it takes all of its surtaxes, the current
   // year's too, with the last one. The new employer has nothing left to take for them.
@@ -212,19 +241,19 @@ export const forecastItaly = (
     }
     const social = round(pensionable * IVS + extra + base * FUNDS + EST);
 
-    const own = round((gross * fonteRate) / 100);
-    const employer = fonteRate > 0 ? round(gross * FONTE_EMPLOYER) : 0;
-    const tfr = fonteRate > 0 ? round(tfrOn(gross, base)) : 0;
+    const own = round((gross * fund.rate) / 100);
+    const employer = fund.rate > 0 ? round((gross * fund.employerRate) / 100) : 0;
+    const tfr = fund.rate > 0 ? round(tfrOn(gross, base)) : 0;
     const cost =
       gross +
       Math.min(gross, Math.max(0, CEILING - year.gross)) * EMPLOYER_IVS +
       gross * (EMPLOYER_OTHERS - TFR_RELIEF + INAIL) +
       (EST_EMPLOYER + employer) * (1 + FUNDS_LEVY) +
       tfrOn(gross);
-    const paid = year.fonte + own + employer;
-    const limit = fonteLimit(calendar);
+    const paid = year.fund + own + employer;
+    const limit = deductibleLimit(calendar);
     // Over the limit both shares are taxed, the employer's too.
-    const over = Math.max(0, paid - limit) - Math.max(0, year.fonte - limit);
+    const over = Math.max(0, paid - limit) - Math.max(0, year.fund - limit);
 
     const taxable = gross - social - own + over;
     const left = 13 - month + (spread || month === 12 ? 0 : salaries - 12);
@@ -258,7 +287,7 @@ export const forecastItaly = (
       extra: year.extra + extra,
       taxable: year.taxable + taxable,
       tax: year.tax + tax,
-      fonte: paid,
+      fund: paid,
       advance: year.advance + advance,
     };
 
@@ -269,7 +298,7 @@ export const forecastItaly = (
         month,
         ral,
         salaries,
-        fonteRate: fonteRate === 0 ? null : fonteRate,
+        fund: fund.rate === 0 ? null : fund,
         taxable: round(year.taxable),
         cost,
       },
@@ -278,12 +307,12 @@ export const forecastItaly = (
         ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - monthly],
         ["bonus", "Bonus fiscali", bonus(income) * days],
         ["social", "Contributi INPS e fondo EST", -social],
-        ["fonte", "Fon.Te.", -own],
+        ["fund", fundTitle(fund.name), -own],
         ["irpef", "IRPEF", -tax],
         ["yearEnd", "Conguaglio IRPEF", -settled],
         ["local", "Addizionali", -local],
-        ["memoEmployer", "Fon.Te., quota dell'azienda", employer],
-        ["memoTfr", "TFR a Fon.Te.", tfr],
+        ["memoEmployer", `${fundTitle(fund.name)}, quota dell'azienda`, employer],
+        ["memoTfr", `TFR ${toFund(fund.name)}`, tfr],
       ],
     );
   });
