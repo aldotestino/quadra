@@ -1,6 +1,7 @@
 import { categoriesOf, causeOf, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
 import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
+import { against, SMALL } from "../domain/Foreseen.ts";
 import { toFund } from "../domain/Funds.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
 import { groupColor, groupDot, waterfall } from "./Charts.ts";
@@ -28,32 +29,40 @@ const onScaled = receive(Schema.Number, (scale) => Message.Scaled({ scale }));
 const onTurned = receive(Schema.Number, (page) => Message.ReachedPage({ page }));
 const onPinched = receive(Schema.Number, (delta) => Message.Pinched({ delta }));
 
+/** A line of a table: a name, three amounts, and the color of its group. */
+const line = (
+  h: H,
+  theme: Theme,
+  [name, ...amounts]: readonly [string, string, string, string],
+  group?: string,
+) =>
+  h.row
+    .style({ py: 8, border_t: 1, border_color: theme.line })
+    .children(
+      group === undefined
+        ? cell(h, name)
+        : h.row
+            .style({ flex_1: true, min_w: 0, gap: 8 })
+            .children(groupDot(h, theme, group), h.div.children(name)),
+      ...amounts.map((amount) => cell(h, amount, COLUMN)),
+    );
+
+const titles = (h: H, theme: Theme, names: readonly [string, string, string, string]) =>
+  line(h, theme, names).style({
+    border_t: 0,
+    pt: 0,
+    font_medium: true,
+    text_color: theme.muted,
+  });
+
 const lines = (h: H, theme: Theme, a: Payslip, b: Payslip) => {
   const { changes, effect } = compare(a, b);
-  const line = (name: string, before: string, after: string, change: string, group?: string) =>
-    h.row
-      .style({ py: 8, border_t: 1, border_color: theme.line })
-      .children(
-        group === undefined
-          ? cell(h, name)
-          : h.row
-              .style({ flex_1: true, min_w: 0, gap: 8 })
-              .children(groupDot(h, theme, group), h.div.children(name)),
-        cell(h, before, COLUMN),
-        cell(h, after, COLUMN),
-        cell(h, change, COLUMN),
-      );
   const amount = (slip: Payslip, category: string, label: string) => {
     const found = slip.items.filter((item) => item.category === category && item.label === label);
     return found.length === 0 ? "–" : euro(sum(found.map((item) => item.amount)));
   };
   return h.column.style({ text_size: 13 }).children(
-    line("Voce", monthTitle(a), monthTitle(b), "Effetto sul netto").style({
-      border_t: 0,
-      pt: 0,
-      font_medium: true,
-      text_color: theme.muted,
-    }),
+    titles(h, theme, ["Voce", monthTitle(a), monthTitle(b), "Effetto sul netto"]),
     ...changes.flatMap((change) => {
       const labels = new Set(
         [...a.items, ...b.items]
@@ -62,26 +71,97 @@ const lines = (h: H, theme: Theme, a: Payslip, b: Payslip) => {
       );
       return [
         line(
-          change.label,
-          euro(change.before),
-          euro(change.after),
-          change.effect === 0 ? "–" : euroSigned(change.effect),
+          h,
+          theme,
+          [
+            change.label,
+            euro(change.before),
+            euro(change.after),
+            change.effect === 0 ? "–" : euroSigned(change.effect),
+          ],
           change.category,
         ).style({ font_medium: true }),
         ...[...labels].map((label) =>
-          line(
+          line(h, theme, [
             label,
             amount(a, change.category, label),
             amount(b, change.category, label),
             "",
-          ).style({ border_t: 0, pt: 0, pb: 6, pl: 16, ...small, text_color: theme.muted }),
+          ]).style({ border_t: 0, pt: 0, pb: 6, pl: 16, ...small, text_color: theme.muted }),
         ),
       ];
     }),
-    line("Netto", euro(netOf(a)), euro(netOf(b)), euroSigned(effect), "net").style({
+    line(h, theme, ["Netto", euro(netOf(a)), euro(netOf(b)), euroSigned(effect)], "net").style({
       font_semibold: true,
       pb: 0,
     }),
+  );
+};
+
+/** A title over two nets, and how far apart they are. */
+const passage = (h: H, theme: Theme, title: string, nets: string, effect: number | null) =>
+  h.column
+    .style({ gap: 3 })
+    .children(
+      h.div.style({ text_size: 15, line_height: "20px", font_semibold: true }).children(title),
+      h.row
+        .style({ gap: 6, text_size: 13, text_color: theme.muted })
+        .children(
+          nets,
+          effect !== null &&
+            h.div
+              .style({ text_color: toneOf(theme, effect), font_semibold: true })
+              .children(euroSigned(effect)),
+        ),
+    );
+
+const reasons = (h: H, theme: Theme, texts: ReadonlyArray<string>) =>
+  h.column
+    .style({ gap: 6, pt: space.parts, border_t: 1, border_color: theme.line })
+    .children(
+      texts.map((text) =>
+        h.div.key(text).style({ text_size: 13, line_height: "19px" }).children(text),
+      ),
+    );
+
+/** What the payslip says against what the ones before it said to expect. */
+const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
+  const found = against(model.payslips, slip);
+  if (found === undefined) return false;
+  const { changes, effect, netAfter, netBefore, notes, rest } = found;
+  const nets = `Previsto ${euro(netBefore)}, arrivato ${euro(netAfter)}`;
+  if (changes.length === 0) {
+    return card(h, theme).children(
+      passage(h, theme, "Come previsto", nets, effect === 0 ? null : effect),
+      h.div
+        .style({ text_size: 13, line_height: "19px" })
+        .children(
+          `Ogni voce è come ci si aspettava dalle buste paga precedenti, con meno di ${SMALL} € di differenza.`,
+        ),
+    );
+  }
+  return card(h, theme).children(
+    passage(h, theme, "Rispetto alla previsione", nets, effect),
+    h.column.style({ text_size: 13 }).children(
+      titles(h, theme, ["Voce", "Previsto", "In busta", "Differenza"]),
+      ...changes.map((change) =>
+        line(
+          h,
+          theme,
+          [change.label, euro(change.before), euro(change.after), euroSigned(change.effect)],
+          change.category,
+        ),
+      ),
+      rest !== 0 &&
+        line(h, theme, [`Differenze sotto i ${SMALL} €`, "", "", euroSigned(rest)]).style({
+          text_color: theme.muted,
+        }),
+      line(h, theme, ["Netto", euro(netBefore), euro(netAfter), euroSigned(effect)], "net").style({
+        font_semibold: true,
+        pb: 0,
+      }),
+    ),
+    notes.length > 0 && reasons(h, theme, notes),
   );
 };
 
@@ -96,7 +176,7 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   // The chart has the amounts. Words are for what it can't show.
   const causes = comparison.changes.flatMap(({ category, effect, label }) => {
     const cause = Math.abs(effect) < 5 ? "" : causeOf(category, from, slip);
-    return cause === "" ? [] : [{ category, label, cause }];
+    return cause === "" ? [] : [`${label}. ${cause}`];
   });
   const last = yearAgo(model);
   const at = indexOf(model, from.key);
@@ -105,21 +185,13 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     card(h, theme).children(
       h.div.style({ flex: true, justify_between: true, items_start: true, gap: 16 }).children(
-        h.column
-          .style({ gap: 3 })
-          .children(
-            h.div
-              .style({ text_size: 15, line_height: "20px", font_semibold: true })
-              .children("Perché è cambiato il netto?"),
-            h.row
-              .style({ gap: 6, text_size: 13, text_color: theme.muted })
-              .children(
-                `${euro(comparison.netBefore)} → ${euro(comparison.netAfter)}`,
-                h.div
-                  .style({ text_color: toneOf(theme, comparison.effect), font_semibold: true })
-                  .children(euroSigned(comparison.effect)),
-              ),
-          ),
+        passage(
+          h,
+          theme,
+          "Perché è cambiato il netto?",
+          `${euro(comparison.netBefore)} → ${euro(comparison.netAfter)}`,
+          comparison.effect,
+        ),
         h.row.style({ gap: 4, flex_none: true }).children(
           h.div.style({ ...small, text_color: theme.muted, pr: 4 }).children("Confronta con"),
           button(h, theme, "Mese prima", Message.SteppedComparison({ by: -1 }), {
@@ -148,18 +220,9 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
         ),
       ),
       waterfall(h, theme, comparison, from, slip),
-      causes.length > 0 &&
-        h.column
-          .style({ gap: 6, pt: space.parts, border_t: 1, border_color: theme.line })
-          .children(
-            causes.map(({ category, cause, label }) =>
-              h.div
-                .key(category)
-                .style({ text_size: 13, line_height: "19px" })
-                .children(`${label}. ${cause}`),
-            ),
-          ),
+      causes.length > 0 && reasons(h, theme, causes),
     ),
+    againstForecast(h, theme, model, slip),
     card(h, theme).children(
       h.div
         .style({ flex: true, items_center: true, justify_between: true, gap: 16 })

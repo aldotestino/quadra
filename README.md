@@ -120,8 +120,15 @@ of a large company in the "terziario".
   ("régimen de impatriados"), which is recognised from the rate on the payslip. Children
   aren't considered, and the Basque Country and Navarra have other rules.
 
+"Cosa è cambiato" also compares a payslip with what the ones before it said to expect, line
+by line, and says why when it can. It takes a payslip from 2026 on, with the same employer's
+one from the month before: older ones followed rules that the app doesn't have. A difference
+that was already there the month before is said not to be new.
+
 Every year, update:
 
+- `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and
+  which ones are final.
 - `src/domain/ForecastItaly.ts`, which has 2026's rules.
 - `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns' with
   `bun scripts/towns.ts 2027`. They come from the
