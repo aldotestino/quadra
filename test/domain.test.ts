@@ -160,7 +160,7 @@ describe("analysis", () => {
   });
 });
 
-test("follows the net and the taxes by month, by year and in total", () => {
+test("follows the net and the taxes by month and in total", () => {
   const refund = zucchetti({
     month: "Gennaio 2027",
     lines: [pay("1.000,00"), { ...irpef("50,00"), at: "pay" }, fonte("100,00", "10,00000")],
@@ -172,10 +172,6 @@ test("follows the net and the taxes by month, by year and in total", () => {
   expect(values("net", "month")).toEqual([
     [1, 800],
     [1, 800],
-    [1, 950],
-  ]);
-  expect(values("net", "year")).toEqual([
-    [2, 1600],
     [1, 950],
   ]);
   expect(values("net", "total")).toEqual([
@@ -190,10 +186,7 @@ test("follows the net and the taxes by month, by year and in total", () => {
     [1, -50],
   ]);
   expect(values("irpef", "total").at(-1)).toEqual([3, 350]);
-  expect(values("local", "year")).toEqual([
-    [2, 0],
-    [1, 0],
-  ]);
+  expect(values("local", "total").at(-1)).toEqual([3, 0]);
 });
 
 test("plans which files to copy", () => {

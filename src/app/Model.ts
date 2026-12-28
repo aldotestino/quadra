@@ -74,6 +74,17 @@ export type UpdateCheck = typeof UpdateCheck.Type;
 
 export const Controlled = Schema.Struct({ seq: Schema.Number, request: Request });
 
+export const Plan = Schema.Struct({
+  ral: Schema.NullOr(Schema.String),
+  fonte: Schema.NullOr(Schema.String),
+  /** The town, by the ID it has in `Places.ts`. */
+  town: Schema.NullOr(Schema.String),
+  /** What is being typed to look for a town. */
+  search: Schema.NullOr(Schema.String),
+});
+export type Plan = typeof Plan.Type;
+export const NO_PLAN: Plan = { ral: null, fonte: null, town: null, search: null };
+
 export const Model = Schema.Struct({
   /** Null until the native side says, so the wrong colours never flash. */
   dark: Schema.NullOr(Schema.Boolean),
@@ -90,9 +101,15 @@ export const Model = Schema.Struct({
   openYears: Schema.Array(Schema.Number),
   /** Months in the overview's main chart: "all", "12" or a year. */
   span: Schema.String,
-  /** What the overview's line follows, and how. */
-  measure: Measure,
+  /** What the overview's chart follows, and how. Null is everything, stacked. */
+  measure: Schema.NullOr(Measure),
   pace: Pace,
+  /** What the forecast assumes, as typed. Null follows the payslips. */
+  plan: Plan,
+  /** Whether the comparison lists every line of the two payslips. */
+  allLines: Schema.Boolean,
+  /** The forecast month in detail. Null is the first. */
+  ahead: Schema.NullOr(Schema.String),
   /** Index of the line highlighted in the PDF. */
   item: Schema.NullOr(Schema.Number),
   /** The PDF page being read, which follows the scrolling. */
@@ -154,8 +171,11 @@ export const initial: Model = {
   compareWith: null,
   openYears: [],
   span: "all",
-  measure: "net",
+  measure: null,
   pace: "month",
+  plan: NO_PLAN,
+  allLines: false,
+  ahead: null,
   item: null,
   page: 0,
   jump: { id: 0, page: 0 },
@@ -226,8 +246,15 @@ export const Message = UiSchema.TaggedEnum({
   SteppedComparison: { by: Schema.Number },
   ComparedYearAgo: {},
   ChoseSpan: { span: Schema.String },
-  ChoseMeasure: { measure: Measure },
+  ChoseMeasure: { measure: Schema.NullOr(Measure) },
   ChosePace: { pace: Pace },
+  EditedSalary: { text: Schema.String },
+  EditedFonte: { text: Schema.String },
+  SearchedTown: { text: Schema.String },
+  ChoseTown: { id: Schema.String },
+  ClearedPlan: {},
+  ChoseAhead: { key: Schema.String },
+  ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },
   ReachedPage: { page: Schema.Number },

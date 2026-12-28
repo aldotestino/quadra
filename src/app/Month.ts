@@ -1,4 +1,4 @@
-import { CATEGORIES, compare, netOf } from "../domain/Analysis.ts";
+import { CATEGORIES, causeOf, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
 import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
@@ -92,6 +92,11 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
     );
   }
   const comparison = compare(from, slip);
+  // The chart has the amounts. Words are for what it can't show.
+  const causes = comparison.changes.flatMap(({ category, effect, label }) => {
+    const cause = Math.abs(effect) < 5 ? "" : causeOf(category, from, slip);
+    return cause === "" ? [] : [{ category, label, cause }];
+  });
   const last = yearAgo(model);
   const at = indexOf(model, from.key);
   const here = indexOf(model, slip.key);
@@ -142,29 +147,31 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
         ),
       ),
       waterfall(h, theme, comparison, from, slip),
-      h.column.style({ gap: 8, pt: space.parts, border_t: 1, border_color: theme.line }).children(
-        comparison.reasons.map(({ change, text }) =>
-          h.div
-            .key(change.category)
-            .style({ flex: true, gap: 16, text_size: 13, line_height: "19px" })
-            .children(
-              h.row
-                .style({
-                  w: 84,
-                  flex_none: true,
-                  justify_end: true,
-                  items_start: true,
-                  text_color: toneOf(theme, change.effect),
-                })
-                .children(euroSigned(change.effect)),
-              h.div.style({ flex_1: true, min_w: 0 }).children(`${change.label}: ${text}`),
+      causes.length > 0 &&
+        h.column
+          .style({ gap: 6, pt: space.parts, border_t: 1, border_color: theme.line })
+          .children(
+            causes.map(({ category, cause, label }) =>
+              h.div
+                .key(category)
+                .style({ text_size: 13, line_height: "19px" })
+                .children(`${label}. ${cause}`),
             ),
-        ),
-      ),
+          ),
     ),
     card(h, theme).children(
-      heading(h, theme, "Tutte le voci delle due buste paga", ""),
-      lines(h, theme, from, slip),
+      h.div
+        .style({ flex: true, items_center: true, justify_between: true, gap: 16 })
+        .children(
+          heading(h, theme, "Tutte le voci delle due buste paga", ""),
+          button(
+            h,
+            theme,
+            model.allLines ? "Nascondi le voci" : "Mostra le voci",
+            Message.ToggledLines(),
+          ).children(model.allLines ? "Nascondi" : "Mostra"),
+        ),
+      model.allLines && lines(h, theme, from, slip),
     ),
   );
 };

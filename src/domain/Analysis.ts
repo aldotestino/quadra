@@ -63,12 +63,11 @@ export const measure = (slip: Payslip, what: Measure) =>
     ? netOf(slip)
     : 0 - total(slip, ...(what === "taxes" ? Object.values(TAXES).flat() : TAXES[what]));
 
-/** One point per month, one per year, or everything added up so far. */
-export const Pace = Schema.Literals(["month", "year", "total"]);
+/** Each month by itself, or everything added up so far. */
+export const Pace = Schema.Literals(["month", "total"]);
 export type Pace = typeof Pace.Type;
 
 export interface Point {
-  /** The month's or the year's last payslip. */
   readonly slip: Payslip;
   /** How many payslips it adds up. */
   readonly months: number;
@@ -80,19 +79,12 @@ export const trend = (
   what: Measure,
   pace: Pace,
 ): ReadonlyArray<Point> => {
-  const points: Array<Point> = [];
-  for (const slip of payslips) {
-    const last = points.at(-1);
+  let sofar = 0;
+  return payslips.map((slip, i) => {
     const value = measure(slip, what);
-    const goesOn = pace === "total" || (pace === "year" && last?.slip.year === slip.year);
-    const point =
-      last !== undefined && goesOn
-        ? { slip, months: last.months + 1, value: round(last.value + value) }
-        : { slip, months: 1, value };
-    if (pace === "year" && goesOn) points.pop();
-    points.push(point);
-  }
-  return points;
+    sofar = round(sofar + value);
+    return pace === "total" ? { slip, months: i + 1, value: sofar } : { slip, months: 1, value };
+  });
 };
 
 /** The folder's payslips, one per month in order, and what needs attention. */
@@ -162,20 +154,21 @@ export const Comparison = Schema.Struct({
 });
 export type Comparison = typeof Comparison.Type;
 
-const note = (category: string, a: Payslip, b: Payslip) => {
+/** What made a category change, when the payslips say it. */
+export const causeOf = (category: string, a: Payslip, b: Payslip) => {
   switch (category) {
     case "fonte":
       return a.fonteRate && b.fonteRate && a.fonteRate !== b.fonteRate
-        ? ` La tua quota è passata dal ${percent(a.fonteRate)} al ${percent(b.fonteRate)}.`
+        ? `La tua quota è passata dal ${percent(a.fonteRate)} al ${percent(b.fonteRate)}.`
         : "";
     case "pay":
       return a.ral && b.ral && Math.abs(a.ral - b.ral) > 5
-        ? ` La RAL è passata da ${euroRounded(a.ral)} a ${euroRounded(b.ral)}.`
+        ? `La RAL è passata da ${euroRounded(a.ral)} a ${euroRounded(b.ral)}.`
         : "";
     case "yearEnd":
-      return " Succede una volta l'anno, quando l'IRPEF viene ricalcolata sull'intero anno.";
+      return "Succede una volta l'anno, quando l'IRPEF viene ricalcolata sull'intero anno.";
     case "other":
-      return " La busta paga contiene una voce che l'app non conosce ancora.";
+      return "La busta paga contiene una voce che l'app non conosce ancora.";
     default:
       return "";
   }
@@ -192,7 +185,8 @@ const explain = (change: Change, a: Payslip, b: Payslip) => {
       : after === 0
         ? `non c'è più (era ${was})`
         : `${was}, ${now}`;
-  return `${text}.${note(category, a, b)}`;
+  const cause = causeOf(category, a, b);
+  return cause === "" ? `${text}.` : `${text}. ${cause}`;
 };
 
 /** Why the net changed from `a` to `b`. */

@@ -15,6 +15,7 @@ import {
   monthTitle,
   number,
 } from "../domain/Format.ts";
+import type { Brief } from "../domain/Brief.ts";
 import { type Category, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { Message } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
@@ -109,15 +110,18 @@ interface Options {
   readonly names?: number;
   /** Draws a filled line of this color instead of columns. */
   readonly line?: Color;
+  /** What clicking a month does, instead of opening it. */
+  readonly choose?: (key: string) => Message;
 }
 
 const percent = (ratio: number) => `${ratio * 100}%` as const;
 
 /** Covers the element it's in, and shows the details when hovered. */
-const hint = (h: H, title: string, details: ReadonlyArray<Detail>) =>
+const hint = (h: H, title: string, details: ReadonlyArray<Detail>, note = "") =>
   h
     .el("hint")
     .prop("title", title)
+    .prop("note", note)
     .prop("rows", details)
     .prop("style", { absolute: true, top: 0, bottom: 0, left: 0, right: 0 });
 
@@ -133,13 +137,22 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
   const named = ({ slip }: Column) => (slip.month - 1) % step === 0;
   const first = months.findIndex(named);
 
+  const choose = options.choose ?? ((key) => Message.ChoseMonth({ key }));
+
   const bars = months.map(({ details, parts, slip }, i) =>
     h.div
       .key(slip.key)
       .label(spoken(monthTitle(slip), details))
-      .on("click", Message.ChoseMonth({ key: slip.key }))
+      .on("click", choose(slip.key))
       .hover({ bg: theme.hover })
-      .style({ flex_1: true, h_full: true, min_w: 0, relative: true, cursor: "pointer" })
+      .style({
+        flex_1: true,
+        h_full: true,
+        min_w: 0,
+        relative: true,
+        cursor: "pointer",
+        ...(slip.key === options.selected && { bg: theme.hover, rounded: 4 }),
+      })
       .children(
         options.line === undefined &&
           h.column
@@ -281,7 +294,7 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
   );
 };
 
-/** One amount over time, as a line: by month, by year, or added up. */
+/** One amount over time, as a line: by month, or added up. */
 export const timeline = (
   h: H,
   theme: Theme,
@@ -297,15 +310,14 @@ export const timeline = (
   const across = (count: number) => percent(count / points.length);
   const plot = { absolute: true, left: AXIS, right: 0, top: 0, bottom: 0 } as const;
 
-  // Every year has its amount written; of many months, the highest and the last.
+  // The highest and the last have their amount written.
   const end = points.length - 1;
   const highest = values.indexOf(Math.max(...values));
-  const labelled = (i: number) =>
-    pace === "year" || i === end || (pace === "month" && i === highest && end - i > 4);
+  const labelled = (i: number) => i === end || (pace === "month" && i === highest && end - i > 4);
   const step = namesEvery(points.length);
 
   const columnOf = ({ months, slip, value }: Point) => {
-    const title = pace === "year" ? String(slip.year) : monthTitle(slip);
+    const title = monthTitle(slip);
     const details: ReadonlyArray<Detail> = [
       { name: pace === "total" ? `${name} fin qui` : name, value: euro(value), color },
       ...(pace === "month"
@@ -315,15 +327,13 @@ export const timeline = (
             { name: "Buste paga", value: String(months) },
           ]),
     ];
-    const column = h.div
+    return h.div
       .key(slip.key)
       .label(spoken(title, details))
+      .on("click", Message.ChoseMonth({ key: slip.key }))
       .hover({ bg: theme.hover })
-      .style({ flex_1: true, h_full: true, min_w: 0, relative: true })
+      .style({ flex_1: true, h_full: true, min_w: 0, relative: true, cursor: "pointer" })
       .children(hint(h, title, details));
-    return pace === "year"
-      ? column
-      : column.on("click", Message.ChoseMonth({ key: slip.key })).style({ cursor: "pointer" });
   };
 
   const marks = points.flatMap(({ slip, value }, i) => {
@@ -349,7 +359,8 @@ export const timeline = (
             ? { right: 0 }
             : { left: across(i + 0.5), ml: -60, w: 120, justify_center: true }),
           bottom,
-          mb: 8,
+          // Below the line when it comes down to the last one.
+          mb: i === end && value < (values[i - 1] ?? 0) ? -23 : 8,
           text_size: 12,
           line_height: "15px",
           font_semibold: true,
@@ -359,16 +370,8 @@ export const timeline = (
     ];
   });
 
-  const names = points.map(({ months, slip }, i) => {
-    const [top, under] =
-      pace === "year"
-        ? [String(slip.year), months < 12 ? `${months} mesi` : ""]
-        : [
-            (slip.month - 1) % step === 0 ? monthShort(slip) : "",
-            i === 0 || slip.month === 1 ? String(slip.year) : "",
-          ];
-    const strong = { font_semibold: true, text_color: theme.ink } as const;
-    return h.column
+  const names = points.map(({ slip }, i) =>
+    h.column
       .key(slip.key)
       .style({
         flex_1: true,
@@ -378,16 +381,18 @@ export const timeline = (
         text_color: theme.muted,
       })
       .children(
-        h.div.style(pace === "year" ? strong : {}).children(top),
-        h.div.style(pace === "year" ? {} : strong).children(under),
-      );
-  });
+        h.div.children((slip.month - 1) % step === 0 ? monthShort(slip) : ""),
+        h.div
+          .style({ font_semibold: true, text_color: theme.ink })
+          .children(i === 0 || slip.month === 1 ? String(slip.year) : ""),
+      ),
+  );
 
   return h.column
     .style({ gap: 8, pt: 8 })
     .children(
       h.div
-        .style({ relative: true, h: 240 })
+        .style({ relative: true, h: 280 })
         .children(
           ...gridlines(h, theme, scale, euroRounded),
           h.div.style({ ...plot, flex: true }).children(points.map(columnOf)),
@@ -447,6 +452,7 @@ export const monthly = (
   theme: Theme,
   payslips: ReadonlyArray<Payslip>,
   selected: string | null,
+  choose?: (key: string) => Message,
 ) => {
   const months = payslips.map((slip): Column => {
     const net = netOf(slip);
@@ -483,14 +489,212 @@ export const monthly = (
   const legend = [{ name: "Netto", color: "net" as const }, ...STACK].map(({ color, name }) =>
     h.row.key(name).style({ gap: 6 }).children(swatch(h, theme[color]), name),
   );
-  return h.column
-    .style({ gap: 12 })
-    .children(
-      h.row
-        .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
-        .children(legend),
-      columns(h, theme, months, { height: 280, format: euroRounded, selected }),
+  return h.column.style({ gap: 12 }).children(
+    h.row
+      .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
+      .children(legend),
+    columns(h, theme, months, {
+      height: 280,
+      format: euroRounded,
+      selected,
+      ...(choose && { choose }),
+    }),
+  );
+};
+
+/** The height of everything that comes in, and the least a name needs. */
+const WHOLE = 230;
+const SLOT = 38;
+const BETWEEN = 8;
+const NODE = 10;
+/** Room for the name of the node in the middle. */
+const ABOVE = 26;
+
+export interface FlowNode {
+  readonly name: string;
+  readonly category: string;
+  readonly amount: number;
+  readonly note: string;
+  /** How many of the payslip's lines it adds up. */
+  readonly count: number;
+  /** Its bar, and the place its name gets, from the top. */
+  readonly top: number;
+  readonly size: number;
+  readonly slot: { readonly top: number; readonly height: number };
+  /** Where its band starts on the node in the middle. */
+  readonly joins: number;
+}
+
+type FlowPart = Pick<FlowNode, "name" | "category" | "amount" | "note" | "count">;
+
+/** Where everything goes in the diagram of what comes in and where it ends up. */
+export const flowLayout = ({ added, start, taken }: Brief) => {
+  const net = round(start + sum(taken.map((line) => line.amount)));
+  const sizeOf = (amount: number) => (start > 0 ? (amount / start) * WHOLE : 0);
+  const incoming: ReadonlyArray<FlowPart> = added;
+  const outgoing: ReadonlyArray<FlowPart> = [
+    { name: "Netto", category: "net", amount: net, note: "Quello che ti arriva.", count: 0 },
+    ...taken.map((line) => ({ ...line, amount: -line.amount })),
+  ].filter((part) => part.amount > 0);
+
+  const slotOf = (part: FlowPart) => Math.max(SLOT, sizeOf(part.amount));
+  const heightOf = (parts: ReadonlyArray<FlowPart>) =>
+    parts.reduce((height, part) => height + slotOf(part), BETWEEN * Math.max(0, parts.length - 1));
+  const height = Math.max(WHOLE + 2 * ABOVE, heightOf(incoming), heightOf(outgoing));
+  const middle = (height - WHOLE) / 2;
+
+  const place = (parts: ReadonlyArray<FlowPart>): ReadonlyArray<FlowNode> => {
+    let top = (height - heightOf(parts)) / 2;
+    let joins = middle;
+    return parts.map((part) => {
+      const { amount } = part;
+      const size = sizeOf(amount);
+      const slot = { top, height: Math.max(SLOT, size) };
+      const node = {
+        ...part,
+        size,
+        slot,
+        joins,
+        top: top + (slot.height - size) / 2,
+      };
+      top += slot.height + BETWEEN;
+      joins += size;
+      return node;
+    });
+  };
+  return { height, middle, incoming: place(incoming), outgoing: place(outgoing) };
+};
+
+/** A Sankey diagram: what comes in on the left, and where all of it goes. */
+export const flow = (h: H, theme: Theme, brief: Brief) => {
+  const { height, incoming, middle, outgoing } = flowLayout(brief);
+  const colorOf = (node: FlowNode) => groupColor(theme, node.category) ?? theme.one;
+  // With refunds or a bonus, it's more than the gross salary.
+  const gross = brief.added.every(({ category }) => category === "pay" || category === "holiday");
+
+  const bars = (nodes: ReadonlyArray<FlowNode>) =>
+    h.div.style({ relative: true, w: NODE, h: height, flex_none: true }).children(
+      nodes.map((node) =>
+        h.div.key(node.name).style({
+          absolute: true,
+          left: 0,
+          right: 0,
+          top: node.top,
+          h: Math.max(2, node.size),
+          rounded: 3,
+          bg: colorOf(node),
+        }),
+      ),
     );
+  const explained = (node: FlowNode) =>
+    hint(
+      h,
+      node.name,
+      // One line is no news, and a forecast has nothing else.
+      node.count > 1 ? [{ name: "Righe in busta paga", value: String(node.count) }] : [],
+      node.note,
+    );
+  const names = (nodes: ReadonlyArray<FlowNode>, end: boolean) =>
+    h.div.style({ relative: true, w: end ? 212 : 132, h: height, flex_none: true }).children(
+      nodes.map((node) => {
+        const strong = node.category === "net";
+        const share = `${number((node.amount / brief.start) * 100, 1)}%`;
+        return h.column
+          .key(node.name)
+          .label(`${node.name}: ${euro(node.amount)}, ${share}. ${node.note}`)
+          .style({
+            absolute: true,
+            left: 0,
+            right: 0,
+            top: node.slot.top,
+            h: node.slot.height,
+            justify_center: true,
+            whitespace_nowrap: true,
+            ...(!end && { items_end: true }),
+          })
+          .children(
+            h.div
+              .style({ text_size: 13, line_height: "18px", font_semibold: strong })
+              .children(node.name),
+            h.row
+              .style({ gap: 6, ...small, text_color: theme.muted })
+              .children(
+                h.div
+                  .style(strong ? { font_semibold: true, text_color: theme.ink } : {})
+                  .children(euro(node.amount)),
+                end && share,
+              ),
+            explained(node),
+          );
+      }),
+    );
+  const bands = (nodes: ReadonlyArray<FlowNode>, end: boolean) =>
+    h.div.style({ relative: true, flex_1: true, min_w: 0, h: height }).children(
+      h
+        .el("ribbons")
+        .prop(
+          "ribbons",
+          nodes.map((node) => ({
+            from: end ? node.joins : node.top,
+            to: end ? node.top : node.joins,
+            size: node.size,
+            start: end ? theme.one : colorOf(node),
+            end: end ? colorOf(node) : theme.one,
+          })),
+        )
+        .prop("style", { absolute: true, top: 0, bottom: 0, left: 0, right: 0 }),
+      // The half beside the names, where the bands are apart.
+      ...nodes.map((node) =>
+        h.div
+          .key(node.name)
+          .style({
+            absolute: true,
+            top: node.slot.top,
+            h: node.slot.height,
+            w: "50%",
+            ...(end ? { right: 0 } : { left: 0 }),
+          })
+          .children(explained(node)),
+      ),
+    );
+
+  return h.div.style({ flex: true, gap: 12 }).children(
+    names(incoming, false),
+    h.div.style({ flex: true, flex_1: true, min_w: 0 }).children(
+      bars(incoming),
+      bands(incoming, false),
+      h.div.style({ relative: true, w: NODE, h: height, flex_none: true }).children(
+        h.row
+          .style({
+            absolute: true,
+            top: middle - ABOVE,
+            left: -95,
+            w: 200,
+            gap: 6,
+            justify_center: true,
+            whitespace_nowrap: true,
+            text_size: 13,
+            line_height: "18px",
+          })
+          .children(
+            h.div.style({ font_semibold: true }).children(gross ? "Lordo" : "Entra"),
+            h.div.style({ text_color: theme.muted }).children(euro(brief.start)),
+          ),
+        h.div.style({
+          absolute: true,
+          left: 0,
+          right: 0,
+          top: middle,
+          h: WHOLE,
+          rounded: 3,
+          bg: theme.one,
+        }),
+      ),
+      bands(outgoing, true),
+      bars(outgoing),
+    ),
+    names(outgoing, true),
+  );
 };
 
 /** The steps from one month's net to another's. */

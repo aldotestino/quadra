@@ -1,10 +1,12 @@
 import { netOf, read } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
+import { forecast, type Profile, profileOf } from "../domain/Forecast.ts";
 import { euro, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import type { Payslip } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
+import { placeById } from "../domain/Places.ts";
 import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
 
 // How the model changes. Pure functions, so tests need no window.
@@ -25,6 +27,10 @@ export const toggleYear = (model: Model, year: number): Model => ({
     : [...model.openYears, year],
 });
 
+/** Whether a view is about one month. */
+export const isMonthly = (view: Model["view"]) =>
+  view === "summary" || view === "changes" || view === "pdf";
+
 /** Selects a month and compares it with the one before it. */
 export const select = (model: Model, key: string): Model => {
   const at = indexOf(model, key);
@@ -36,13 +42,58 @@ export const select = (model: Model, key: string): Model => {
     compareWith: model.payslips[at - 1]?.key ?? null,
     item: null,
     page: model.month === key ? model.page : 0,
-    view: model.view === "pdf" ? "pdf" : "changes",
+    view: isMonthly(model.view) ? model.view : "changes",
   };
 };
 
 export const stepMonth = (model: Model, by: number): Model => {
+  if (model.view === "forecast") return stepAhead(model, by);
   const next = model.payslips[Math.max(0, indexOf(model, model.month)) + by];
   return next === undefined ? model : select(model, next.key);
+};
+
+const typed = (text: string | null, most: number, decimals: boolean) => {
+  if (text === null) return undefined;
+  const plain = decimals ? text.replace(",", ".") : text.replace(/[.\s€]/g, "");
+  const value = Number(plain);
+  return plain.trim() !== "" && value >= 0 && value <= most ? value : undefined;
+};
+
+/** What the payslips say, and what the person changed. Text that isn't a sensible
+ * number counts as no change. */
+export const planned = (model: Model) => {
+  const own = profileOf(model.payslips);
+  if (own === undefined) return undefined;
+  const { fonte, ral, town } = model.plan;
+  const salary = typed(ral, 1_000_000, false);
+  const rate = typed(fonte, 50, true);
+  const profile: Profile = {
+    ral: salary ?? own.ral,
+    fonteRate: rate ?? own.fonteRate,
+    place: (town === null ? undefined : placeById(town)) ?? own.place,
+  };
+  return {
+    own,
+    profile,
+    changed:
+      Math.round(profile.ral) !== Math.round(own.ral) ||
+      profile.fonteRate !== own.fonteRate ||
+      profile.place?.id !== own.place?.id,
+    wrong: {
+      ral: ral !== null && salary === undefined,
+      fonte: fonte !== null && rate === undefined,
+    },
+    months: forecast(model.payslips, profile),
+    unchanged: forecast(model.payslips, own),
+  };
+};
+
+/** Moves to the next or previous month of the forecast. */
+const stepAhead = (model: Model, by: number): Model => {
+  const months = planned(model)?.months ?? [];
+  const at = months.findIndex((slip) => slip.key === model.ahead);
+  const next = months[Math.max(0, at) + by];
+  return next === undefined ? model : { ...model, ahead: next.key };
 };
 
 export const stepComparison = (model: Model, by: number): Model => {

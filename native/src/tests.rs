@@ -436,6 +436,7 @@ fn hovering_shows_the_details_of_a_chart(cx: &mut TestAppContext) {
         "root": [1],
         "upsert": [{ "id": 1, "tag": "hint", "style": { "w": 100, "h": 100 }, "props": {
             "title": "Maggio 2026",
+            "note": "Una spiegazione abbastanza lunga da non stare tutta quanta su una sola riga.",
             "rows": [{ "name": "RAL", "value": "60.000 €", "color": "#2A6FC9" }, { "name": "Totale", "value": "1 €", "strong": true }],
         } }],
     }))
@@ -448,7 +449,9 @@ fn hovering_shows_the_details_of_a_chart(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("hint").is_some());
+    // The title, two rows, and a note that wraps.
+    let shown = cx.debug_bounds("hint").unwrap().size;
+    assert!(shown.width < px(300.) && shown.height > px(17. * 5.));
 }
 
 #[test]
