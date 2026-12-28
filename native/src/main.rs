@@ -18,6 +18,8 @@ mod viewer;
 
 use std::path::{Path, PathBuf};
 
+use objc2::msg_send;
+use objc2_foundation::{NSBundle, ns_string};
 use serde_json::{Value, json};
 
 /// `extract <pdf or folder>...`: prints what each PDF contains, as JSON.
@@ -87,16 +89,34 @@ fn deel(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// PDFKit makes macOS treat this process as the app, with its icon in the Dock.
+/// Says it's a background process instead, which only works before PDFKit starts.
+/// `LSUIElement` in Info.plist would do it too, but then the window opens behind the others.
+fn stay_out_of_the_dock() {
+    let Some(info) = NSBundle::mainBundle().infoDictionary() else { return };
+    // The bundle's own dictionary, which is mutable whatever its type says.
+    unsafe {
+        let _: () = msg_send![&*info, setObject: ns_string!("1"), forKey: ns_string!("LSBackgroundOnly")];
+    }
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let result = match arguments.first().map(String::as_str) {
-        Some("extract") => extract(&arguments[1..]),
-        Some("render") => render(&arguments[1..]),
-        Some("import") => import(&arguments[1..]),
-        Some("control") => control(&arguments[1..]),
-        Some("deel") => deel(&arguments[1..]),
-        Some("folder") => folder(),
-        _ => effect_gpui::Host::new()
+    let command: Option<fn(&[String]) -> Result<(), String>> = match arguments.first().map(String::as_str) {
+        Some("extract") => Some(extract),
+        Some("render") => Some(render),
+        Some("import") => Some(import),
+        Some("control") => Some(control),
+        Some("deel") => Some(deel),
+        Some("folder") => Some(|_| folder()),
+        _ => None,
+    };
+    let result = match command {
+        Some(command) => {
+            stay_out_of_the_dock();
+            command(&arguments[1..])
+        }
+        None => effect_gpui::Host::new()
             .element("library", library::element)
             .element("pdf", viewer::element)
             .element("area", area::element)
