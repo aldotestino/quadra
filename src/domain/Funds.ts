@@ -1,7 +1,7 @@
 import type { Category, Payslip } from "./Payslip.ts";
 
-// Italian pension funds. The law treats them all the same way, so a payslip only has to
-// tell which one it is, and who pays what.
+// Italian pension funds. The law treats almost all of them the same way, so a payslip only
+// has to tell which one it is, and who pays what.
 
 /** The funds of the national contracts, from COVIP's list of 2026, and the two that many
  * managers have. Others are read too when the payslip says that they are pension funds. */
@@ -45,6 +45,11 @@ const FUNDS: ReadonlyArray<readonly [string, RegExp]> = [
   ["Solidarietà Veneto", /\bSOLIDARIET\S* VENETO\b/i],
   ["Telemaco", /\bTELEMACO\b/i],
 ];
+
+/** Whether the yearly deductible limit applies. It doesn't to Mario Negri, for article 20,
+ * paragraph 7, of Legislative Decree 252/2005: www.fondonegri.it/contributi. A few other old
+ * funds may be like it, but nothing on a payslip tells. */
+export const hasLimit = (name: string | null) => name !== "Mario Negri";
 
 /** How a line says that it's about a pension fund, whatever its name. Zucchetti's say that
  * the basic or voluntary share is worked out on the same pay as the TFR. */

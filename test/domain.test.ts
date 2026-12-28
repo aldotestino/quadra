@@ -56,7 +56,7 @@ describe("parse", () => {
       key: "2027-01",
       net: 745.5,
       reconciles: true,
-      fund: { name: "Fon.Te.", rate: 5.45, employerRate: null },
+      fund: { name: "Fon.Te.", rate: 5.45, employerRate: null, tfrRate: null },
       ral: 14_000,
       unknown: [],
     });
@@ -147,6 +147,20 @@ describe("analysis", () => {
     expect(reasons.map((reason) => reason.text)).toEqual([
       "100,00 € a dicembre 2026, 60,00 € a gennaio 2027. La tua quota è passata dal 10% al 6%.",
     ]);
+  });
+
+  test("doesn't count a fund without a limit towards the others'", () => {
+    const month = (name: string, label: string) =>
+      zucchetti({
+        month: `${name} 2027`,
+        lines: [pay("9.000,00"), { code: "Z20003", label, amount: "3.000,00", at: "deduction" }],
+        net: "6.000,00",
+      });
+    const negri = month("Febbraio", "Contributo M.NEGRI c/dip");
+    const alone = fundYear(read([negri, month("Marzo", "Contributo M.NEGRI")], []).payslips, 2027);
+    expect(alone).toMatchObject({ fund: "Mario Negri", limit: null, over: null, paid: 6000 });
+    const both = read([month("Gennaio", "Contributo FONTE"), negri], []).payslips;
+    expect(fundYear(both, 2027)).toMatchObject({ fund: null, limit: 5300, paid: 3000 });
   });
 
   test("adds up a year and its pension fund's limit", () => {

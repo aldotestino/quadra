@@ -2,7 +2,6 @@ import {
   before,
   deductionsOf,
   fundYear,
-  deductibleLimit,
   grossOf,
   lastMonths,
   type Measure,
@@ -198,9 +197,13 @@ const money = (h: H, theme: Theme, model: Model) => {
 
 const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: number) => {
   const { fund, limit, months, over, paid } = fundYear(slips, year);
-  const note = `Nel ${year} versati ${euro(paid)} senza TFR, ${
-    over > 0 ? `${euro(over)} oltre il limite` : `${euro(-over)} sotto il limite`
-  }.`;
+  const against =
+    over === null
+      ? ""
+      : over > 0
+        ? `, ${euro(over)} oltre il limite`
+        : `, ${euro(-over)} sotto il limite`;
+  const note = `Nel ${year} versati ${euro(paid)} senza TFR${against}.`;
   const rate = slips.at(-1)?.fund?.rate ?? null;
   return card(h, theme)
     .style({ flex_1: true, min_w: 0 })
@@ -208,7 +211,7 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
       latestOf(
         h,
         theme,
-        `${fundTitle(fund)} e limite deducibile`,
+        `${fundTitle(fund)}${limit === null ? ", senza limite deducibile" : " e limite deducibile"}`,
         note,
         rate === null ? "–" : percent(rate),
         "la tua quota",
@@ -219,7 +222,7 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
         slips.flatMap((slip, i) => {
           const month = months[i];
           if (month === undefined) return [];
-          const within = Math.min(month.paidSoFar, limit);
+          const within = Math.min(month.paidSoFar, limit ?? Infinity);
           return {
             slip,
             parts: [
@@ -227,7 +230,9 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
               { value: month.paidSoFar - within, color: theme.down },
             ],
             details: [
-              { name: "Entro il limite", value: euro(within), color: theme.fund },
+              ...(limit === null
+                ? []
+                : [{ name: "Entro il limite", value: euro(within), color: theme.fund }]),
               ...(month.paidSoFar > within
                 ? [
                     {
@@ -247,7 +252,9 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
         {
           height: 170,
           format: euroRounded,
-          limit: { value: limit, text: `Limite ${euroRounded(deductibleLimit(year))}` },
+          ...(limit !== null && {
+            limit: { value: limit, text: `Limite ${euroRounded(limit)}` },
+          }),
         },
       ),
     );

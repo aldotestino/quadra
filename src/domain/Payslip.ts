@@ -38,6 +38,8 @@ export const Fund = Schema.Struct({
   /** What the employee pays. */
   rate: Schema.NullOr(Schema.Number),
   employerRate: Schema.NullOr(Schema.Number),
+  /** How much of the TFR goes to the fund. */
+  tfrRate: Schema.NullOr(Schema.Number),
 });
 export type Fund = typeof Fund.Type;
 

@@ -28,7 +28,13 @@ const slipOf = (document: Document): Payslip => {
   if (slip === undefined) throw new Error("not a payslip");
   return slip;
 };
-const NO_FUND = { name: null, rate: 0, employerRate: 0 };
+const NO_FUND = {
+  name: null,
+  rate: 0,
+  employerRate: 0,
+  tfrRate: 0,
+  alone: { employerRate: 0, tfrRate: 0 },
+};
 const linesOf = (slip: Payslip) =>
   slip.items.map(({ amount, category, label }) => [category, label, amount]);
 
@@ -259,6 +265,11 @@ describe("lines", () => {
           net: "0,00",
         }),
       ).items[0]?.category;
+    // An amount isn't the tax return.
+    expect(categoryOf("Contr. vol. FONTE su retr.TFR", "730,00")).toBe("fund");
+    expect(categoryOf("T.F.R. trasferito FONTE", "( 730,00 )")).toBe("memoTfr");
+    expect(categoryOf("Ritenute IRPEF", "1.730,00")).toBe("irpef");
+    expect(categoryOf("Conguaglio 730/2026", "50,00")).toBe("tax730");
     // Towns.
     for (const town of ["FONTE", "FONTE NUOVA", "ARCO"]) {
       expect(categoryOf(`Addizionale comunale 2026 ${town}`)).toBe("local");

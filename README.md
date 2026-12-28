@@ -167,8 +167,8 @@ controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` 
 `src/domain/Sap.ts`.
 
 Any Italian pension fund is read, from the lines that name one or say "fondo pensione" or
-"previdenza complementare". `src/domain/Funds.ts` has the names the app knows; the others
-show as "Fondo pensione".
+"previdenza complementare". `src/domain/Funds.ts` has the names the app knows, and which one
+has no deductible limit; the others show as "Fondo pensione".
 
 Another country needs a file that reads its payslips, a line in `src/domain/Parse.ts`, its
 words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type

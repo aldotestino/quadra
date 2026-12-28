@@ -70,7 +70,7 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_fund_status", {
     description:
-      "For Italian payslips only. Returns a year's contributions to the pension fund, month by month, against the yearly tax-deductible limit. The latest year by default.",
+      "For Italian payslips only. Returns a year's contributions to the pension fund, month by month, against the yearly tax-deductible limit, which is null for a fund without one. The latest year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
     success: FundYear,
     failure: Failure,

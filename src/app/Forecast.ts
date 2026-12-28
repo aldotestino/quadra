@@ -2,11 +2,11 @@ import { fundYear, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { costTotal, netTotal, type Profile } from "../domain/Forecast.ts";
-import { type ItalianProfile, paydays, tfrOn } from "../domain/ForecastItaly.ts";
+import { type ItalianProfile, paydays, type PlannedFund, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
 import { toFund } from "../domain/Funds.ts";
-import { Country, monthsIn } from "../domain/Payslip.ts";
+import { Country, monthsIn, type Payslip } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
@@ -184,6 +184,26 @@ const keepsChoice = (h: H, theme: Theme, { keeps, ral }: Model["plan"]) =>
     ],
   );
 
+/** What a share comes to: who else pays, or how close it is to the deductible limit. */
+const fundNote = (
+  { alone, rate }: PlannedFund,
+  limit: number | null,
+  over: Payslip | undefined,
+  elsewhere: boolean,
+) => {
+  if (rate === 0) {
+    if (alone.employerRate > 0) return "Versa solo l'azienda";
+    return alone.tfrRate > 0
+      ? "Solo il TFR, senza la quota dell'azienda"
+      : "Nessun versamento, nemmeno dall'azienda";
+  }
+  if (limit === null) return "Questo fondo non ha un limite deducibile";
+  if (over === undefined) return `Sotto il limite deducibile di ${euroRounded(limit)}`;
+  return elsewhere
+    ? `Oltre il limite deducibile di ${euroRounded(limit)}`
+    : `Oltre il limite deducibile da ${monthName(over)}`;
+};
+
 const italianFields = (
   h: H,
   theme: Theme,
@@ -202,7 +222,8 @@ const italianFields = (
     elsewhere ? months.map((slip) => ({ ...slip, year })) : [...model.payslips, ...months],
     year,
   );
-  const over = paid.months.find((month) => month.paidSoFar > paid.limit);
+  const { limit } = paid;
+  const over = paid.months.find((month) => limit !== null && month.paidSoFar > limit);
   const overSlip = months.find((slip) => slip.key === over?.key);
   const income = months.findLast((slip) => slip.month === 12)?.taxable ?? null;
   return {
@@ -216,13 +237,7 @@ const italianFields = (
         unit: "%",
         note: wrong.fundRate
           ? "Scrivi una percentuale da 0 a 50."
-          : fund.rate === 0
-            ? "Nessun versamento, nemmeno dall'azienda"
-            : overSlip === undefined
-              ? `Sotto il limite deducibile di ${euroRounded(paid.limit)}`
-              : elsewhere
-                ? `Oltre il limite deducibile di ${euroRounded(paid.limit)}`
-                : `Oltre il limite deducibile da ${monthName(overSlip)}`,
+          : fundNote(fund, limit, overSlip, elsewhere),
         wrong: wrong.fundRate,
         change: (text) => Message.EditedFundRate({ text }),
       }),

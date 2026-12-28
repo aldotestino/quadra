@@ -6,6 +6,7 @@ import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { costTotal, forecast, profileOf } from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
+import type { Category } from "../src/domain/Payslip.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -115,8 +116,16 @@ const december = zucchetti({
 const printed = { ...december, text: `${december.text}\nImp. IRPEF\n30.000,00` };
 const { payslips } = read([printed], []);
 
+type Lines = Parameters<typeof zucchetti>[0]["lines"];
+
 /** Someone who pays this much to a fund, under the "terziario" contract. */
-const fund = (rate: number) => ({ name: null, rate, employerRate: 1.55 });
+const fund = (rate: number) => ({
+  name: null,
+  rate,
+  employerRate: 1.55,
+  tfrRate: 100,
+  alone: { employerRate: 0, tfrRate: 0 },
+});
 
 describe("forecast", () => {
   const profile = (changes: Partial<ItalianProfile>): ItalianProfile => ({
@@ -157,27 +166,37 @@ describe("forecast", () => {
     expect(months.every((slip) => slip.computedNet === slip.net)).toBe(true);
   });
 
+  /** Payslips of 28,000 a year with these lines too, and what they plan. */
+  const paidTo = (...lines: Lines) => {
+    const known = read(
+      [zucchetti({ month: "Dicembre 2026", lines: [pay("2.000,00"), ...lines], net: "0,00" })],
+      [],
+    ).payslips;
+    const planned = profileOf(known);
+    if (planned?.country !== "it") throw new Error("no profile");
+    return { known, planned };
+  };
+
   test("goes on with the payslip's own fund, and its employer's share", () => {
-    const paidTo = (...lines: Parameters<typeof zucchetti>[0]["lines"]) => {
-      const known = read(
-        [zucchetti({ month: "Dicembre 2026", lines: [pay("2.000,00"), ...lines], net: "0,00" })],
-        [],
-      ).payslips;
-      const planned = profileOf(known);
-      if (planned?.country !== "it") throw new Error("no profile");
-      return { known, planned };
-    };
     const { known, planned } = paidTo(
       { ...at("Contr. COMETA su retr.TFR", "24,00", "deduction"), extra: ["1,20000 %"] },
       { ...at("Contr. COMETA su retr.TFR C/Ditta", "( 44,00 )", "pay"), extra: ["2,20000 %"] },
+      { ...at("T.F.R. trasferito COMETA", "( 69,07 )", "pay"), extra: ["50,00000 %"] },
     );
-    expect(planned.fund).toEqual({ name: "Cometa", rate: 1.2, employerRate: 2.2 });
+    const shares = {
+      name: "Cometa",
+      rate: 1.2,
+      employerRate: 2.2,
+      tfrRate: 50,
+      alone: { employerRate: 0, tfrRate: 50 },
+    };
+    expect(planned.fund).toEqual(shares);
     const [january] = forecast(known, { ...planned, ral: 28_000 }, 1);
     expect(january?.items.map(({ amount, label }) => [label, amount])).toEqual(
       expect.arrayContaining([
         ["Cometa", -28],
         ["Cometa, quota dell'azienda", 51.33],
-        ["TFR a Cometa", 161.17],
+        ["TFR a Cometa", 80.59],
       ]),
     );
     expect(known.flatMap((slip) => brief(slip).taken).map(({ name }) => name)).toEqual(["Cometa"]);
@@ -186,11 +205,44 @@ describe("forecast", () => {
     const bare = paidTo(
       at("Contributo COMETA c/dip", "24,00", "deduction"),
       at("Contributo COMETA c/ditta", "( 44,00 )", "pay"),
+      at("T.F.R. trasferito COMETA", "( 69,07 )", "pay"),
     );
-    expect(bare.planned.fund).toEqual({ name: "Cometa", rate: 1.2, employerRate: 2.2 });
-    // With only the TFR, nothing tells what the employer would add.
-    const tfr = paidTo(at("T.F.R. trasferito COMETA", "( 140,00 )", "deduction"));
-    expect(tfr.planned.fund).toEqual({ name: "Cometa", rate: 0, employerRate: 1.55 });
+    expect(bare.planned.fund).toEqual(shares);
+  });
+
+  test("goes on with what reaches a fund without the employee", () => {
+    const next = (...lines: Lines) => {
+      const { known, planned } = paidTo(...lines);
+      const [january] = forecast(known, { ...planned, ral: 28_000 }, 1);
+      if (january === undefined) throw new Error("no forecast");
+      const { cost } = january;
+      return {
+        planned,
+        cost,
+        paid: ["fund", "memoEmployer", "memoTfr"].map((category) =>
+          total(january, category as Category),
+        ),
+      };
+    };
+    // Some contracts have the employer pay in any case.
+    const employer = next(at("Contributo PREVEDI c/ditta", "( 20,00 )", "pay"));
+    expect(employer.paid).toEqual([0, 23.33, 0]);
+    expect(employer.planned.fund.employerRate).toBe(1);
+    // Nothing tells what the employer would add to the TFR, so it's Fon.Te.'s share.
+    const tfr = next(at("T.F.R. trasferito COMETA", "( 138,15 )", "pay"));
+    expect(tfr.paid).toEqual([0, 0, 161.17]);
+    expect(tfr.planned.fund.employerRate).toBe(1.55);
+    // With the 10% that the employer pays to INPS on its share.
+    expect(employer.cost - tfr.cost).toBeCloseTo(23.33 * 1.1, 2);
+  });
+
+  test("doesn't tax a fund without a limit", () => {
+    const taxes = (name: string | null) =>
+      forecast(payslips, profile({ ral: 75_000, fund: { ...fund(10), name } })).map(
+        (slip) => -total(slip, "irpef"),
+      );
+    expect(taxes(null)[8]).toBeGreaterThan(taxes(null)[0] ?? 0);
+    expect(new Set(taxes("Mario Negri").slice(0, 11)).size).toBe(1);
   });
 
   test("taxes the pension fund once it's over the limit", () => {

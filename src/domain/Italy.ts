@@ -17,8 +17,8 @@ type Rules = ReadonlyArray<readonly [RegExp, Kind | undefined]>;
 
 /** Before the pension funds: they name a town, and some funds are called like one. */
 const LOCAL: Rules = [
-  // "Dich." is the tax return.
-  [/\b730\b|\bDich\./i, "tax730"],
+  // "Dich." is the tax return, and 730 too, unless it's an amount.
+  [/(?<!\d[.,])\b730\b(?![.,]\d)|\bDich\./i, "tax730"],
   [/addizionale|addiz\.|\badd\.\s?(reg|com)\./i, "local"],
 ];
 const RULES: Rules = [
@@ -229,6 +229,7 @@ export const readItalian = (document: Document): Reading | undefined => {
           name: names.find((name) => name !== null) ?? null,
           rate: added(rates.fund),
           employerRate: added(rates.memoEmployer),
+          tfrRate: added(rates.memoTfr),
         }
       : null,
     taxable: layout.taxable(document),

@@ -167,7 +167,9 @@ export const fundYear = (value: FundYear) =>
       ]),
     ]),
     "",
-    `Limite ${value.year}: ${euro(value.limit)}. ${
-      value.over > 0 ? `Superato di ${euro(value.over)}.` : `Restano ${euro(-value.over)}.`
-    } Il TFR non conta.`,
+    value.limit === null || value.over === null
+      ? "Questo fondo non ha un limite deducibile."
+      : `Limite ${value.year}: ${euro(value.limit)}. ${
+          value.over > 0 ? `Superato di ${euro(value.over)}.` : `Restano ${euro(-value.over)}.`
+        } Il TFR non conta.`,
   ].join("\n");

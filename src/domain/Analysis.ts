@@ -9,7 +9,7 @@ import {
   monthTitle,
   percent,
 } from "./Format.ts";
-import { fundOf, fundTitle } from "./Funds.ts";
+import { fundOf, fundTitle, hasLimit } from "./Funds.ts";
 import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
 import {
@@ -24,7 +24,7 @@ import {
   sum,
 } from "./Payslip.ts";
 
-/** Yearly limit for deductible pension contributions, the same for every fund. */
+/** Yearly limit for deductible pension contributions, for the funds that have one. */
 export const deductibleLimit = (year: number) => (year >= 2026 ? 5300 : 5164.57);
 
 /** The categories that make up the net, in display order, with names that fit payslips
@@ -302,11 +302,12 @@ export const FundYear = Schema.Struct({
   year: Schema.Number,
   /** The fund's name, when the payslips agree on one. */
   fund: Schema.NullOr(Schema.String),
-  limit: Schema.Number,
-  /** Employee and employer. The TFR doesn't count towards the limit. */
+  /** Null when the year's fund has none. */
+  limit: Schema.NullOr(Schema.Number),
+  /** What counts towards the limit, from the employee and the employer. The TFR doesn't. */
   paid: Schema.Number,
   /** Positive when over the limit. */
-  over: Schema.Number,
+  over: Schema.NullOr(Schema.Number),
   months: Schema.Array(
     Schema.Struct({
       key: Schema.String,
@@ -323,19 +324,22 @@ export type FundYear = typeof FundYear.Type;
 export const fundYear = (payslips: ReadonlyArray<Payslip>, year: number): FundYear => {
   let paidSoFar = 0;
   const slips = payslips.filter((slip) => slip.year === year);
+  const funds = slips.flatMap(({ fund }) => (fund === null ? [] : [fund.name]));
+  const limit = funds.length > 0 && !funds.some(hasLimit) ? null : deductibleLimit(year);
   const months = slips.map((slip) => {
     const employee = -total(slip, "fund");
     const employer = total(slip, "memoEmployer");
-    paidSoFar = sum([paidSoFar, employee, employer]);
+    if (limit === null || hasLimit(slip.fund?.name ?? null)) {
+      paidSoFar = sum([paidSoFar, employee, employer]);
+    }
     return { key: slip.key, employee, employer, tfr: total(slip, "memoTfr"), paidSoFar };
   });
-  const limit = deductibleLimit(year);
   return {
     year,
     fund: fundOf(slips),
     limit,
     paid: paidSoFar,
-    over: round(paidSoFar - limit),
+    over: limit === null ? null : round(paidSoFar - limit),
     months,
   };
 };
