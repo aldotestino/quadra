@@ -23,8 +23,9 @@ use objc2_foundation::{NSFileManager, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
-    agents, control, deel, pdf,
+    agents, control, deel, menu, pdf,
     settings::{Settings, Theme},
+    update,
 };
 
 type Stamp = (SystemTime, u64);
@@ -332,6 +333,23 @@ fn act(id: u64, action: &Value, cx: &mut App) {
                 done(result);
             });
         }
+        Some("update-check") => {
+            std::thread::spawn(move || {
+                emit("update", update::check());
+                done(Ok(()));
+            });
+        }
+        Some("update-install") => {
+            let installed = cx.background_spawn(async { update::install() });
+            cx.spawn(async move |cx| match installed.await {
+                Ok(()) => cx.update(|cx| cx.restart()),
+                Err(error) => {
+                    emit("update", json!({ "current": update::current(), "found": null, "error": error }));
+                    done(Ok(()));
+                }
+            })
+            .detach();
+        }
         Some("decline") => {
             deel::settle(Path::new(&text("from")));
             done(Ok(()));
@@ -364,6 +382,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         settings.theme.apply(cx);
         // Left by an import that was never confirmed.
         let _ = std::fs::remove_dir_all(deel::downloads());
+        menu::install(cx);
         control::listen();
         tick();
     }

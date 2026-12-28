@@ -13,4 +13,7 @@ rm -f "dist/$name.dmg"
 bun build --compile --minify --outfile "$app/Contents/MacOS/buste-paga" src/cli/main.ts
 plutil -insert NSDocumentsFolderUsageDescription \
   -string "Buste Paga legge le buste paga nella cartella Documenti." "$app/Contents/Info.plist"
+# macOS writes its own menu items and dialogs in this language.
+plutil -replace CFBundleDevelopmentRegion -string it "$app/Contents/Info.plist"
+plutil -replace CFBundleLocalizations -json '["it"]' "$app/Contents/Info.plist"
 codesign --force --deep --sign - "$app"

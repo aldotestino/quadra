@@ -12,7 +12,7 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, viewer};
+    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -469,4 +469,27 @@ fn knows_which_assistants_are_connected() {
     write(".claude.json", r#"{ "mcpServers": { "buste-paga": { "command": "x" } } }"#);
     write(".config/opencode/opencode.jsonc", r#"{ "mcp": { "servers": { "buste-paga": {} } } } // mine"#);
     assert_eq!(status(), json!([agent("claude", true), agent("codex", true), agent("opencode", true)]));
+}
+
+#[test]
+fn finds_the_latest_version() {
+    let gh = |name: &str, body: &str| {
+        let deel::Cli { program, path } = fake_deel(name, body);
+        update::Cli { program, path }.latest()
+    };
+    let release = |assets: &str| {
+        format!(r#"echo '{{"tagName":"v0.10.0","url":"https://example.com","assets":[{assets}]}}'"#)
+    };
+    let image = r#"{"name":"notes.txt"},{"name":"Buste-Paga-0.10.0-arm64.dmg","digest":"sha256:ab12"}"#;
+    let found = gh("gh-new", &release(image)).unwrap();
+    assert_eq!((found.version.as_str(), found.sha256.as_str()), ("0.10.0", "ab12"));
+    assert!(update::is_newer("0.10.0", "0.9.1"));
+    assert!(!update::is_newer("0.10.0", "0.10.0") && !update::is_newer("0.10.0", "1.0.0"));
+
+    assert!(gh("gh-empty", &release("")).unwrap_err().contains("immagine disco"));
+    // What the command really says without a login, and without access.
+    let signed_out = "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2
+        echo 'Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.' >&2; exit 4";
+    assert!(gh("gh-out", signed_out).unwrap_err().contains("«gh auth login»"));
+    assert!(gh("gh-hidden", "echo 'release not found' >&2; exit 1").unwrap_err().contains("non può vedere"));
 }
