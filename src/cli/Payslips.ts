@@ -66,11 +66,12 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     });
 
     const fonteYear = Effect.fn("Payslips.fonteYear")(function* (year: Option.Option<number>) {
-      const { payslips } = yield* library;
+      // Fon.Te. is an Italian fund.
+      const payslips = (yield* library).payslips.filter((slip) => slip.country === "it");
       const latest = payslips.at(-1)?.year;
       const wanted = Option.getOrElse(year, () => latest);
       if (wanted === undefined || !payslips.some((slip) => slip.year === wanted)) {
-        return yield* new NotFound({ message: `No payslips for ${wanted ?? "any year"}` });
+        return yield* new NotFound({ message: `No Italian payslips for ${wanted ?? "any year"}` });
       }
       return fonte(payslips, wanted);
     });

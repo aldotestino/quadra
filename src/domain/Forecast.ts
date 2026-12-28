@@ -1,12 +1,6 @@
 import { fonteLimit, netOf, total } from "./Analysis.ts";
-import {
-  type Category,
-  type Item,
-  type Payslip,
-  round,
-  SALARIES_PER_YEAR,
-  sum,
-} from "./Payslip.ts";
+import { SALARIES_PER_YEAR } from "./Italy.ts";
+import { type Category, type Item, type Payslip, round, sum } from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
 // What the next payslips should say, worked out the way payroll does it. The rules
@@ -103,6 +97,10 @@ export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
   const town = last("comunale");
   return town === undefined ? null : (placeNamed(town, last("regionale") ?? "") ?? null);
 };
+
+/** The payslips a forecast can start from: the Italian ones, if the latest is one. */
+export const italian = (payslips: ReadonlyArray<Payslip>) =>
+  payslips.at(-1)?.country === "it" ? payslips.filter((slip) => slip.country === "it") : [];
 
 /** The latest salary, pension contribution and town. */
 export const profileOf = (payslips: ReadonlyArray<Payslip>): Profile | undefined => {
@@ -237,6 +235,7 @@ export const forecast = (
       items.filter((one) => !one.category.startsWith("memo")).map((one) => one.amount),
     );
     return {
+      country: "it",
       key: `${calendar}-${String(month).padStart(2, "0")}`,
       year: calendar,
       month,

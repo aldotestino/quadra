@@ -33,7 +33,7 @@ interface Group {
   readonly only?: (item: Item) => boolean;
 }
 
-const GROUPS: ReadonlyArray<Group> = [
+const ITALIAN: ReadonlyArray<Group> = [
   {
     category: "pay",
     name: "Stipendio",
@@ -86,6 +86,42 @@ const GROUPS: ReadonlyArray<Group> = [
   { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
 ];
 
+const SPANISH_EXTRA = /^Paga Extra/i;
+const TELEWORK = /teletrabajo/i;
+
+const SPANISH: ReadonlyArray<Group> = [
+  {
+    category: "pay",
+    name: "Stipendio",
+    note: "La paga del mese, compreso quello che l'azienda aggiunge al minimo del contratto.",
+    only: (item) => !SPANISH_EXTRA.test(item.label) && !TELEWORK.test(item.label),
+  },
+  {
+    category: "pay",
+    name: "Paghe extra",
+    note: "Un pezzetto ogni mese, invece di mensilità in più.",
+    only: (item) => SPANISH_EXTRA.test(item.label),
+  },
+  {
+    category: "pay",
+    name: "Telelavoro",
+    note: "Per le spese di chi lavora da casa. È tassato come lo stipendio.",
+    only: (item) => TELEWORK.test(item.label),
+  },
+  {
+    category: "expenses",
+    name: "Rimborsi spese",
+    note: "Somme che non sono stipendio, quindi senza contributi.",
+  },
+  {
+    category: "social",
+    name: "Contributi",
+    note: "Alla Seguridad Social, per pensione, disoccupazione e formazione.",
+  },
+  { category: "irpef", name: "IRPF", note: "L'imposta sul reddito, in anticipo ogni mese." },
+  { category: "other", name: "Altro", note: "Voci che l'app non conosce ancora." },
+];
+
 const BONUS_BACK = {
   name: "Bonus restituito",
   note: "Il bonus cuneo fiscale ricevuto e non spettante, ripreso a rate.",
@@ -93,7 +129,8 @@ const BONUS_BACK = {
 
 /** A payslip in a few lines that add up to the same net. */
 export const brief = (slip: Payslip): Brief => {
-  const lines = GROUPS.flatMap(({ category, name, note, only }): ReadonlyArray<BriefLine> => {
+  const groups = slip.country === "es" ? SPANISH : ITALIAN;
+  const lines = groups.flatMap(({ category, name, note, only }): ReadonlyArray<BriefLine> => {
     const items = slip.items.filter(
       (item) => item.category === category && (only === undefined || only(item)),
     );

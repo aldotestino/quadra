@@ -1,4 +1,5 @@
 import {
+  allSpanish,
   type Change,
   type Comparison,
   netOf,
@@ -421,6 +422,16 @@ const STACK: ReadonlyArray<{
   { name: "Restituzione bonus, altro", color: "one", categories: ["bonus", "other"] },
 ];
 
+const SPANISH_NAMES: Partial<Record<keyof Theme, string>> = { irpef: "IRPF", one: "Altro" };
+
+/** The deductions these payslips have, as they call them. */
+const stackOf = (payslips: ReadonlyArray<Payslip>) => {
+  const names = allSpanish(payslips) ? SPANISH_NAMES : {};
+  return STACK.filter((part) => payslips.some((slip) => total(slip, ...part.categories) < 0)).map(
+    (part) => ({ ...part, name: names[part.color] ?? part.name }),
+  );
+};
+
 /** The color a group has in the overview. Some have none, such as the pay. */
 export const groupColor = (theme: Theme, category: string): Color | undefined => {
   // What the employer adds also ends up in Fon.Te.
@@ -454,12 +465,15 @@ export const monthly = (
   selected: string | null,
   choose?: (key: string) => Message,
 ) => {
+  const stack = stackOf(payslips);
   const months = payslips.map((slip): Column => {
     const net = netOf(slip);
-    const taken = STACK.map((part) => ({
-      ...part,
-      value: Math.max(0, -total(slip, ...part.categories)),
-    })).filter((part) => part.value > 0);
+    const taken = stack
+      .map((part) => ({
+        ...part,
+        value: Math.max(0, -total(slip, ...part.categories)),
+      }))
+      .filter((part) => part.value > 0);
     return {
       slip,
       parts: [
@@ -486,7 +500,7 @@ export const monthly = (
       ],
     };
   });
-  const legend = [{ name: "Netto", color: "net" as const }, ...STACK].map(({ color, name }) =>
+  const legend = [{ name: "Netto", color: "net" as const }, ...stack].map(({ color, name }) =>
     h.row.key(name).style({ gap: 6 }).children(swatch(h, theme[color]), name),
   );
   return h.column.style({ gap: 12 }).children(

@@ -31,7 +31,7 @@ const Details = Schema.Struct({
 const tools = Toolkit.make(
   Tool.make("list_payslips", {
     description:
-      "Lists every payslip with net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
+      "Lists every payslip with its country (Italy or Spain), net, gross, deductions, RAL (yearly gross salary), holiday hours left and Fon.Te. (pension fund) rate, plus anything that needs attention: missing months, lines that don't add up to the printed net, unknown lines. Amounts are euros.",
     success: Schema.Struct({
       payslips: Schema.Array(Summary),
       problems: Schema.Array(Schema.String),
@@ -66,7 +66,7 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_fonte_status", {
     description:
-      "Returns a year's Fon.Te. pension contributions, month by month, against the yearly tax-deductible limit. The latest year by default.",
+      "For Italian payslips only. Returns a year's Fon.Te. pension contributions, month by month, against the yearly tax-deductible limit. The latest year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
     success: FonteYear,
     failure: Failure,
@@ -169,7 +169,7 @@ export const layer = (version: string) =>
     name: "buste-paga",
     version,
     instructions:
-      "Reads the Italian payslips on this Mac and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
+      "Reads the Italian and Spanish payslips on this Mac and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
     protocols: [
       McpProtocol.v2025_11_25,
       McpProtocol.v2025_06_18,
