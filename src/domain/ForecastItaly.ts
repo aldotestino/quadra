@@ -1,4 +1,5 @@
 import { deductibleLimit, total } from "./Analysis.ts";
+import { bonusBack } from "./BonusBack.ts";
 import { type After, type Expected, expected, monthAfter } from "./Expected.ts";
 import { fundTitle, hasLimit, toFund } from "./Funds.ts";
 import { SALARIES_PER_YEAR } from "./Italy.ts";
@@ -253,6 +254,7 @@ export const forecastItaly = (
     place.id === placeOf(payslips)?.id
       ? -total(last, "local")
       : undefined;
+  const back = bonusBack(payslips);
 
   return Array.from({ length: months }, (_, i): Expected => {
     const { month, year: calendar } = monthAfter(after, i + 1);
@@ -348,6 +350,11 @@ export const forecastItaly = (
         ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - salary - once],
         ["pay", "Premio annuo", once],
         ["bonus", "Bonus fiscali", bonus(income) * days],
+        [
+          "bonus",
+          "Rata dei bonus da restituire",
+          -sum(back.filter(({ left }) => i < left).map(({ amount }) => amount)),
+        ],
         ["social", "Contributi INPS e fondo EST", -social],
         ["fund", fundTitle(fund.name), -own],
         ["irpef", "IRPEF", -tax],

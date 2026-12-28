@@ -1,10 +1,12 @@
 import { fundYear, lastMonths, netOf } from "../domain/Analysis.ts";
+import { bonusBackEnds } from "../domain/BonusBack.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
+import type { After } from "../domain/Expected.ts";
 import { costTotal, netTotal, type Profile } from "../domain/Forecast.ts";
 import { type ItalianProfile, paydays, type PlannedFund, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
-import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
+import { euroRounded, inMonth, monthName, monthTitle, number, percent } from "../domain/Format.ts";
 import { toFund } from "../domain/Funds.ts";
 import { Country, monthsIn, type Payslip } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
@@ -131,6 +133,10 @@ const tfrNote = (own: Profile, profile: Profile) => {
   const { ral } = profile.country === "it" ? profile : own;
   return `In Italia il costo comprende il TFR, circa ${euroRounded(tfrOn(ral))} l'anno. È tuo, ma lo ricevi a fine lavoro o nel fondo pensione, quindi non è nel netto. In Spagna non c'è.`;
 };
+
+/** Payslips don't say when the installments end, so it's worth telling what's assumed. */
+const backNote = (ends: After) =>
+  `Stai restituendo a rate dei bonus fiscali che non ti spettavano. Per legge le rate sono 8 o 10, a seconda del bonus: l'ultima dovrebbe essere ${inMonth(ends)}.`;
 
 /** What the salary comes to in a month. */
 const payNote = (profile: Profile) => {
@@ -320,10 +326,12 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       ? italianFields(h, theme, model, plan, profile)
       : { fields: [regimeChoice(h, theme, plan, profile)], towns: [] };
   const elsewhere = profile.country !== own.country;
+  const ends = bonusBackEnds(model.payslips);
   const notes = [
     ...(elsewhere ? [ELSEWHERE] : []),
     ...(elsewhere && profile.country === "it" && profile.fund.rate > 0 ? [SAVED] : []),
     ...(elsewhere ? [tfrNote(own, profile)] : []),
+    ...(ends && profile.country === "it" ? [backNote(ends)] : []),
     ...NOTES[profile.country],
     COST,
   ];
