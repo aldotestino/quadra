@@ -25,29 +25,41 @@ export interface SpanishProfile {
   readonly telework: number;
 }
 
-/** The employee's contributions, in percent. */
-interface Contributions {
-  /** The highest monthly pay they are due on. */
-  readonly cap: number;
-  /** Contingencias comunes, equidad intergeneracional, formación and desempleo. */
+/** What one side pays, in percent. */
+interface Share {
+  /** Contingencias comunes, equidad intergeneracional, formación and desempleo. The
+   * employer also pays FOGASA, and accidentes de trabajo at the rate for office work. */
   readonly rates: ReadonlyArray<number>;
   /** Solidaridad: on what goes over the cap by up to 10%, by up to 50%, and by more. */
   readonly solidarity: readonly [number, number, number];
 }
 
+interface Contributions {
+  /** The highest monthly pay they are due on. */
+  readonly cap: number;
+  readonly employee: Share;
+  readonly employer: Share;
+}
+
 const CONTRIBUTIONS_2026: Contributions = {
   cap: 5101.2,
-  rates: [4.7, 0.15, 0.1, 1.55],
-  solidarity: [0.19, 0.21, 0.24],
+  employee: { rates: [4.7, 0.15, 0.1, 1.55], solidarity: [0.19, 0.21, 0.24] },
+  employer: { rates: [23.6, 0.75, 0.6, 5.5, 0.2, 1.5], solidarity: [0.96, 1.04, 1.22] },
 };
 const CONTRIBUTIONS_2027: Contributions = {
   cap: 5341.2,
-  rates: [4.7, 0.17, 0.1, 1.55],
-  solidarity: [0.23, 0.25, 0.29],
+  employee: { rates: [4.7, 0.17, 0.1, 1.55], solidarity: [0.23, 0.25, 0.29] },
+  employer: { rates: [23.6, 0.83, 0.6, 5.5, 0.2, 1.5], solidarity: [1.15, 1.25, 1.46] },
 };
 
-export const contributions = (pay: number, year: number) => {
-  const { cap, rates, solidarity } = year <= 2026 ? CONTRIBUTIONS_2026 : CONTRIBUTIONS_2027;
+/** A month's contributions. */
+export const contributions = (
+  pay: number,
+  year: number,
+  side: "employee" | "employer" = "employee",
+) => {
+  const { cap, [side]: share } = year <= 2026 ? CONTRIBUTIONS_2026 : CONTRIBUTIONS_2027;
+  const { rates, solidarity } = share;
   const [low, middle, high] = solidarity;
   const over = progressive(Math.max(0, pay - cap), [
     [cap * 0.1, low],
@@ -127,6 +139,14 @@ export const spanishProfile = (ral: number, payslips: ReadonlyArray<Payslip>): S
   ),
 });
 
+const monthlyPay = ({ ral, telework }: SpanishProfile) => round(ral / 12 + telework);
+
+/** What the company spends in a month, the "coste empresa". */
+export const spanishCost = (profile: SpanishProfile, year: number) => {
+  const pay = monthlyPay(profile);
+  return pay + contributions(pay, year, "employer");
+};
+
 /** Overtime, bonuses and refunds of expenses aren't known in advance, so they're not
  * there. Neither is the yearly tax return, which isn't in Spanish payslips. */
 export const forecastSpain = (
@@ -136,7 +156,7 @@ export const forecastSpain = (
   months: number,
 ): ReadonlyArray<Payslip> => {
   const { ral, regime, telework } = profile;
-  const pay = round(ral / 12 + telework);
+  const pay = monthlyPay(profile);
   const thisYear = payslips.filter((slip) => slip.year === after.year);
   let year = {
     paid: sum(thisYear.map((slip) => total(slip, "pay"))),

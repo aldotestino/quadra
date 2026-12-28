@@ -440,7 +440,9 @@ export const App = Gpui.component({
     ToggledLines: ($) => $.evolve({ allLines: !$.model.allLines }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
     ChoseCountry: ($, { country }) => State.chooseCountry($.model, country),
-    EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text } }),
+    // A typed salary and one that follows the cost take each other's place.
+    EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text, keeps: null } }),
+    ChoseKeeps: ($, { keeps }) => $.evolve({ plan: { ...$.model.plan, ral: null, keeps } }),
     EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),
     SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
     ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),

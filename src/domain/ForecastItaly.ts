@@ -30,6 +30,17 @@ const CEILING = 122_295;
 const FUNDS = 0.003 + 0.0026667;
 const EST = 2;
 const FONTE_EMPLOYER = 0.0155;
+/** The employer's IVS, up to the ceiling: 33% less the employee's. */
+const EMPLOYER_IVS = 0.2381;
+/** The employer's other contributions, in the "terziario": NASpI, illness, maternity,
+ * CUAF, and two thirds of FIS and CIGS. They come from INPS circulars 50 and 53 of 2024. */
+const EMPLOYER_OTHERS = 0.0131 + 0.003 + 0.0244 + 0.0024 + 0.0068 + 0.0053333 + 0.006;
+/** What large companies save because the TFR leaves them, for a fund or for INPS. They
+ * don't pay the TFR's "fondo di garanzia" either: INPS circular 12 of 2026. */
+const TFR_RELIEF = 0.0028;
+/** INAIL for office work in the "terziario", from its circular 38 of 2025. */
+const INAIL = 0.004;
+const EST_EMPLOYER = 13;
 const REGIONAL_RATES = 11;
 const ADVANCE_RATES = 9;
 const ADVANCE_FROM = 3;
@@ -121,6 +132,17 @@ export const italianProfile = (ral: number, payslips: ReadonlyArray<Payslip>): I
   place: placeOf(payslips),
 });
 
+/** What is set aside for the end of the job, on some gross pay. */
+export const tfrOn = (gross: number, base = gross) => gross / 13.5 - base * 0.005;
+
+/** What the company spends in a year. */
+export const italianCost = ({ fonteRate, ral }: ItalianProfile) =>
+  ral +
+  Math.min(ral, CEILING) * EMPLOYER_IVS +
+  ral * (EMPLOYER_OTHERS - TFR_RELIEF + INAIL + (fonteRate > 0 ? FONTE_EMPLOYER : 0)) +
+  EST_EMPLOYER * 12 +
+  tfrOn(ral);
+
 /** What a month pays, and what December adds to it. */
 export const paydays = ({ ral, salaries }: Pick<ItalianProfile, "ral" | "salaries">) =>
   salaries === SALARIES_PER_YEAR
@@ -197,7 +219,7 @@ export const forecastItaly = (
 
     const own = round((gross * fonteRate) / 100);
     const employer = fonteRate > 0 ? round(gross * FONTE_EMPLOYER) : 0;
-    const tfr = fonteRate > 0 ? round(gross / 13.5 - base * 0.005) : 0;
+    const tfr = fonteRate > 0 ? round(tfrOn(gross, base)) : 0;
     const paid = year.fonte + own + employer;
     const limit = fonteLimit(calendar);
     // Over the limit both shares are taxed, the employer's too.

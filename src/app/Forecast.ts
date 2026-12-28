@@ -2,7 +2,7 @@ import { fonte, lastMonths, netOf } from "../domain/Analysis.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { netTotal, type Profile } from "../domain/Forecast.ts";
-import { type ItalianProfile, paydays } from "../domain/ForecastItaly.ts";
+import { type ItalianProfile, paydays, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, monthName, monthTitle, number, percent } from "../domain/Format.ts";
 import { Country, monthsIn } from "../domain/Payslip.ts";
@@ -118,10 +118,17 @@ const NOTES: Record<Country, ReadonlyArray<string>> = {
     "Nel regime ordinario figli e familiari a carico non sono considerati. Paesi Baschi e Navarra hanno regole loro, che qui non ci sono.",
   ],
 };
-const ELSEWHERE =
-  "Per l'altro Paese i conti sono quelli di chi ci lavora già da qualche anno, con la stessa RAL.";
+const ELSEWHERE = "Per l'altro Paese i conti sono quelli di chi ci lavora già da qualche anno.";
+const COST =
+  "Il costo per l'azienda è una stima: stipendio, contributi, assicurazione per un lavoro d'ufficio e, in Italia, TFR e quota Fon.Te. dell'azienda.";
 const SAVED =
   "La tua quota Fon.Te. abbassa il netto, ma non è persa: per confrontare solo le tasse, mettila a zero.";
+
+/** What only the Italian side of a comparison has. */
+const tfrNote = (own: Profile, profile: Profile) => {
+  const { ral } = profile.country === "it" ? profile : own;
+  return `In Italia il costo comprende il TFR, circa ${euroRounded(tfrOn(ral))} l'anno. È tuo, ma lo ricevi a fine lavoro o nel fondo pensione, quindi non è nel netto. In Spagna non c'è.`;
+};
 
 /** What the salary comes to in a month. */
 const payNote = (profile: Profile) => {
@@ -148,6 +155,31 @@ const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
       selected: country === profile.country,
       message: Message.ChoseCountry({ country }),
     })),
+  );
+
+/** What makes the job in the other country comparable with today's. */
+const keepsChoice = (h: H, theme: Theme, { keeps, ral }: Model["plan"]) =>
+  choice(
+    h,
+    theme,
+    "A parità di",
+    keeps === "cost"
+      ? "L'azienda spende come oggi, la RAL cambia"
+      : ral === null
+        ? "La RAL resta quella di oggi"
+        : "La RAL è quella che hai scritto",
+    [
+      {
+        name: "RAL",
+        selected: keeps === null && ral === null,
+        message: Message.ChoseKeeps({ keeps: null }),
+      },
+      {
+        name: "Costo per l'azienda",
+        selected: keeps === "cost",
+        message: Message.ChoseKeeps({ keeps: "cost" }),
+      },
+    ],
   );
 
 const italianFields = (
@@ -238,7 +270,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
     );
   }
-  const { changed, months, own, profile, unchanged, wrong } = plan;
+  const { changed, cost, costToday, months, own, profile, unchanged, wrong } = plan;
   const net = netTotal(months);
   const chosen = months.find((slip) => slip.key === model.ahead) ?? first;
 
@@ -269,8 +301,23 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const notes = [
     ...(elsewhere ? [ELSEWHERE] : []),
     ...(elsewhere && profile.country === "it" && profile.fonteRate > 0 ? [SAVED] : []),
+    ...(elsewhere ? [tfrNote(own, profile)] : []),
     ...NOTES[profile.country],
+    COST,
   ];
+  const controls = [
+    field(h, theme, {
+      name: "RAL",
+      value: model.plan.ral ?? number(profile.ral, 0),
+      unit: "€",
+      note: wrong.ral ? "Scrivi un importo, come 45.000." : payNote(profile),
+      wrong: wrong.ral,
+      change: (text) => Message.EditedSalary({ text }),
+    }),
+    ...fields,
+  ];
+  const row = (children: typeof controls) =>
+    h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(children);
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     card(h, theme).children(
       h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
@@ -286,18 +333,9 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             "Torna ai miei dati",
           ),
       ),
-      h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(
-        countryChoice(h, theme, plan),
-        field(h, theme, {
-          name: "RAL",
-          value: model.plan.ral ?? number(own.ral, 0),
-          unit: "€",
-          note: wrong.ral ? "Scrivi un importo, come 45.000." : payNote(profile),
-          wrong: wrong.ral,
-          change: (text) => Message.EditedSalary({ text }),
-        }),
-        ...fields,
-      ),
+      ...(elsewhere
+        ? [row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan)]), row(controls)]
+        : [row([countryChoice(h, theme, plan), ...controls])]),
       towns.length > 0 &&
         h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(
           towns.map((town) =>
@@ -332,6 +370,15 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             euroRounded(net),
             comparable ? `${signed(gain)} ${reference.text}` : "",
             toneOf(theme, gain),
+          ),
+          tile(
+            "Costo per l'azienda in 12 mesi",
+            euroRounded(cost),
+            !changed
+              ? `Il ${percent(Math.round((net / cost) * 100))} è il tuo netto`
+              : Math.abs(cost - costToday) < 1
+                ? "come oggi"
+                : `${signed(cost - costToday)} rispetto a oggi`,
           ),
         ),
     ),

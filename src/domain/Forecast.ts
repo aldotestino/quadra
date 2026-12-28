@@ -1,6 +1,16 @@
 import { netOf } from "./Analysis.ts";
-import { forecastItaly, type ItalianProfile, italianProfile } from "./ForecastItaly.ts";
-import { forecastSpain, type SpanishProfile, spanishProfile } from "./ForecastSpain.ts";
+import {
+  forecastItaly,
+  italianCost,
+  type ItalianProfile,
+  italianProfile,
+} from "./ForecastItaly.ts";
+import {
+  forecastSpain,
+  spanishCost,
+  type SpanishProfile,
+  spanishProfile,
+} from "./ForecastSpain.ts";
 import type { After } from "./Expected.ts";
 import { type Country, type Payslip, salaried, sum } from "./Payslip.ts";
 
@@ -70,6 +80,27 @@ export const forecast = (
   const settling = SETTLING_YEARS * 12 + last.month;
   const start = { year: last.year - SETTLING_YEARS - 1, month: 12 };
   return run([], start, profile, settling + months).slice(settling);
+};
+
+/** What the company spends in the months of a forecast: the pay, its own contributions and,
+ * in Italy, the TFR and its share of Fon.Te. */
+export const companyCost = (profile: Profile, months: ReadonlyArray<Payslip>) =>
+  sum(
+    months.map(({ year }) =>
+      profile.country === "it" ? italianCost(profile) / 12 : spanishCost(profile, year),
+    ),
+  );
+
+/** The yearly salary, to the euro, that costs the company as much in the same months. */
+export const salaryCosting = (cost: number, profile: Profile, months: ReadonlyArray<Payslip>) => {
+  // The cost always grows with the salary, and is always higher.
+  let [low, high] = [0, Math.ceil(cost)];
+  while (high - low > 0.01) {
+    const ral = (low + high) / 2;
+    if (companyCost({ ...profile, ral }, months) < cost) low = ral;
+    else high = ral;
+  }
+  return Math.round(high);
 };
 
 export const netTotal = (payslips: ReadonlyArray<Payslip>) => sum(payslips.map(netOf));

@@ -5,7 +5,7 @@ import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { forecast, profileOf } from "../src/domain/Forecast.ts";
-import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
+import { italianCost, type ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -160,6 +160,21 @@ describe("forecast", () => {
     expect(tax[6]).toBe(tax[0] ?? 0);
     expect(tax[7]).toBeGreaterThan(tax[6] ?? 0);
     expect(tax[8]).toBeGreaterThan(tax[7] ?? 0);
+  });
+
+  test("adds up what the company spends", () => {
+    // 29.633% of contributions, 0.4% to INAIL, 156 to EST, and the TFR less 0.5%.
+    const cost = (ral: number) => ral * (1 + 0.2963333 + 0.004) + 156 + ral / 13.5 - ral * 0.005;
+    expect(italianCost(profile({ ral: 42_000 }))).toBeCloseTo(cost(42_000), 1);
+    expect(italianCost(profile({ ral: 42_000, fonteRate: 2 }))).toBeCloseTo(
+      cost(42_000) + 42_000 * 0.0155,
+      1,
+    );
+    // Over the ceiling the company pays no more for the pension.
+    expect(italianCost(profile({ ral: 150_000 }))).toBeCloseTo(
+      cost(150_000) - (150_000 - 122_295) * 0.2381,
+      1,
+    );
   });
 
   test("goes on into the next year", () => {
