@@ -248,6 +248,22 @@ describe("two payslips in a month", () => {
     ]);
   });
 
+  test("splits the year by employer", () => {
+    const [april, , old, february] = move as [Document, Document, Document, Document];
+    const { payslips } = read(move, []);
+    expect(years(payslips)[0]?.employers).toMatchObject([
+      { country: "it", employer: "Vecchia", months: 2, net: 1600 },
+      { country: "it", employer: "Nuova Italia", months: 2, net: 1600 },
+    ]);
+    // One that doesn't say its employer goes with the job of its time.
+    const unnamed = [simple("Gennaio 2027"), simple("Maggio 2027")];
+    const some = read([february, old, april, ...unnamed], []).payslips;
+    expect(years(some)[0]?.employers).toMatchObject([
+      { employer: "Vecchia", months: 3 },
+      { employer: "Nuova Italia", months: 2 },
+    ]);
+  });
+
   test("still ignores a second version from the same employer", () => {
     const { payslips, problems } = read([...move, from(OLD, "Marzo 2027", "copia")], []);
     expect(payslips).toHaveLength(4);

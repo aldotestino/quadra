@@ -116,6 +116,8 @@ export const Model = Schema.Struct({
   /** What the overview's chart follows, and how. Null is everything, stacked. */
   measure: Schema.NullOr(Measure),
   pace: Pace,
+  /** The year whose totals are split by employer. Null puts the years side by side. */
+  splitYear: Schema.NullOr(Schema.Number),
   /** What the forecast assumes, as typed. Null follows the payslips. */
   plan: Plan,
   /** Whether the comparison lists every line of the two payslips. */
@@ -185,6 +187,7 @@ export const initial: Model = {
   span: "all",
   measure: null,
   pace: "month",
+  splitYear: null,
   plan: NO_PLAN,
   allLines: false,
   ahead: null,
@@ -260,6 +263,7 @@ export const Message = UiSchema.TaggedEnum({
   ChoseSpan: { span: Schema.String },
   ChoseMeasure: { measure: Schema.NullOr(Measure) },
   ChosePace: { pace: Pace },
+  SplitYear: { year: Schema.NullOr(Schema.Number) },
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
   EditedFonte: { text: Schema.String },

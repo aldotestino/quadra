@@ -8,6 +8,7 @@ import {
   type Measure,
   netOf,
   type Pace,
+  split,
   trend,
   years,
   yearsOf,
@@ -284,39 +285,91 @@ const history = (
   );
 };
 
-const totals = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {
+/** The years side by side, or one year with what each employer paid. */
+const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
   const all = years(payslips);
-  const withFonte = payslips.some((slip) => COUNTRIES[slip.country].fonte);
-  const width = 130;
-  const line = (name: string, value: (year: (typeof all)[number]) => string) =>
+  const shared = all.filter(({ employers }) => employers.length > 1);
+  const chosen = shared.find(({ year }) => year === splitYear);
+  const columns =
+    chosen === undefined
+      ? all.map((year) => ({ ...year, name: `${year.year}`, note: months(year.months) }))
+      : [
+          ...chosen.employers.map((job) => ({
+            ...job,
+            name: job.employer ?? "Datore di lavoro",
+            note: `${COUNTRIES[job.country].name}, ${months(job.months)}`,
+            ...(!COUNTRIES[job.country].fonte && { fonteEmployer: null, fonteTfr: null }),
+          })),
+          { ...chosen, name: `Totale ${chosen.year}`, note: months(chosen.months) },
+        ];
+  // Every year has the same categories.
+  const rows =
+    chosen === undefined
+      ? (all[0]?.categories ?? []).map(({ label }, i) => ({
+          label,
+          amounts: all.map((year) => year.categories[i]?.amount ?? 0),
+        }))
+      : split(chosen);
+  const withFonte = (chosen?.employers ?? payslips).some(({ country }) => COUNTRIES[country].fonte);
+  const width = chosen === undefined ? 130 : Math.min(190, 680 / columns.length);
+  const line = (name: string, amounts: ReadonlyArray<number | null>) =>
     h.row
       .style({ py: 8, border_b: 1, border_color: theme.line })
-      .children(cell(h, name), ...all.map((year) => cell(h, value(year), width)));
-  return h.column.style({ text_size: 13 }).children(
-    line("", (year) => `${year.year} (${months(year.months)})`).style({
-      text_color: theme.muted,
-      font_semibold: true,
-    }),
-    // Every year has the same categories.
-    ...(all[0]?.categories ?? []).map(({ label }, i) =>
-      line(label, (year) => euro(year.categories[i]?.amount ?? 0)),
+      .children(
+        cell(h, name),
+        ...amounts.map((amount) => cell(h, amount === null ? "–" : euro(amount), width)),
+      );
+  const last = { border_b: 0, pb: 0 } as const;
+
+  return card(h, theme).children(
+    h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
+      heading(
+        h,
+        theme,
+        "Totali per anno",
+        shared.length > 0 ? "Scegli un anno per vedere quanto viene da ogni datore di lavoro." : "",
+      ),
+      shared.length > 0 &&
+        segments(h, theme, [
+          { name: "Tutti", selected: !chosen, message: Message.SplitYear({ year: null }) },
+          ...shared.map((year) => ({
+            name: `${year.year}`,
+            selected: year === chosen,
+            message: Message.SplitYear({ year: year.year }),
+          })),
+        ]),
     ),
-    line("Netto", (year) => euro(year.net)).style({
-      font_semibold: true,
-      ...(!withFonte && { border_b: 0, pb: 0 }),
-    }),
-    ...(withFonte
-      ? [
-          line("Versato in più a Fon.Te. dall'azienda", (year) => euro(year.fonteEmployer)).style({
-            text_color: theme.muted,
-          }),
-          line("TFR versato a Fon.Te.", (year) => euro(year.fonteTfr)).style({
-            text_color: theme.muted,
-            border_b: 0,
-            pb: 0,
-          }),
-        ]
-      : []),
+    h.column.style({ text_size: 13 }).children(
+      h.row.style({ pb: 8, border_b: 1, border_color: theme.line }).children(
+        cell(h, ""),
+        ...columns.map(({ name, note }, i) =>
+          h.column
+            .key(`${i}`)
+            .style({ w: width, flex_none: true, items_end: true, pl: 12 })
+            .children(
+              h.div.style({ max_w: "100%", truncate: true, font_semibold: true }).children(name),
+              h.div.style({ ...small, text_color: theme.muted }).children(note),
+            ),
+        ),
+      ),
+      ...rows.map(({ amounts, label }) => line(label, amounts)),
+      line(
+        "Netto",
+        columns.map(({ net }) => net),
+      ).style({ font_semibold: true, ...(!withFonte && last) }),
+      ...(withFonte
+        ? [
+            line(
+              "Versato in più a Fon.Te. dall'azienda",
+              columns.map(({ fonteEmployer }) => fonteEmployer),
+            ).style({ text_color: theme.muted }),
+            line(
+              "TFR versato a Fon.Te.",
+              columns.map(({ fonteTfr }) => fonteTfr),
+            ).style({ text_color: theme.muted, ...last }),
+          ]
+        : []),
+    ),
   );
 };
 
@@ -364,6 +417,6 @@ export const overview = (h: H, theme: Theme, model: Model) => {
         ),
         history(h, theme, payslips, "Ferie residue", (slip) => slip.leave, theme.social, hours),
       ),
-    card(h, theme).children(heading(h, theme, "Totali per anno", ""), totals(h, theme, payslips)),
+    totals(h, theme, model),
   );
 };

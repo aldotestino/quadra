@@ -2,14 +2,25 @@ import { describe, expect, test } from "bun:test";
 import { rangeOf } from "../src/app/Forecast.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
-import { compare, read, total, years } from "../src/domain/Analysis.ts";
+import { compare, read, split, total, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { contributions, forecastSpain } from "../src/domain/ForecastSpain.ts";
 import { parse } from "../src/domain/Parse.ts";
 import { type Payslip, round, sum } from "../src/domain/Payslip.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { placeById } from "../src/domain/Places.ts";
-import { irpf, pagaExtra, simple, simpleSpanish, spanish, spanishPay } from "./fixtures.ts";
+import {
+  fonte,
+  irpef,
+  irpf,
+  pagaExtra,
+  pay,
+  simple,
+  simpleSpanish,
+  spanish,
+  spanishPay,
+  zucchetti,
+} from "./fixtures.ts";
 
 const slipOf = (document: Document): Payslip => {
   const slip = parse(document);
@@ -102,6 +113,28 @@ test("uses names that fit the payslips together", () => {
   expect(names(after, after)).toEqual(["Stipendio, con le paghe extra", "IRPF"]);
   expect(names(before, after)).toEqual(["Stipendio, con le mensilità extra", "IRPEF"]);
   expect(years(payslips)).toMatchObject([{ year: 2026, months: 2, net: 1700 }]);
+});
+
+test("splits a year between countries, each with what it has", () => {
+  const italian = zucchetti({
+    month: "Ottobre 2026",
+    lines: [pay("1.000,00"), irpef("200,00"), fonte("100,00", "10,00000")],
+    net: "700,00",
+  });
+  const documents = [simple("Dicembre 2025"), italian, simpleSpanish("Noviembre 2026")];
+  const [before, year] = years(read(documents, []).payslips);
+  if (before === undefined || year === undefined) throw new Error("not two years");
+  expect(year.employers).toMatchObject([
+    { country: "it", months: 1, net: 700 },
+    { country: "es", months: 1, net: 900 },
+  ]);
+  // The rows that only one has keep its name for them.
+  expect(split(year)).toEqual([
+    { label: "Stipendio, con le mensilità extra", amounts: [1000, 1100, 2100] },
+    { label: "Fon.Te., quota tua", amounts: [-100, null, -100] },
+    { label: "IRPEF", amounts: [-200, -200, -400] },
+  ]);
+  expect(split(before).map(({ label }) => label)).toEqual(["Stipendio, con 13ª e 14ª", "IRPEF"]);
 });
 
 /** 72,000 a year, over the contributions' cap, with 60 a month for working from home. */

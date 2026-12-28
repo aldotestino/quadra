@@ -79,7 +79,12 @@ test("leaves the settings for a month, and survives an empty folder there", () =
 });
 
 test("starts over when another folder is chosen", () => {
-  const before: Model = { ...load(initial, autumn), view: "settings", span: "2026" };
+  const before: Model = {
+    ...load(initial, autumn),
+    view: "settings",
+    span: "2026",
+    splitYear: 2026,
+  };
   const move = (documents: ReadonlyArray<Document>, error: string | null) =>
     State.loaded(before, { documents, unreadable: [], folder: "/other", error });
   // Its payslips were already there, so they aren't news.
@@ -89,6 +94,7 @@ test("starts over when another folder is chosen", () => {
     month: "2025-03",
     openYears: [2025],
     span: "all",
+    splitYear: null,
     notices: [],
   });
   expect(move([], "denied")).toMatchObject({ payslips: [], month: null, folderError: "denied" });

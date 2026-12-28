@@ -179,6 +179,7 @@ const moved = (model: Model, folder: string): Model =>
         compareWith: null,
         openYears: [],
         span: "all",
+        splitYear: null,
         replacements: [],
       };
 

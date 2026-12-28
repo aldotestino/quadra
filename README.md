@@ -65,6 +65,9 @@ tells them apart by the employer's tax number and shows its name beside the mont
 second one is `YYYY-MM-2`, as a file and in the commands. Another PDF from the same
 employer for the same month counts as a new version of it, which can replace the old one.
 
+"Totali per anno" can split a year with more than one employer: a column for each, with
+its country, and the total. That way Italian and Spanish taxes aren't mixed.
+
 ## Deel
 
 The settings can download payslips from Deel. This needs an employee (EOR)
@@ -131,7 +134,8 @@ buste-paga list                          # every month
 buste-paga show 2026-12                  # every line of a payslip
 buste-paga show 2026-12-2                # the month's second payslip
 buste-paga compare 2026-12 --with 2025-12
-buste-paga years
+buste-paga years                         # every year's totals
+buste-paga years 2026                    # one year, by employer
 buste-paga fonte                         # pension fund against the deductible limit
 buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
 buste-paga sync                          # download new payslips from Deel

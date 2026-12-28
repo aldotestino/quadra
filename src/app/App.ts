@@ -439,6 +439,7 @@ export const App = Gpui.component({
     ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
     ToggledLines: ($) => $.evolve({ allLines: !$.model.allLines }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
+    SplitYear: ($, { year }) => $.evolve({ splitYear: year }),
     ChoseCountry: ($, { country }) => State.chooseCountry($.model, country),
     EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text } }),
     EditedFonte: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fonte: text } }),

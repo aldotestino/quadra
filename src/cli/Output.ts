@@ -3,11 +3,14 @@ import {
   categoriesOf,
   type Comparison,
   deductionsOf,
+  type EmployerTotals,
   type FonteYear,
   grossOf,
   netOf,
+  split,
   type YearTotals,
 } from "../domain/Analysis.ts";
+import { COUNTRIES } from "../domain/Countries.ts";
 import { euro, euroSigned, hours, months, monthTitle, percent } from "../domain/Format.ts";
 import { Country, type Payslip } from "../domain/Payslip.ts";
 
@@ -122,6 +125,34 @@ export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
         ]
       : []),
   ]);
+
+/** One year, with what each employer paid. */
+export const yearSplit = (year: YearTotals) => {
+  const { employers } = year;
+  const fonteOf = (value: (totals: YearTotals | EmployerTotals) => number) => [
+    ...employers.map((job) => (COUNTRIES[job.country].fonte ? euro(value(job)) : "–")),
+    euro(value(year)),
+  ];
+  return table([
+    ["", ...employers.map((job) => job.employer ?? "Datore di lavoro"), `Totale ${year.year}`],
+    [
+      "",
+      ...employers.map((job) => `${COUNTRIES[job.country].name}, ${months(job.months)}`),
+      months(year.months),
+    ],
+    ...split(year).map(({ amounts, label }) => [
+      label,
+      ...amounts.map((amount) => maybe(amount, euro)),
+    ]),
+    ["Netto", ...employers.map((job) => euro(job.net)), euro(year.net)],
+    ...(year.fonteEmployer !== 0 || year.fonteTfr !== 0
+      ? [
+          ["Fon.Te. dall'azienda", ...fonteOf((totals) => totals.fonteEmployer)],
+          ["TFR a Fon.Te.", ...fonteOf((totals) => totals.fonteTfr)],
+        ]
+      : []),
+  ]);
+};
 
 export const fonteYear = (value: FonteYear) =>
   [
