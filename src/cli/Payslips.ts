@@ -75,6 +75,15 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       return fonte(payslips, wanted);
     });
 
+    /** Every year's totals, or only the wanted one's. */
+    const yearTotals = Effect.fn("Payslips.years")(function* (wanted: Option.Option<number>) {
+      const all = years((yield* library).payslips);
+      if (Option.isNone(wanted)) return all;
+      const found = all.filter(({ year }) => year === wanted.value);
+      if (found.length > 0) return found;
+      return yield* new NotFound({ message: `No payslips for ${wanted.value}` });
+    });
+
     /** Copies PDFs into the folder and says what happened to each. */
     const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: boolean) {
       const { payslips } = yield* library;
@@ -151,7 +160,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       month: (key: Option.Option<string>) => month(key).pipe(Effect.map(({ slip }) => slip)),
       comparison,
       text,
-      years: library.pipe(Effect.map(({ payslips }) => years(payslips))),
+      years: yearTotals,
       fonteYear,
       add,
       sync,

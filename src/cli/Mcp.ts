@@ -63,7 +63,8 @@ const tools = Toolkit.make(
     failure: Failure,
   }).annotateMerge(reads),
   Tool.make("get_year_totals", {
-    description: "Returns yearly totals by category, with the net and what went to Fon.Te.",
+    description:
+      "Returns yearly totals by category, with the net and what went to Fon.Te. `employers` splits each year by employer, with its country: Italian and Spanish taxes follow different rules, so don't present their sum as one country's.",
     success: Schema.Struct({ years: Schema.Array(YearTotals) }),
     failure: Failure,
   }).annotateMerge(reads),
@@ -153,7 +154,7 @@ const handlers = tools.toLayer(
       compare_payslips: ({ from, to }) =>
         payslips.comparison(optional(from), optional(to)).pipe(failure),
       get_year_totals: () =>
-        payslips.years.pipe(
+        payslips.years(Option.none()).pipe(
           Effect.map((years) => ({ years })),
           failure,
         ),
