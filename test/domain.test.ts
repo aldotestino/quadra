@@ -160,7 +160,13 @@ describe("analysis", () => {
     const alone = fundYear(read([negri, month("Marzo", "Contributo M.NEGRI")], []).payslips, 2027);
     expect(alone).toMatchObject({ fund: "Mario Negri", limit: null, over: null, paid: 6000 });
     const both = read([month("Gennaio", "Contributo FONTE"), negri], []).payslips;
-    expect(fundYear(both, 2027)).toMatchObject({ fund: null, limit: 5300, paid: 3000 });
+    expect(fundYear(both, 2027)).toMatchObject({
+      fund: null,
+      limit: 5300,
+      paid: 6000,
+      counted: 3000,
+      over: -2300,
+    });
   });
 
   test("adds up a year and its pension fund's limit", () => {

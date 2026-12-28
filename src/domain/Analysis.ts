@@ -304,8 +304,10 @@ export const FundYear = Schema.Struct({
   fund: Schema.NullOr(Schema.String),
   /** Null when the year's fund has none. */
   limit: Schema.NullOr(Schema.Number),
-  /** What counts towards the limit, from the employee and the employer. The TFR doesn't. */
+  /** From the employee and the employer, without the TFR. */
   paid: Schema.Number,
+  /** The part of it that counts towards the limit: not what went to a fund without one. */
+  counted: Schema.Number,
   /** Positive when over the limit. */
   over: Schema.NullOr(Schema.Number),
   months: Schema.Array(
@@ -315,6 +317,7 @@ export const FundYear = Schema.Struct({
       employer: Schema.Number,
       tfr: Schema.Number,
       paidSoFar: Schema.Number,
+      countedSoFar: Schema.Number,
     }),
   ),
 });
@@ -323,23 +326,33 @@ export type FundYear = typeof FundYear.Type;
 /** What went to the pension fund, against the deductible limit. */
 export const fundYear = (payslips: ReadonlyArray<Payslip>, year: number): FundYear => {
   let paidSoFar = 0;
+  let countedSoFar = 0;
   const slips = payslips.filter((slip) => slip.year === year);
   const funds = slips.flatMap(({ fund }) => (fund === null ? [] : [fund.name]));
   const limit = funds.length > 0 && !funds.some(hasLimit) ? null : deductibleLimit(year);
   const months = slips.map((slip) => {
     const employee = -total(slip, "fund");
     const employer = total(slip, "memoEmployer");
-    if (limit === null || hasLimit(slip.fund?.name ?? null)) {
-      paidSoFar = sum([paidSoFar, employee, employer]);
+    paidSoFar = sum([paidSoFar, employee, employer]);
+    if (hasLimit(slip.fund?.name ?? null)) {
+      countedSoFar = sum([countedSoFar, employee, employer]);
     }
-    return { key: slip.key, employee, employer, tfr: total(slip, "memoTfr"), paidSoFar };
+    return {
+      key: slip.key,
+      employee,
+      employer,
+      tfr: total(slip, "memoTfr"),
+      paidSoFar,
+      countedSoFar,
+    };
   });
   return {
     year,
     fund: fundOf(slips),
     limit,
     paid: paidSoFar,
-    over: limit === null ? null : round(paidSoFar - limit),
+    counted: countedSoFar,
+    over: limit === null ? null : round(countedSoFar - limit),
     months,
   };
 };
