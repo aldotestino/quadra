@@ -298,7 +298,6 @@ const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
             ...job,
             name: job.employer ?? "Datore di lavoro",
             note: `${COUNTRIES[job.country].name}, ${months(job.months)}`,
-            ...(!COUNTRIES[job.country].fonte && { fonteEmployer: null, fonteTfr: null }),
           })),
           { ...chosen, name: `Totale ${chosen.year}`, note: months(chosen.months) },
         ];
@@ -310,7 +309,10 @@ const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
           amounts: all.map((year) => year.categories[i]?.amount ?? 0),
         }))
       : split(chosen);
-  const withFonte = (chosen?.employers ?? payslips).some(({ country }) => COUNTRIES[country].fonte);
+  const withFonte =
+    chosen === undefined
+      ? payslips.some((slip) => COUNTRIES[slip.country].fonte)
+      : chosen.employers.some((job) => job.fonteEmployer !== null || job.fonteTfr !== null);
   const width = chosen === undefined ? 130 : Math.min(190, 680 / columns.length);
   const line = (name: string, amounts: ReadonlyArray<number | null>) =>
     h.row

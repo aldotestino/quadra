@@ -129,10 +129,8 @@ export const yearTotals = (values: ReadonlyArray<YearTotals>) =>
 /** One year, with what each employer paid. */
 export const yearSplit = (year: YearTotals) => {
   const { employers } = year;
-  const fonteOf = (value: (totals: YearTotals | EmployerTotals) => number) => [
-    ...employers.map((job) => (COUNTRIES[job.country].fonte ? euro(value(job)) : "–")),
-    euro(value(year)),
-  ];
+  const fonteOf = (value: (totals: YearTotals | EmployerTotals) => number | null) =>
+    [...employers, year].map((totals) => maybe(value(totals), euro));
   return table([
     ["", ...employers.map((job) => job.employer ?? "Datore di lavoro"), `Totale ${year.year}`],
     [

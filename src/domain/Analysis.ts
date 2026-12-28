@@ -341,8 +341,12 @@ const totals = {
 /** What one employer paid in a year, with its country's names and only what it has. */
 export const EmployerTotals = Schema.Struct({
   country: Country,
+  /** Numbered when another one of the year has the same name. */
   employer: Schema.NullOr(Schema.String),
   ...totals,
+  /** Null when its payslips never have it. */
+  fonteEmployer: Schema.NullOr(Schema.Number),
+  fonteTfr: Schema.NullOr(Schema.Number),
 });
 export type EmployerTotals = typeof EmployerTotals.Type;
 
@@ -368,6 +372,27 @@ const byEmployer = (payslips: ReadonlyArray<Payslip>) => {
     else job.push(slip);
   }
   return jobs;
+};
+
+const nameOf = (job: ReadonlyArray<Payslip>) =>
+  job.findLast((slip) => slip.employer?.name)?.employer?.name ?? null;
+
+const employersIn = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<EmployerTotals> => {
+  const jobs = byEmployer(payslips);
+  return jobs.map((job) => {
+    const name = nameOf(job);
+    const namesakes = jobs.filter((other) => nameOf(other) === name);
+    const known = totalsOf(job, usedIn(job));
+    const has = (category: Category) => job.some((slip) => total(slip, category));
+    return {
+      country: job[0].country,
+      employer:
+        name === null || namesakes.length === 1 ? name : `${name} (${namesakes.indexOf(job) + 1})`,
+      ...known,
+      fonteEmployer: has("memoEmployer") ? known.fonteEmployer : null,
+      fonteTfr: has("memoTfr") ? known.fonteTfr : null,
+    };
+  });
 };
 
 const usedIn = (payslips: ReadonlyArray<Payslip>) =>
@@ -398,11 +423,7 @@ export const years = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<YearTotal
     return {
       year,
       ...totalsOf(slips, used),
-      employers: byEmployer(slips).map((job) => ({
-        country: job[0].country,
-        employer: job.findLast((slip) => slip.employer?.name)?.employer?.name ?? null,
-        ...totalsOf(job, usedIn(job)),
-      })),
+      employers: employersIn(slips),
     };
   });
 };

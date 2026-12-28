@@ -276,6 +276,10 @@ describe("two payslips in a month", () => {
     const twin = from("11111111111 \nVecchia S.R.L.", "Febbraio 2027", "b");
     const { payslips } = read([from(OLD, "Febbraio 2027", "a"), twin], []);
     expect(payslips.map(monthTitle)).toEqual(["Febbraio 2027 (1)", "Febbraio 2027 (2)"]);
+    expect(years(payslips)[0]?.employers.map((job) => job.employer)).toEqual([
+      "Vecchia (1)",
+      "Vecchia (2)",
+    ]);
   });
 
   test("compares each with its employer's last one", () => {

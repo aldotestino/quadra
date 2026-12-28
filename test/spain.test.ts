@@ -118,15 +118,21 @@ test("uses names that fit the payslips together", () => {
 test("splits a year between countries, each with what it has", () => {
   const italian = zucchetti({
     month: "Ottobre 2026",
-    lines: [pay("1.000,00"), irpef("200,00"), fonte("100,00", "10,00000")],
+    lines: [
+      pay("1.000,00"),
+      irpef("200,00"),
+      fonte("100,00", "10,00000"),
+      { code: "Z20001", label: "FONTE C/Ditta", amount: "15,00", at: "info" },
+    ],
     net: "700,00",
   });
   const documents = [simple("Dicembre 2025"), italian, simpleSpanish("Noviembre 2026")];
   const [before, year] = years(read(documents, []).payslips);
   if (before === undefined || year === undefined) throw new Error("not two years");
   expect(year.employers).toMatchObject([
-    { country: "it", months: 1, net: 700 },
-    { country: "es", months: 1, net: 900 },
+    // It pays into Fon.Te., but the TFR stays out of it.
+    { country: "it", months: 1, net: 700, fonteEmployer: 15, fonteTfr: null },
+    { country: "es", months: 1, net: 900, fonteEmployer: null, fonteTfr: null },
   ]);
   // The rows that only one has keep its name for them.
   expect(split(year)).toEqual([
