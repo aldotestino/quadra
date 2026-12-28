@@ -143,7 +143,7 @@ export const yearSplit = (year: YearTotals) => {
       ...amounts.map((amount) => maybe(amount, euro)),
     ]),
     ["Netto", ...employers.map((job) => euro(job.net)), euro(year.net)],
-    ...(year.fonteEmployer !== 0 || year.fonteTfr !== 0
+    ...(employers.some((job) => job.fonteEmployer !== null || job.fonteTfr !== null)
       ? [
           ["Fon.Te. dall'azienda", ...fonteOf((totals) => totals.fonteEmployer)],
           ["TFR a Fon.Te.", ...fonteOf((totals) => totals.fonteTfr)],
