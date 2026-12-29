@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@effect/tsgo/schema.json",
-  // It has its own, with its own packages.
-  "exclude": ["node_modules", "raycast"],
+  // Raycast's extension has its own, with its own packages. The site's page is for a browser.
+  "exclude": ["node_modules", "raycast", "site"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],

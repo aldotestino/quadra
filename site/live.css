@@ -1,0 +1,341 @@
+/* The app in the page: `site/live` makes its elements, each with the styles that the app
+   gives it. Here is what GPUI does by itself, and what the native side draws. */
+
+.live {
+  position: relative;
+  width: 1240px;
+  height: 860px;
+  overflow: hidden;
+  background: #f4f4f6;
+  color: #1b1c20;
+  font:
+    14px/20px system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: auto;
+}
+.live.dark {
+  background: #0b0c0d;
+  color: #edeef0;
+  -webkit-font-smoothing: antialiased;
+}
+.live .app {
+  width: 100%;
+  height: 100%;
+}
+/* On Windows the window has a title bar of its own, over the app. */
+.live.windows .app {
+  height: calc(100% - 32px);
+  margin-top: 32px;
+}
+.live.windows::before {
+  content: "Buste Paga";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  padding-left: 12px;
+  font-size: 12px;
+  line-height: 32px;
+}
+.live.windows::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 138px;
+  height: 32px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='138' height='32' fill='none' stroke='%23000'%3E%3Cpath d='M18 16.5h10M64.500 11.500h9v9h-9zM110 11l10 10M120 11l-10 10'/%3E%3C/svg%3E");
+}
+
+.g {
+  position: relative;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0 solid;
+  outline: 0;
+  pointer-events: none;
+}
+.g.reacts {
+  pointer-events: auto;
+}
+.g-row {
+  display: flex;
+  align-items: center;
+}
+.g-column {
+  display: flex;
+  flex-direction: column;
+}
+.g-button,
+.g-switch,
+.g-input {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  appearance: none;
+}
+.g-button:not(:disabled),
+.g-switch,
+.g-select {
+  cursor: pointer;
+}
+.g-input {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.g-input::placeholder {
+  color: inherit;
+  opacity: 0.5;
+}
+.g.hovers:not(:disabled):hover {
+  background-color: var(--hover-bg) !important;
+  opacity: var(--hover-opacity, 1) !important;
+}
+.g-button:focus-visible,
+.g-select:focus-visible,
+.g-switch:focus-visible {
+  outline: 2px solid #4f72db;
+  outline-offset: 1px;
+}
+.g-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Asleep, the wheel is the page's. */
+.live .scrolls,
+.live .g-scroller {
+  overflow: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #8f939c66 transparent;
+}
+.live.awake .scrolls,
+.live.awake .g-scroller {
+  overflow: auto;
+}
+
+.lights::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 26px 26px, #ff5f57 5.6px, #0000 6.4px),
+    radial-gradient(circle at 49px 26px, #febc2e 5.6px, #0000 6.4px),
+    radial-gradient(circle at 72px 26px, #28c840 5.6px, #0000 6.4px);
+}
+.live.windows .lights::before {
+  content: none;
+}
+.g-area svg,
+.g-ribbons svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.g-area .dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+}
+.g-dashes {
+  background-position: 0 center;
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+}
+.g-pdf .pane {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.g-pdf .room {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.g-pdf .sheet {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 6px 8px #00000026;
+}
+.g-pdf .sheet svg {
+  display: block;
+  font-family: Helvetica, Arial, sans-serif;
+}
+.g-pdf .mark {
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  border-radius: 3px;
+  opacity: 0.3;
+}
+
+/* Over the app */
+
+.live .over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.live .tip,
+.live .menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid #eaeaee;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #1b1c2026;
+}
+.live.dark .tip,
+.live.dark .menu {
+  border-color: #24262a;
+  background: #1a1b1e;
+}
+.live .tip {
+  display: grid;
+  gap: 3px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 17px;
+  opacity: 0;
+}
+.live .tip.on {
+  opacity: 1;
+}
+.live .tip.words {
+  max-width: 320px;
+}
+.live .tip.words.on {
+  transition: opacity 0.12s 0.45s;
+}
+.live .tip .title {
+  padding-bottom: 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.live .tip .note {
+  width: 230px;
+}
+.live .tip div:has(> i),
+.live .tip div:has(> span) {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  white-space: nowrap;
+}
+.live .tip .strong {
+  font-weight: 600;
+}
+.live .tip i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+.live .menu {
+  display: grid;
+  max-height: 420px;
+  overflow: auto;
+  padding: 4px;
+  pointer-events: auto;
+}
+.live .menu button {
+  padding: 5px 28px 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.live .menu button:is(:hover, :focus) {
+  outline: 0;
+  background: #1b1c2012;
+}
+.live.dark .menu button:is(:hover, :focus) {
+  background: #ffffff14;
+}
+.live .menu [aria-selected="true"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858993' stroke-width='2.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") !important;
+  background-position: right 8px center !important;
+  background-size: 13px !important;
+  background-repeat: no-repeat !important;
+}
+.live .dropzone {
+  position: absolute;
+  inset: 0 auto 0 0;
+  padding: 52px 12px 12px;
+  background: var(--background);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.live.dragging .dropzone {
+  opacity: 1;
+}
+.live .dropzone .target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 12px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  text-align: center;
+}
+.live .dropzone .inbox {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.live .dropzone svg {
+  width: 22px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.live .dropzone .title {
+  font-weight: 600;
+}
+.live .dropzone .note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}

@@ -1,0 +1,369 @@
+/* The third layout: a payslip's own bento, of boxes with a small name in the corner. It's
+   paper: what has a color is what the app adds. */
+
+.form {
+  --rule: #1b1c2038;
+  background: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  .form {
+    --rule: #ffffff2e;
+    background: var(--background);
+  }
+}
+
+/* It opens on a code, and backs away from it. */
+
+.form .opening .stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+  padding-block: 60px;
+}
+.form .on-paper {
+  background: #fff;
+  box-shadow:
+    0 0 0 1px #1b1c201a,
+    0 30px 80px -30px #0000004d;
+}
+.form .on-paper .sheet {
+  display: block;
+  width: 100%;
+  font-family: Helvetica, Arial, sans-serif;
+}
+.form .opening:not(.flying) .asking,
+.form .opening:not(.flying) .slot {
+  display: none;
+}
+.form .flying {
+  height: 280vh;
+}
+.form .flying .stage {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  overflow: clip;
+  padding: 0;
+}
+.form .flying .on-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 595px;
+  height: 842px;
+  transform-origin: 0 0;
+}
+.form .flying .slot {
+  position: absolute;
+  top: 50%;
+  right: max(5vw, 50% - 620px);
+  height: min(86svh, 40vw * 842 / 595);
+  aspect-ratio: 595 / 842;
+  margin-top: calc(min(86svh, 40vw * 842 / 595) / -2);
+}
+.form .mark {
+  position: absolute;
+  right: 21px;
+  left: 21px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--net);
+  opacity: 0.16;
+}
+.form .opening:not(.flying) .mark {
+  display: none;
+}
+.form .asking {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 5vh 3vw 13vh;
+  border-top: 1px solid #1b1c2026;
+  background: #fff;
+  color: #1b1c20;
+  font-size: clamp(34px, 6.4vw, 104px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  translate: 0 calc(var(--at, 0) * 260%);
+}
+.form .answer h1 {
+  font-size: clamp(40px, 5.2vw, 84px);
+  line-height: 0.98;
+  letter-spacing: -0.048em;
+}
+.form .answer > p {
+  max-width: 44ch;
+  margin-block: 24px 28px;
+  color: var(--muted);
+  font-size: 19px;
+}
+.form .answer .requirements {
+  margin-block: 16px 0;
+  font-size: 14px;
+}
+.form .flying .answer {
+  position: absolute;
+  top: 50%;
+  left: max(24px, 50% - 660px);
+  width: min(46vw, 640px);
+  opacity: calc((var(--at, 0) - 0.5) * 3.2);
+  translate: 0 calc(-50% + (1 - var(--at, 0)) * 180px);
+}
+
+/* The boxes */
+
+.form .boxes {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  width: min(1440px, 100% - 32px);
+  margin-inline: auto;
+  border: 1.5px solid var(--ink);
+}
+.form .box {
+  position: relative;
+  min-width: 0;
+  padding: 40px 22px 24px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.form .name {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  color: var(--muted);
+  font:
+    500 11.5px/1.3 Helvetica,
+    Arial,
+    sans-serif;
+}
+.form .s2 {
+  grid-column: span 2;
+}
+.form .s3 {
+  grid-column: span 3;
+}
+.form .s4 {
+  grid-column: span 4;
+}
+.form .s5 {
+  grid-column: span 5;
+}
+.form .s6 {
+  grid-column: span 6;
+}
+.form .s7 {
+  grid-column: span 7;
+}
+.form .s12 {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+.form .box p:not([class]) {
+  max-width: 60ch;
+}
+.form .box p + p {
+  margin-top: 8px;
+}
+.form .large {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.form .large .logo {
+  display: inline-block;
+  vertical-align: -0.1em;
+}
+.form .box h2 {
+  max-width: 18ch;
+  margin-bottom: 26px;
+  font-size: clamp(32px, 4.4vw, 66px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.form .end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-right: 0;
+}
+.form .screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 30px;
+  background: var(--sidebar);
+}
+.form .screen .window {
+  aspect-ratio: 1240 / 860;
+}
+.form .beside {
+  align-self: center;
+}
+.form .beside .loose {
+  width: 100%;
+  margin-bottom: 40px;
+  border-radius: 0;
+  rotate: 2deg;
+}
+.form .translation {
+  padding-bottom: 20px;
+}
+.form .printed {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.form .parts .net {
+  border-radius: 0;
+}
+.form .salary {
+  margin-bottom: 26px;
+}
+.form .split {
+  margin-block: 14px 12px;
+}
+.form .split i {
+  border-radius: 0;
+}
+.form .dark {
+  background: #0b0c0d;
+  color: #edeef0;
+}
+.form .widgets {
+  padding-block: 20px;
+}
+.form .widget {
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.form .net-box {
+  border-bottom: 0;
+  background: linear-gradient(#5b7ce0, #4468d6);
+  color: #fff;
+}
+.form .net-box .name {
+  color: #ffffffd9;
+}
+.form .net-box > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.form .total {
+  font-size: clamp(56px, 12.5vw, 200px);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+}
+.form .net-box .button {
+  background: #fff;
+  color: #1b1c20;
+}
+.form footer {
+  overflow: hidden;
+  padding-block: clamp(70px, 9vw, 130px) 26px;
+}
+.form .printed-letters {
+  display: block;
+  width: 100%;
+  fill: var(--ink);
+  font-family: Helvetica, Arial, sans-serif;
+}
+.form .printed-letters .empty {
+  opacity: 0.13;
+}
+.form .printed-letters .row {
+  white-space: pre;
+  animation: feed 60s linear infinite alternate;
+}
+.form .printed-letters .back {
+  animation-direction: alternate-reverse;
+}
+@keyframes feed {
+  to {
+    transform: translateX(600px);
+  }
+}
+.form .small-print {
+  margin: 10px max(16px, 50% - 720px) 0;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .form .screen .window {
+      animation: unfold linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 34%;
+    }
+    @keyframes unfold {
+      from {
+        transform: scale(1.18) translateY(9%);
+      }
+    }
+    .form .total {
+      animation: print linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 38%;
+    }
+    @keyframes print {
+      from {
+        clip-path: inset(0 100% 0 0);
+      }
+      to {
+        clip-path: inset(0 -10% 0 0);
+      }
+    }
+  }
+}
+
+@media (max-width: 960px) {
+  .form .opening:not(.flying) .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form .flying .slot {
+    top: auto;
+    right: 18px;
+    bottom: -30svh;
+    height: 62svh;
+    margin: 0;
+  }
+  .form .flying .answer {
+    top: 38%;
+    left: 18px;
+    width: calc(100% - 36px);
+    opacity: calc((var(--at, 0) - 0.8) * 6);
+  }
+  .form .box {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  .form .box.s2,
+  .form .box.s3 {
+    grid-column: span 6;
+  }
+  .form .box.s2 {
+    border-right: 1px solid var(--rule);
+  }
+  .form .box.s3 {
+    border-right: 0;
+  }
+  .form .box.end {
+    grid-column: 1 / -1;
+  }
+  .form .screen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form .beside {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .form .beside .loose {
+    flex: none;
+    width: 110px;
+  }
+}

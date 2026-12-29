@@ -756,15 +756,33 @@ once the release that may come with it is out, so that the page names it.
 Anyone can see the page, but its button leads to the latest release, which only opens for who
 has access to this repository.
 
-Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
-and so does what "E se la RAL fosse un'altra?" says. Its colors are the ones of
-`src/app/Theme.ts`. The eye hides its figures too: an amount in the page goes in a `.f`.
+The page is written with Effect UI too (`site/page`). The build draws it as HTML, and the
+browser goes on from there.
 
-The pictures of the app are in `site/shots`, for the page and for this one: the page's
-build copies them all. After a change to how the app looks, `site/shots.sh` takes them
-again, with those payslips and in a folder of its own, and the page's card with them. It
-builds the app first, and needs [uv](https://docs.astral.sh/uv/) and Chrome besides what
-the app needs.
+The app in it is the app: `src/app/App.ts`, with its messages, its parser and its forecast.
+`site/live` is what stands in for the native side:
+
+- `Host.ts` draws the app's elements with the browser's.
+- `Natives.ts` draws the ones that come from `native/src`. A new one has to be written there too.
+- `Live.ts` answers what the app asks, and gives it the payslips.
+- `Play.ts` says to the app what each of the page's scenes shows.
+
+It's a script of its own, asked for once the page is there. Until then the page shows a
+picture of it, `site/shots/start-*.webp`.
+
+Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
+and so does what "E se la RAL fosse un'altra?" says. `site/paper.ts` prints them: as PDFs for
+`site/demo.ts`, as a drawing for the page, and as the text that the app reads. Its colors are
+the ones of `src/app/Theme.ts`. The eye hides its figures too: they are written with `words`.
+
+**Prototype:** `bun run site:prototype` serves three layouts of the page, at
+<http://localhost:4321/?variant=A>, `B` and `C`. `bun run site` only builds the first. Once one
+is chosen, `site/prototype` and the others go away.
+
+The pictures of the app in this file are in `site/shots`. After a change to how the app looks,
+`site/shots.sh` takes them again, with those payslips and in a folder of its own, and the page's
+card with them. It builds the app first, and needs [uv](https://docs.astral.sh/uv/) and Chrome
+besides what the app needs.
 
 ### Releases
 

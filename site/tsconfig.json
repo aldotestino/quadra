@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  // The page runs in a browser: what the app's own code can't use, it can.
+  "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
+  "include": ["."],
+  "exclude": []
+}
