@@ -210,7 +210,10 @@ Every year, update:
 
 - `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and
   which ones are final.
-- `src/domain/ForecastItaly.ts`, which has 2026's rules.
+- `src/domain/ForecastItaly.ts`, which has 2026's and 2027's rules. In 2027 alone the 33%
+  bracket ends at 55.000 €, for article 1, comma 29, of the budget law for 2027. The
+  thresholds of the contributions are still 2026's: INPS gives a year's own in a circular
+  at its start.
 - `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns' with
   `bun scripts/towns.ts 2027`. They come from the
   [Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a

@@ -6,7 +6,7 @@ import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
 import { costTotal, forecast, netTotal, profileOf, salaryGiving } from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
-import { type Category, round } from "../src/domain/Payslip.ts";
+import { type Category, type Payslip, round } from "../src/domain/Payslip.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -284,6 +284,38 @@ describe("forecast", () => {
     }
     expect(salaryGiving(2_000_000, payslips, profile({}))).toBeUndefined();
     expect(salaryGiving(-1000, payslips, profile({}))).toBe(0);
+  });
+
+  test("has the second bracket of 2027, which ends at 55.000 € for that year alone", () => {
+    /** The income tax of the whole year after a December. */
+    const taxOf = (december: number, ral: number) => {
+      const before = { ...printed, text: printed.text.replace("2026", String(december)) };
+      const months = forecast(read([before], []).payslips, profile({ ral }));
+      expect(months.map((slip) => slip.year)).toEqual(Array(12).fill(december + 1));
+      return {
+        taxable: months.at(-1)?.taxable ?? 0,
+        tax: months.reduce((sum, slip) => sum - total(slip, "irpef", "yearEnd"), 0),
+        january: 0 - total(months[0] as Payslip, "irpef"),
+      };
+    };
+    // Over 55.000 €, 5.000 € are taxed at 33% and not at 43%. The year after, 43% again.
+    const high = {
+      2026: taxOf(2025, 90_000),
+      2027: taxOf(2026, 90_000),
+      2028: taxOf(2027, 90_000),
+    };
+    expect(high[2027].taxable).toBeGreaterThan(55_000);
+    expect(high[2027].tax - high[2026].tax).toBeCloseTo(-500, 1);
+    expect(high[2028].tax).toBeCloseTo(high[2026].tax, 1);
+    // Every month has a twelfth of it, without waiting for December.
+    expect(high[2027].january - high[2026].january).toBeCloseTo(-500 / 12, 1);
+    // Between the two, only what is over 50.000 €.
+    const [was, is] = [taxOf(2025, 60_000), taxOf(2026, 60_000)];
+    expect(is.taxable).toBeGreaterThan(50_000);
+    expect(is.taxable).toBeLessThan(55_000);
+    expect(is.tax - was.tax).toBeCloseTo(-(is.taxable - 50_000) * 0.1, 1);
+    // Under 50.000 € nothing changes.
+    expect(taxOf(2026, 42_000).tax).toBeCloseTo(taxOf(2025, 42_000).tax, 1);
   });
 
   test("goes on into the next year", () => {

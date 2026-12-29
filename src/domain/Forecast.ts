@@ -16,7 +16,7 @@ interface Rules {
   readonly final: number;
 }
 export const RULES: Readonly<Record<Country, Rules>> = {
-  it: { first: 2026, last: 2026, final: 2026 },
+  it: { first: 2026, last: 2027, final: 2027 },
   es: { first: 2026, last: 2027, final: 2026 },
 };
 
