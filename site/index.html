@@ -6,14 +6,17 @@
     <title>Buste Paga: le tue buste paga, spiegate al centesimo</title>
     <meta
       name="description"
-      content="Un'app per Mac che legge i PDF delle buste paga, spiega ogni voce e dice perché il netto è cambiato. Le buste paga restano sul tuo Mac."
+      content="Un'app per Mac e Windows che legge i PDF delle buste paga, spiega ogni voce e dice perché il netto è cambiato. Le buste paga restano sul tuo computer."
     />
     <link rel="canonical" href="https://aldotestino.github.io/buste-paga/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="it_IT" />
     <meta property="og:url" content="https://aldotestino.github.io/buste-paga/" />
     <meta property="og:title" content="Buste Paga" />
-    <meta property="og:description" content="Le tue buste paga, spiegate al centesimo. Per Mac." />
+    <meta
+      property="og:description"
+      content="Le tue buste paga, spiegate al centesimo. Per Mac e Windows."
+    />
     <meta property="og:image" content="https://aldotestino.github.io/buste-paga/card.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
@@ -25,6 +28,13 @@
       {{colors}}
     </style>
     <link rel="stylesheet" href="style.css" />
+    <script>
+      // Whose logo the buttons have, before they are drawn. An iPad says that it's a Mac.
+      const system = navigator.userAgentData?.platform || navigator.platform;
+      if (/^win/i.test(system)) document.documentElement.dataset.os = "windows";
+      else if (/^mac/i.test(system) && navigator.maxTouchPoints < 2)
+        document.documentElement.dataset.os = "mac";
+    </script>
     <script type="module" src="page.js"></script>
   </head>
   <body>
@@ -68,7 +78,7 @@
             </g>
           </svg>
         </button>
-        <a class="button small" href="{{download}}">Scarica</a>
+        <a class="button small" href="{{download}}">{{logos}}Scarica</a>
       </div>
     </header>
 
@@ -82,10 +92,14 @@
               soldi e ti dice perché questo mese il netto è cambiato.
             </p>
             <p class="get">
-              <a class="button" href="{{download}}">Scarica per Mac</a>
+              <a class="button" href="{{download}}"
+                >{{logos}}<b
+                  >Scarica<i class="mac"> per Mac</i><i class="windows"> per Windows</i></b
+                ></a
+              >
               <span
-                >Versione {{version}}, per Apple silicon.<br />Su GitHub, per chi ha accesso al
-                repository.</span
+                >Versione {{version}}, per Mac con Apple silicon e Windows 10 o 11 (x64).<br />Su
+                GitHub, per chi ha accesso al repository.</span
               >
             </p>
           </div>
@@ -294,7 +308,7 @@
       <section class="band" id="privacy">
         <div class="wrap private">
           <div>
-            <h2>Restano sul tuo Mac</h2>
+            <h2>Restano sul tuo computer</h2>
             <p>
               I PDF stanno in una cartella dei tuoi Documenti, e l'app li legge lì. Non c'è un
               account da creare.
@@ -333,8 +347,8 @@
         <div class="lead">
           <h2>Anche a finestra chiusa</h2>
           <p>
-            Due widget per la Scrivania (da macOS 14), un comando per il Terminale e un server MCP,
-            che le impostazioni collegano a Claude Code, Codex, OpenCode e VS Code.
+            Un comando per il Terminale e un server MCP, che le impostazioni collegano a Claude
+            Code, Codex, OpenCode e VS Code. Su Mac, da macOS 14, anche due widget per la Scrivania.
           </p>
         </div>
         <div class="outside">
@@ -403,17 +417,43 @@
           <img src="icon.png" alt="" width="128" height="128" loading="lazy" />
           <h2>Comincia dall'ultima busta paga</h2>
           <p class="get">
-            <a class="button" href="{{download}}">Scarica per Mac</a>
+            <a class="button" href="{{download}}"
+              >{{logos}}<b
+                >Scarica<i class="mac"> per Mac</i><i class="windows"> per Windows</i></b
+              ></a
+            >
             <span
-              >Versione {{version}}, per Apple silicon.<br />Su GitHub, per chi ha accesso al
-              repository.</span
+              >Versione {{version}}, per Mac con Apple silicon e Windows 10 o 11 (x64).<br />Su
+              GitHub, per chi ha accesso al repository.</span
             >
           </p>
-          <ol>
-            <li>Su GitHub scarica il file .dmg, aprilo e trascina Buste Paga in Applicazioni.</li>
-            <li>Apri l'app. La prima volta macOS la blocca, perché Apple non l'ha controllata.</li>
-            <li>In Impostazioni di Sistema, Privacy e sicurezza, scegli <b>Apri comunque</b>.</li>
-          </ol>
+          <div class="install">
+            <div>
+              <h3>{{logoMac}}Su Mac</h3>
+              <ol>
+                <li>
+                  Su GitHub scarica il file .dmg, aprilo e trascina Buste Paga in Applicazioni.
+                </li>
+                <li>
+                  Apri l'app. La prima volta macOS la blocca, perché Apple non l'ha controllata.
+                </li>
+                <li>
+                  In Impostazioni di Sistema, Privacy e sicurezza, scegli <b>Apri comunque</b>.
+                </li>
+              </ol>
+            </div>
+            <div>
+              <h3>{{logoWindows}}Su Windows</h3>
+              <ol>
+                <li>Su GitHub scarica il file .exe e aprilo.</li>
+                <li>
+                  Se SmartScreen lo blocca, perché non è firmato, scegli
+                  <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>.
+                </li>
+                <li>Segui l'installazione. Non serve essere amministratore del computer.</li>
+              </ol>
+            </div>
+          </div>
         </div>
         <div class="columns" aria-hidden="true">{{columns}}</div>
       </section>

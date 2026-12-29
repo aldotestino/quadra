@@ -168,6 +168,7 @@ nav a:hover {
 .button {
   display: inline-flex;
   align-items: center;
+  gap: 10px;
   height: 48px;
   padding: 0 22px;
   border: 1px solid transparent;
@@ -180,10 +181,32 @@ nav a:hover {
   white-space: nowrap;
   cursor: pointer;
 }
+.button b,
+.button i {
+  font: inherit;
+}
+.logo {
+  flex: none;
+  width: 1.05em;
+  fill: currentColor;
+}
+.logo.windows {
+  width: 0.95em;
+}
+/* The apple looks lower than it is. */
+.logo.mac {
+  margin-top: -0.14em;
+}
+[data-os="mac"] .button .windows,
+[data-os="windows"] .button .mac,
+html:not([data-os]) .button i {
+  display: none;
+}
 .button:hover {
   background: color-mix(in srgb, var(--button) 88%, #000);
 }
 .button.small {
+  gap: 7px;
   height: 34px;
   padding: 0 14px;
   border-radius: 8px;
@@ -223,7 +246,7 @@ nav a:hover {
   align-items: center;
   gap: 12px 18px;
 }
-.get span {
+.get > span {
   color: var(--muted);
   font-size: 15px;
 }
@@ -739,28 +762,42 @@ input[type="range"]::-moz-range-thumb {
 .last .get {
   justify-content: center;
 }
-.last ol {
+.install {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px 64px;
+  max-width: 880px;
   margin-top: 64px;
-  counter-reset: step;
   text-align: left;
 }
-.last li {
+.install h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.install ol {
+  display: grid;
+  gap: 12px;
+  counter-reset: step;
+}
+.install li {
+  position: relative;
+  padding-left: 26px;
   color: var(--muted);
   font-size: 15px;
   counter-increment: step;
 }
-.last li::before {
+.install li::before {
   content: counter(step);
-  display: block;
-  margin-bottom: 6px;
+  position: absolute;
+  left: 0;
   color: var(--ink);
-  font-size: 20px;
   font-weight: 600;
 }
-.last li b {
+.install li b {
   color: var(--ink);
   font-weight: 500;
 }
@@ -856,9 +893,8 @@ footer p {
     padding: 20px;
     font-size: 12px;
   }
-  .last ol {
-    grid-template-columns: 1fr;
-    gap: 22px;
+  .install {
+    grid-template-columns: minmax(0, 1fr);
     margin-top: 44px;
   }
 }
