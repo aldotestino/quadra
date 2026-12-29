@@ -1,7 +1,7 @@
 name: Site
 
-# After every push to main, once the release that may come with it is out: a release made
-# by a workflow doesn't start others by itself.
+# After every push to main, once the release that may come with it is out, so that the page
+# never names a version that can't be downloaded yet.
 on:
   workflow_run:
     workflows: [Release]
@@ -26,12 +26,6 @@ jobs:
         with:
           bun-version: "1.5.0"
       - run: bun install --frozen-lockfile
-      # The site gives the disk image itself, because a private repository's releases can't
-      # be downloaded without an account that sees it.
-      - name: Get the latest disk image
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download --pattern '*.dmg' --dir dist/site/download
       - run: bun run site
       - uses: actions/upload-pages-artifact@v5
         with:

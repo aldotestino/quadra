@@ -392,8 +392,9 @@ bun run typecheck && bun run lint && bun run fmt:check && bun run test
 ## Site
 
 `site` is the app's page, at <https://aldotestino.github.io/buste-paga/>. `bun run site` builds
-it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`, and
-puts the latest release's disk image beside it, which anyone can download from there.
+it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`.
+Anyone can see the page, but its button leads to the latest release, which only opens for who
+has access to this repository.
 
 Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
 and so does what "E se la RAL fosse un'altra?" says. Its colors are the ones of

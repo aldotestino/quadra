@@ -16,8 +16,7 @@ import { DEMO, type Printed } from "./payslips.ts";
 // Builds the site into `dist/site`: `bun site/build.ts`. Its figures come from the app's
 // own code, with made-up payslips, and its colors from the app's theme.
 //
-// A disk image in `dist/site/download` is what "Scarica" gives, with the version in its
-// name. Without one, it leads to the latest release.
+// "Scarica" leads to the latest release, which only who has access to the repository can see.
 
 const RELEASES = "https://github.com/aldotestino/buste-paga/releases/latest";
 const OUT = "dist/site";
@@ -176,16 +175,11 @@ const program = Effect.gen(function* () {
     return yield* new SiteError({ message: "the made-up payslips are missing" });
   }
 
-  const downloads = path.join(OUT, "download");
-  yield* fs.makeDirectory(downloads, { recursive: true });
-  const image = (yield* fs.readDirectory(downloads)).find((file) => file.endsWith(".dmg"));
-  const version = image?.match(/\d+\.\d+\.\d+/)?.[0] ?? packageJson.version;
-
   const { after, before, lines, parts } = translated(last.slip, last.lines);
   const values: Record<string, string> = {
-    version,
+    version: packageJson.version,
     year: `${YEAR}`,
-    download: image === undefined ? RELEASES : `download/${image}`,
+    download: RELEASES,
     colors: COLORS,
     lightBackground: themeOf(false).background satisfies Color,
     darkBackground: themeOf(true).background satisfies Color,
@@ -243,7 +237,7 @@ const program = Effect.gen(function* () {
       yield* fs.copyFile(path.join("site/shots", file), path.join(OUT, "shots", file));
     }
   }
-  yield* Console.log(`Site ${version} in ${OUT}, download from ${values["download"]}`);
+  yield* Console.log(`Site ${packageJson.version} in ${OUT}`);
 });
 
 program.pipe(Effect.provide(BunServices.layer), BunRuntime.runMain);
