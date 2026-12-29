@@ -1,18 +1,21 @@
-import { before, netOf, read, yearsOf } from "../domain/Analysis.ts";
+import { before, netOf, read, total, yearsOf } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
 import {
   costTotal,
   forecast,
+  MOST_SALARY,
+  netTotal,
   type Profile,
   profileOf,
   salaryCosting,
+  salaryGiving,
   sameProfile,
 } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
-import { type Country, type Payslip, sameEmployer } from "../domain/Payslip.ts";
+import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
@@ -86,16 +89,20 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
   return plain.trim() !== "" && value >= 0 && value <= most ? value : undefined;
 };
 
+/** How much more salary, in a year, shows what is left of a raise. */
+const RAISE = 1000;
+
 /** What the payslips say, and what the person changed. Text that isn't a sensible
  * number counts as no change. */
 export const planned = (model: Model) => {
   const { payslips } = model;
-  const { country, fundRate, keeps, ral, regime, town } = model.plan;
+  const { country, fundRate, keeps, net, ral, regime, town } = model.plan;
   const own = profileOf(payslips);
   /** What the payslips say, in the chosen country. */
   const start = profileOf(payslips, country ?? own?.country);
   if (own === undefined || start === undefined) return undefined;
-  const salary = typed(ral, 1_000_000, false);
+  const salary = typed(ral, MOST_SALARY, false);
+  const wanted = typed(net, MOST_SALARY, false);
   const rate = typed(fundRate, 50, true);
   const chosen: Profile =
     start.country === "it"
@@ -107,23 +114,54 @@ export const planned = (model: Model) => {
         }
       : { ...start, ral: salary ?? start.ral, regime: regime ?? start.regime };
   const unchanged = forecast(payslips, own);
+  const elsewhere = chosen.country !== own.country;
+  // The net that the salary has to give in those months: the one typed, or today's.
+  const target =
+    wanted !== undefined
+      ? wanted * unchanged.length
+      : keeps === "net" && elsewhere
+        ? netTotal(unchanged)
+        : undefined;
+  const giving = target === undefined ? undefined : salaryGiving(target, payslips, chosen);
   const profile =
-    keeps === "cost" && chosen.country !== own.country
-      ? { ...chosen, ral: salaryCosting(costTotal(unchanged), payslips, chosen) }
-      : chosen;
+    giving !== undefined
+      ? { ...chosen, ral: giving }
+      : keeps === "cost" && elsewhere
+        ? { ...chosen, ral: salaryCosting(costTotal(unchanged), payslips, chosen) }
+        : chosen;
+  const months = forecast(payslips, profile);
+  const more = forecast(payslips, { ...profile, ral: profile.ral + RAISE });
+  const saved = (slips: typeof months) => 0 - sum(slips.map((slip) => total(slip, "fund")));
   return {
     own,
     profile,
     changed: !sameProfile(profile, own),
     wrong: {
       ral: ral !== null && salary === undefined,
+      net: net !== null && wanted === undefined,
+      /** No salary gives the net asked for. */
+      reach: target !== undefined && giving === undefined,
       fundRate: profile.country === "it" && fundRate !== null && rate === undefined,
     },
-    months: forecast(payslips, profile),
+    months,
     unchanged,
+    /** What a higher salary adds in the same months: to the net, and to the pension fund
+     * from the employee's own share, which isn't lost. */
+    raise: {
+      by: RAISE,
+      net: round(netTotal(more) - netTotal(months)),
+      fund: round(saved(more) - saved(months)),
+    },
   };
 };
 export type Planned = NonNullable<ReturnType<typeof planned>>;
+
+/** The salary comes from one thing at a time: what is typed, the net that it should give, or
+ * what the job in the other country has in common with today's. */
+export const salaryFrom = (
+  model: Model,
+  from: Partial<Pick<Model["plan"], "ral" | "net" | "keeps">>,
+): Model => ({ ...model, plan: { ...model.plan, ral: null, net: null, keeps: null, ...from } });
 
 /** Changes the plan's country. Going back to the payslips' own follows them again. */
 export const chooseCountry = (model: Model, country: Country): Model => ({
