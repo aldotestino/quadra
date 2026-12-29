@@ -1,4 +1,16 @@
-import { expect, test } from "bun:test";
+import { BunServices } from "@effect/platform-bun";
+import { describe, expect, test } from "bun:test";
+import { Effect, FileSystem } from "effect";
+import {
+  euro,
+  euroRounded,
+  euroSigned,
+  follow,
+  hiddenFrom,
+  hours,
+  said,
+  shares,
+} from "../raycast/src/figures.ts";
 import { latestOf, together } from "../raycast/src/placed.ts";
 import type { Placed } from "../src/cli/Output.ts";
 
@@ -37,4 +49,71 @@ test("tells what was added before the yes with what was replaced after it", () =
   expect(together(all, placed({ replaced: ["2026-02"] })).replaced).toEqual(["2026-01", "2026-02"]);
   expect(latestOf(all)).toBe("2026-03");
   expect(latestOf(placed({}))).toBeUndefined();
+});
+
+describe("the extension's figures", () => {
+  const written = () => [
+    euro(1234.5),
+    euroRounded(1234.5),
+    euroSigned(49.88),
+    hours(151),
+    said("+35,20 € su novembre, il 10% in più"),
+  ];
+
+  test("are hidden until the app says, and by an app that hides its own", () => {
+    const dots = ["••• €", "••• €", "••• €", "••• ore", "••• € su novembre, il •••% in più"];
+    // Before anything is asked: Raycast draws what it showed last straight away.
+    expect(written()).toEqual(dots);
+    follow(false);
+    expect(written()).toEqual([
+      "1.234,50 €",
+      "1.235 €",
+      "+49,88 €",
+      "151 ore",
+      "+35,20 € su novembre, il 10% in più",
+    ]);
+    follow(true);
+    expect(written()).toEqual(dots);
+  });
+
+  test("wait for the app's answer, and take an app from before the eye as showing them", () => {
+    // Still asking.
+    expect(hiddenFrom(undefined, true)).toBe(true);
+    expect(hiddenFrom(true, false)).toBe(true);
+    expect(hiddenFrom(false, false)).toBe(false);
+    // Asking again doesn't forget what it said.
+    expect(hiddenFrom(false, true)).toBe(false);
+    // The command failed: the app doesn't know how to hide.
+    expect(hiddenFrom(undefined, false)).toBe(false);
+  });
+
+  test("leave a chart its shape and not its amounts", () => {
+    follow(false);
+    expect(shares([1000, 2000, 1500])).toEqual([1000, 2000, 1500]);
+    follow(true);
+    expect(shares([1000, 2000, 1500])).toEqual([0.5, 1, 0.75]);
+    expect(shares([0, 0])).toEqual([0, 0]);
+    expect(shares([])).toEqual([]);
+  });
+
+  test("are the only way the extension writes an amount", () =>
+    Effect.gen(function* () {
+      // A command that took `euro` straight from the app would show it whatever the eye says.
+      const fs = yield* FileSystem.FileSystem;
+      const files = (yield* fs.readDirectory("raycast/src", { recursive: true })).filter((file) =>
+        /\.tsx?$/.test(file),
+      );
+      expect(files.length).toBeGreaterThan(10);
+      const sources = yield* Effect.forEach(files, (file) =>
+        fs.readFileString(`raycast/src/${file}`),
+      );
+      const straight = files.filter((_, i) => {
+        const from = /import\s*\{([^}]*)\}\s*from\s*"[./]*\/src\/domain\/Format\.ts"/.exec(
+          sources[i] ?? "",
+        );
+        const names = (from?.[1] ?? "").split(",").map((name) => name.trim());
+        return names.some((name) => /^(euro|number|percent|hours)/.test(name));
+      });
+      expect(straight).toEqual([]);
+    }).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 });

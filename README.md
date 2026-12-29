@@ -128,7 +128,8 @@ someone: amounts, percentages and hours, on every page, in the charts' scales an
 pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fields of
 "Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
 even with a figure in them. It is in the menu too, under "Vista", and it stays that way the
-next time the app opens. The widget follows it. Notifications and the command line don't.
+next time the app opens. The widgets follow it, and so does the [Raycast](#raycast) extension.
+Notifications and what the command line prints don't.
 
 Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
 drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
@@ -207,6 +208,10 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
 - Two widgets, which Raycast's "Manage Widgets" adds: "Buste Paga" has the same three figures,
   and "Netto degli ultimi mesi" draws the last 12 months, with a dashed line for their average.
   Their amounts are there each time Raycast opens.
+
+While the app [hides the figures](#hiding-the-figures), every command of the extension writes
+dots too, and the chart keeps its shape. Each one asks `buste-paga hidden` when it opens, and
+writes dots until it knows.
 
 All of it runs the `buste-paga` command, whose place can change in the extension's settings.
 macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to
@@ -320,6 +325,7 @@ buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga open 2026-12 --view year      # that month's year on one page
 buste-paga open --view lines             # every line of the payslips
+buste-paga hidden                        # whether the app hides its figures
 buste-paga mcp                           # the same, as an MCP server over stdio
 ```
 

@@ -2,9 +2,10 @@ import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Line } from "../../src/cli/Output.ts";
-import { euro } from "../../src/domain/Format.ts";
 import { search } from "../../src/domain/Search.ts";
 import { ask, show } from "./cli.ts";
+import { useEye } from "./eye.ts";
+import { euro } from "./figures.ts";
 import { titleOf } from "./words.ts";
 
 const Details = ({ line }: { readonly line: Line }) => (
@@ -28,6 +29,7 @@ const Details = ({ line }: { readonly line: Line }) => (
 );
 
 export default function Lines() {
+  useEye();
   const [text, setText] = useState("");
   const { data, error, isLoading } = useCachedPromise(() => ask<ReadonlyArray<Line>>("lines"));
   const lines = data ?? [];

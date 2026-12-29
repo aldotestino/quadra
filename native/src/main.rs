@@ -85,6 +85,13 @@ fn folder() -> Result<(), String> {
     Ok(())
 }
 
+/// `hidden`: prints whether the app hides its figures, for what shows them outside its
+/// window. Only the settings know.
+fn hidden() -> Result<(), String> {
+    println!("{}", settings::Settings::load().hide_amounts);
+    Ok(())
+}
+
 /// `plugins`: prints where the plugins are, after making sure it exists, and which ones are on.
 /// `plugins on <file>` turns one on.
 fn plugins(arguments: &[String]) -> Result<(), String> {
@@ -160,6 +167,7 @@ fn main() {
         Some("control") => Some(control),
         Some("deel") => Some(deel),
         Some("folder") => Some(|_| folder()),
+        Some("hidden") => Some(|_| hidden()),
         Some("plugins") => Some(plugins),
         Some("notify") => Some(|arguments| news::send(&parse(arguments)?)),
         Some("widget") => Some(widget),
