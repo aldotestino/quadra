@@ -84,6 +84,13 @@ export const forecast = (
   return run([], start, profile, settling + months).slice(settling);
 };
 
+/** The payslip that should come next, as the payslips alone tell it. There is none after a
+ * job's last payslip, nor until they tell the salary. */
+export const upcoming = (payslips: ReadonlyArray<Payslip>): Expected | undefined => {
+  const own = profileOf(payslips);
+  return own === undefined || payslips.at(-1)?.ended ? undefined : forecast(payslips, own)[0];
+};
+
 export const costTotal = (months: ReadonlyArray<Expected>) => sum(months.map(({ cost }) => cost));
 
 /** The yearly salary, to the euro, that costs the company as much in the same months. */
