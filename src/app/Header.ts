@@ -16,6 +16,12 @@ export const HEADER = 40;
 
 export const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
+/** `13 buste paga su 13 tornano al centesimo`, and `1 busta paga su 1 torna al centesimo`. */
+export const reconciled = (good: number, all: number) =>
+  good === 1
+    ? `1 busta paga su ${all} torna al centesimo`
+    : `${good} buste paga su ${all} tornano al centesimo`;
+
 /** The bar on top of a page: where it is, and what can be done with it. */
 export const header = (
   h: H,
@@ -112,12 +118,7 @@ export const header = (
     (model.view === "overview" || year !== undefined) &&
       h.row
         .style({ pr: 20 })
-        .children(
-          checked(
-            good === checkable.length,
-            `${good} buste paga su ${checkable.length} tornano al centesimo`,
-          ),
-        ),
+        .children(checked(good === checkable.length, reconciled(good, checkable.length))),
     month !== undefined &&
       segments(
         h,

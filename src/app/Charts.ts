@@ -839,10 +839,14 @@ export const flow = (h: H, theme: Theme, brief: Brief, rows = "Righe in busta pa
     h.div.style({ relative: true, w: end ? 212 : 132, h: height, flex_none: true }).children(
       nodes.map((node) => {
         const strong = node.category === "net";
-        const share = `${number((node.amount / brief.start) * 100, 1)}%`;
+        // Nothing coming in has no shares: a forecast for no salary still has what is taken.
+        const share =
+          brief.start > 0 ? `${number((node.amount / brief.start) * 100, 1)}%` : undefined;
         return h.column
           .key(node.name)
-          .label(`${node.name}: ${euro(node.amount)}, ${share}. ${node.note}`)
+          .label(
+            `${node.name}: ${[euro(node.amount), share].filter(Boolean).join(", ")}. ${node.note}`,
+          )
           .style({
             absolute: true,
             left: 0,
@@ -863,7 +867,7 @@ export const flow = (h: H, theme: Theme, brief: Brief, rows = "Righe in busta pa
                 h.div
                   .style(strong ? { font_semibold: true, text_color: theme.ink } : {})
                   .children(euro(node.amount)),
-                end && share,
+                end && share !== undefined && share,
               ),
             explained(node),
           );
@@ -960,6 +964,16 @@ export const waterfall = (
   const margin = (high - low || 100) * 0.04;
   const x = (value: number) => (value - low + margin) / (high - low + 2 * margin);
 
+  // The year is only worth its room when it differs.
+  const netName = (slip: Payslip) =>
+    `Netto di ${from.year === to.year ? monthOnly(slip) : monthName(slip)}`;
+  // A payslip that shares its month is told by its employer, whose name can be long. The
+  // names get the room that the longer of the two needs, as far as its letters tell.
+  const names = Math.min(
+    340,
+    Math.max(232, Math.ceil(Math.max(netName(from).length, netName(to).length) * 6.8) + 16),
+  );
+
   const row = (
     category: string,
     label: string,
@@ -968,13 +982,14 @@ export const waterfall = (
     strong: boolean,
     mark: Mark,
     details: ReadonlyArray<Detail>,
+    key = label,
   ) =>
     h.row
-      .key(label)
+      .key(key)
       .style({ h: 32, gap: 16, relative: true })
       .children(
         h.row
-          .style({ w: 232, gap: 8, flex_none: true, ...(strong && { font_semibold: true }) })
+          .style({ w: names, gap: 8, flex_none: true, ...(strong && { font_semibold: true }) })
           .children(
             groupDot(h, theme, category),
             h.div.style({ flex_1: true, min_w: 0, truncate: true }).children(label),
@@ -1004,20 +1019,20 @@ export const waterfall = (
           .children(amount),
         hint(h, label, details),
       );
-  const end = (slip: Payslip, net: number) =>
+  const end = (slip: Payslip, net: number, key: string) =>
     row(
       "net",
-      // The year is only worth its room when it differs.
-      `Netto di ${from.year === to.year ? monthOnly(slip) : monthName(slip)}`,
+      netName(slip),
       euro(net),
       theme.net,
       true,
       { left: x(net), width: 0 },
       [{ name: "Netto", value: euro(net), color: theme.net }],
+      key,
     );
 
   return h.column.style({ text_size: 13 }).children(
-    end(from, comparison.netBefore),
+    end(from, comparison.netBefore, "from"),
     ...steps.map((step) =>
       row(
         step.category,
@@ -1041,7 +1056,7 @@ export const waterfall = (
         ],
       ),
     ),
-    end(to, comparison.netAfter),
+    end(to, comparison.netAfter, "to"),
   );
 };
 

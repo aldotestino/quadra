@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { read } from "../src/domain/Analysis.ts";
+import { withHidden } from "../src/domain/Format.ts";
 import { arrived, glance, overview } from "../src/domain/News.ts";
 import { irpef, pay, simple, zucchetti } from "./fixtures.ts";
 
@@ -111,4 +112,29 @@ test("notifies about each new payslip, or about many at once", () => {
     },
   ]);
   expect(arrived(payslips, [])).toEqual([]);
+});
+
+test("notifies without a figure while they are hidden", () => {
+  // A notification is on screen for whoever is looking at it.
+  const [news] = withHidden(true, () => arrived(payslips, payslips.slice(-1)));
+  expect(news).toEqual({
+    id: "new-Dicembre 2026",
+    title: "Busta paga di dicembre 2026",
+    body: "È arrivata.",
+    about: { hash: "Dicembre 2026", month: "2026-12", country: "it", employer: null },
+  });
+  // What is worth a look is still said.
+  const odd = payslips.map((slip) => ({ ...slip, reconciles: false }));
+  expect(withHidden(true, () => arrived(odd, odd.slice(-1)))[0]?.body).toBe(
+    "È arrivata. C'è qualcosa da controllare.",
+  );
+  expect(arrived(odd, odd.slice(-1))[0]?.body).toBe(
+    "Netto 900,00 €. +100,00 € su novembre. C'è qualcosa da controllare.",
+  );
+  // The one about many never had any.
+  const many = read(
+    ["Marzo", "Aprile", "Maggio", "Giugno"].map((month) => simple(`${month} 2026`)),
+    [],
+  ).payslips;
+  expect(withHidden(true, () => arrived(many, many))).toEqual(arrived(many, many));
 });

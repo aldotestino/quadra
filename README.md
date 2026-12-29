@@ -136,7 +136,8 @@ pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fi
 "Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
 even with a figure in them. It is in the menu too, under "Vista", and it stays that way the
 next time the app opens. The widgets follow it, and so does the [Raycast](#raycast) extension.
-Notifications and what the command line prints don't.
+A notification about a new payslip says that it came, without its net. What the command
+line prints doesn't follow it.
 
 Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
 drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
@@ -149,8 +150,9 @@ second one is `YYYY-MM-2`, as a file and in the commands. Another PDF from the s
 employer for the same month counts as a new version of it, which can replace the old one.
 
 Charts are about time, so they add a month's payslips up into one column or one point.
-Hovering it tells each payslip's net, and a click opens the latest one. The sidebar has a
-row for each payslip, with the month written once.
+Hovering it tells each payslip's net, and a click opens the latest one. The sidebar writes
+such a month once, with what its payslips add up to, and has a row for each of them under
+it, by its employer. The month's own row opens the latest one too.
 
 "Totali per anno" can split a year with more than one employer: a column for each, with
 its country, and the total. That way Italian and Spanish taxes aren't mixed.
