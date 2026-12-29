@@ -127,8 +127,9 @@ interface Options {
   readonly names?: number;
   /** Draws a filled line of this color instead of columns. */
   readonly line?: Color;
-  /** What clicking a month does, instead of opening it. */
-  readonly choose?: (key: string) => Message;
+  /** What clicking a month does, instead of opening it. Null is a month that a click
+   * leaves alone, and that doesn't look as if it could be clicked. */
+  readonly choose?: (key: string) => Message | null;
 }
 
 /** The payslip that a click on a month opens: the latest, which is the new job's. */
@@ -268,18 +269,17 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
 
   const choose = options.choose ?? ((key) => Message.ChoseMonth({ key }));
 
-  const bars = months.map(({ details, mark, month, parts }, i) =>
-    h.div
+  const bars = months.map(({ details, mark, month, parts }, i) => {
+    const message = choose(opened(month));
+    const bar = h.div
       .key(month.key)
       .label(`${spoken(monthTitle(month), details)}${mark === undefined ? "" : `\n${mark.note}`}`)
-      .on("click", choose(opened(month)))
-      .hover({ bg: theme.hover })
       .style({
         flex_1: true,
         h_full: true,
         min_w: 0,
         relative: true,
-        cursor: "pointer",
+        ...(message !== null && { cursor: "pointer" }),
         ...(isSelected(month) && { bg: theme.hover, rounded: 4 }),
       })
       .children(
@@ -318,8 +318,9 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
                 ),
             ),
         hint(h, monthTitle(month), details, mark?.note),
-      ),
-  );
+      );
+    return message === null ? bar : bar.on("click", message).hover({ bg: theme.hover });
+  });
 
   const plot = { absolute: true, left: AXIS, right: 0, top: 0, bottom: 0 } as const;
   const flagged = flags(

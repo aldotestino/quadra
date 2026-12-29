@@ -3,6 +3,7 @@ import { Schema } from "effect";
 export const View = Schema.Literals([
   "overview",
   "forecast",
+  "lines",
   "year",
   "summary",
   "changes",
