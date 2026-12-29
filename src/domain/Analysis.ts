@@ -4,6 +4,7 @@ import {
   euro,
   euroRounded,
   euroSigned,
+  fromTo,
   inMonth,
   monthName,
   monthTitle,
@@ -264,7 +265,7 @@ export const causeOf = (category: string, a: Payslip, b: Payslip) => {
   switch (category) {
     case "fund":
       return a.fund?.rate && b.fund?.rate && a.fund.rate !== b.fund.rate
-        ? `La tua quota è passata dal ${percent(a.fund.rate)} al ${percent(b.fund.rate)}.`
+        ? `La tua quota è passata ${fromTo(percent(a.fund.rate), percent(b.fund.rate))}.`
         : "";
     case "pay":
       return a.ral && b.ral && Math.abs(a.ral - b.ral) > 5
