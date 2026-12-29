@@ -21,6 +21,10 @@ export const Settings = Schema.Struct({
   theme: ThemeChoice,
   autoSync: Schema.Boolean,
   notifications: Schema.Boolean,
+  /** Whether the figures are hidden, and the things to check that were put away. A host
+   * from before these two doesn't send them. */
+  hideAmounts: Schema.optional(Schema.Boolean),
+  dismissed: Schema.optional(Schema.Array(Schema.String)),
 });
 export type Settings = typeof Settings.Type;
 
@@ -46,6 +50,8 @@ export const Action = Schema.Struct({
     "deel-import",
     "auto-sync",
     "notifications",
+    "hide-amounts",
+    "dismissed",
     "plugin",
     "plugin-remove",
     "decline",
@@ -63,6 +69,8 @@ export const Action = Schema.Struct({
   theme: Schema.optional(ThemeChoice),
   text: Schema.optional(Schema.String),
   on: Schema.optional(Schema.Boolean),
+  /** The things to check that were put away, to keep for next time. */
+  texts: Schema.optional(Schema.Array(Schema.String)),
   /** Started by the app: takes only payslips it never saw. */
   auto: Schema.optional(Schema.Boolean),
   news: Schema.optional(Schema.Array(News)),
@@ -132,7 +140,7 @@ export const Model = Schema.Struct({
   problems: Schema.Array(Schema.String),
   /** What `problems` says, each with its PDF or its payslip. */
   checks: Schema.Array(Check),
-  /** The things to check that were hidden, by their sentence. Until the app is closed. */
+  /** The things to check that were hidden, by their sentence. */
   dismissed: Schema.Array(Schema.String),
   /** Names of the folder's PDFs that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
@@ -148,8 +156,7 @@ export const Model = Schema.Struct({
   view: View,
   /** What is typed to look for a line, and the line that was chosen. Null is the first. */
   lines: Schema.Struct({ search: Schema.String, chosen: Schema.NullOr(Schema.String) }),
-  /** Whether every figure is written as dots, to show the app to someone. Until the app
-   * is closed. */
+  /** Whether every figure is written as dots, to show the app to someone. */
   hideAmounts: Schema.Boolean,
   /** The year whose recap is on screen. Null is the latest. */
   year: Schema.NullOr(Schema.Number),

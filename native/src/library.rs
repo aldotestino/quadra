@@ -429,6 +429,14 @@ fn act(id: u64, action: &Value, cx: &mut App) {
                 done(Ok(()));
             });
         }
+        Some("hide-amounts") => {
+            let on = action["on"] == true;
+            done(change_settings(|settings| settings.hide_amounts = on));
+        }
+        Some("dismissed") => {
+            let texts = crate::settings::texts(&action["texts"]);
+            done(change_settings(|settings| settings.dismissed = texts));
+        }
         Some("widget") => done(widget::show(&action["glance"]).map(|_| ())),
         Some("plugin") => {
             done(plugins::switch(&text("name"), action["on"] == true));

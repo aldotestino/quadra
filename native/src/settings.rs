@@ -74,12 +74,28 @@ pub struct Settings {
     pub notifications: bool,
     /// Where the payslips are, when it isn't the usual place.
     pub folder: Option<PathBuf>,
+    /// Whether every figure is written as dots, to show the app to someone.
+    pub hide_amounts: bool,
+    /// The things to check that were put away, by their sentence.
+    pub dismissed: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::default(), auto_sync: false, notifications: true, folder: None }
+        Self {
+            theme: Theme::default(),
+            auto_sync: false,
+            notifications: true,
+            folder: None,
+            hide_amounts: false,
+            dismissed: Vec::new(),
+        }
     }
+}
+
+/// The texts of a list, without what isn't one.
+pub fn texts(list: &Value) -> Vec<String> {
+    list.as_array().into_iter().flatten().filter_map(|text| text.as_str().map(String::from)).collect()
 }
 
 /// A file next to the settings.
@@ -109,6 +125,8 @@ impl Settings {
             auto_sync: saved["autoSync"].as_bool().unwrap_or_default(),
             notifications: saved["notifications"].as_bool().unwrap_or(true),
             folder: saved["folder"].as_str().map(PathBuf::from),
+            hide_amounts: saved["hideAmounts"].as_bool().unwrap_or_default(),
+            dismissed: texts(&saved["dismissed"]),
         }
     }
 
@@ -118,6 +136,8 @@ impl Settings {
             "autoSync": self.auto_sync,
             "notifications": self.notifications,
             "folder": self.folder,
+            "hideAmounts": self.hide_amounts,
+            "dismissed": self.dismissed,
         })
     }
 

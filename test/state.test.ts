@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type DeelImport, initial, type Model } from "../src/app/Model.ts";
+import { messageOf } from "../src/app/Menu.ts";
+import { type DeelImport, initial, Message, type Model } from "../src/app/Model.ts";
 import { nodeWorks } from "../src/domain/Deel.ts";
 import * as State from "../src/app/State.ts";
 import { arrived } from "../src/domain/News.ts";
@@ -426,6 +427,110 @@ test("keeps the widget up to date, unless the folder can't be read", () => {
   ]);
   expect(read([], null)).toMatchObject([{ type: "widget", glance: null }]);
   expect(read([], "denied")).toEqual([]);
+});
+
+describe("what is kept for the next time the app opens", () => {
+  const bill = (file: string): Document => ({
+    ...simple("Marzo 2027", file, file),
+    text: "Bolletta della luce",
+  });
+  const gap = [simple("Ottobre 2026"), simple("Dicembre 2026")];
+  const missing = "Mancano buste paga tra ottobre 2026 e dicembre 2026.";
+  const luce =
+    "luce.pdf: non è una busta paga che l'app sa leggere senza un plugin, quindi è stato ignorato.";
+  const saved = { theme: "system", autoSync: false, notifications: true } as const;
+  /** The requests to the native side, without the widget's. */
+  const asked = (model: Model) =>
+    model.actions
+      .filter((action) => action.type !== "widget")
+      .map(({ texts, type }) => ({ type, texts }));
+  const rows = (model: Model) => State.toCheck(model).rows.map(({ text }) => text);
+
+  test("is what was put away, as soon as it's hidden or shown again", () => {
+    const model = load(initial, [...gap, bill("luce.pdf")]);
+    const hidden = State.dismissChecks(model);
+    expect(asked(hidden)).toEqual([{ type: "dismissed", texts: [luce, missing] }]);
+    expect(asked(State.restoreChecks({ ...hidden, actions: [] }))).toEqual([
+      { type: "dismissed", texts: [] },
+    ]);
+    expect(rows(State.restoreChecks(hidden))).toHaveLength(2);
+  });
+
+  test("comes back with the settings, before the folder is read", () => {
+    const opened = State.restored(initial, {
+      ...saved,
+      dismissed: [missing, luce],
+      hideAmounts: true,
+    });
+    expect(opened).toMatchObject({ hideAmounts: true, dismissed: [missing, luce] });
+    // The first folder doesn't count as another one: what was put away stays away.
+    const read = load(opened, [...gap, bill("luce.pdf")]);
+    expect(State.toCheck(read)).toEqual({ rows: [], hidden: 2 });
+    expect(asked(read)).toEqual([]);
+    // A host from before doesn't say, and nothing is hidden.
+    expect(State.restored(initial, saved)).toMatchObject({ hideAmounts: false, dismissed: [] });
+  });
+
+  test("loses what isn't there to check any more, so that it shows if it comes back", () => {
+    const opened = State.restored(initial, { ...saved, dismissed: [missing, luce] });
+    // The bill is gone from the folder.
+    const read = load(opened, gap);
+    expect(read.dismissed).toEqual([missing]);
+    expect(asked(read)).toEqual([{ type: "dismissed", texts: [missing] }]);
+    const back = load({ ...read, actions: [] }, [...gap, bill("luce.pdf")]);
+    expect(rows(back)).toEqual([luce]);
+    expect(asked(back)).toEqual([]);
+    // Another folder starts over, next time too.
+    const moved = State.loaded(
+      { ...read, actions: [] },
+      { documents: gap, unreadable: [], folder: "/other", error: null },
+    );
+    expect(rows(moved)).toEqual([missing]);
+    expect(asked(moved)).toEqual([{ type: "dismissed", texts: [] }]);
+  });
+
+  test("is whether the figures are hidden, which the widget follows", () => {
+    const model = { ...load(initial, autumn), actions: [] };
+    const hidden = State.hideAmounts(model, true);
+    expect(hidden.hideAmounts).toBe(true);
+    expect(hidden.actions).toMatchObject([
+      { type: "hide-amounts", on: true },
+      { type: "widget", glance: { month: "Dicembre 2026", net: "••• €" } },
+    ]);
+    const shown = State.hideAmounts({ ...hidden, actions: [] }, false);
+    expect(shown.actions).toMatchObject([
+      { type: "hide-amounts", on: false },
+      { type: "widget", glance: { month: "Dicembre 2026", net: "800,00 €" } },
+    ]);
+    // A folder read while they are hidden gives the widget no figures either.
+    const later = State.loaded(
+      { ...hidden, actions: [] },
+      {
+        documents: [...autumn, simple("Gennaio 2027")],
+        unreadable: [],
+        folder: "/tmp",
+        error: null,
+      },
+    );
+    const glance = later.actions.find((action) => action.type === "widget")?.glance;
+    expect(glance).toMatchObject({ month: "Gennaio 2027", net: "••• €" });
+    // Its columns keep their heights, which the widget draws without any number.
+    expect(JSON.stringify({ ...glance, bars: [] })).not.toMatch(/\d[\d.,]*\s?€/);
+    // Before the folder is read, and when it can't be, the widget is left alone.
+    expect(State.hideAmounts(initial, true).actions).toMatchObject([{ type: "hide-amounts" }]);
+    const denied = State.loaded(initial, {
+      documents: [],
+      unreadable: [],
+      folder: "/tmp",
+      error: "no",
+    });
+    expect(State.hideAmounts(denied, true).actions).toMatchObject([{ type: "hide-amounts" }]);
+  });
+
+  test("has a place in the menu bar, with the page of the lines", () => {
+    expect(messageOf.hide).toEqual(Message.ToggledAmounts());
+    expect(messageOf.lines).toEqual(Message.ChoseView({ view: "lines" }));
+  });
 });
 
 test("only speaks up when automatic sync needs help", () => {

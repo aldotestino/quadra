@@ -35,6 +35,13 @@ fn reload() {
     }
 }
 
+/// Which of the command line's two glances to show: the one with its figures, or the one
+/// without them while the app hides them. None leaves the widget as it is, when a command
+/// that doesn't know about hiding sends only the first.
+pub fn pick(plain: Value, hidden: Option<Value>, hides: bool) -> Option<Value> {
+    if hides { hidden } else { Some(plain) }
+}
+
 /// Changes what the widget shows. Returns whether it was different, because macOS limits
 /// how often it's drawn again. `News.ts` has the shape of `glance`.
 pub fn show(glance: &Value) -> Result<bool, String> {

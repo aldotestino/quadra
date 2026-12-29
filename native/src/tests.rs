@@ -12,7 +12,8 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, daily, deel, dropzone, hint, library, pdf, plugins, settings::{Settings, Theme}, titlebar, update, viewer};
+    agents, area, daily, deel, dropzone, hint, library, pdf, plugins, settings::{Settings, Theme}, titlebar, update, viewer,
+    widget};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -279,6 +280,36 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
 
+    // And the figures that are hidden, with the things to check that were put away.
+    let hidden = json!([
+        { "id": 31, "type": "hide-amounts", "on": true },
+        { "id": 32, "type": "dismissed", "texts": ["PIN.pdf: ignorato.", "Mancano buste paga.", 7] },
+    ]);
+    view.update_in(cx, |view, window, cx| view.apply(show(hidden), window, cx));
+    cx.run_until_parked();
+    let kept = Settings {
+        theme: Theme::Dark,
+        auto_sync: true,
+        hide_amounts: true,
+        dismissed: vec!["PIN.pdf: ignorato.".into(), "Mancano buste paga.".into()],
+        ..Settings::default()
+    };
+    assert_eq!(Settings::load(), kept);
+    // The window gets them back when it opens, under the names it knows.
+    assert_eq!(kept.json()["hideAmounts"], json!(true));
+    assert_eq!(kept.json()["dismissed"], json!(["PIN.pdf: ignorato.", "Mancano buste paga."]));
+    // Showing them again, and an empty list, are kept too.
+    let shown = json!([{ "id": 33, "type": "hide-amounts", "on": false }, { "id": 34, "type": "dismissed", "texts": [] }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(shown), window, cx));
+    cx.run_until_parked();
+    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
+
+    // The menu's shortcuts reach the app by the names that `Menu.ts` knows.
+    for (keys, item) in [("cmd-6", "lines"), ("cmd-shift-h", "hide"), ("cmd-5", "forecast")] {
+        cx.simulate_keystrokes(keys);
+        assert_eq!(events.next("menu"), json!(item));
+    }
+
     // An automatic check skips a payslip from Deel that was turned down.
     let cli = fake_deel(
         "deel-seen",
@@ -404,6 +435,16 @@ esac"#,
     std::fs::write(other.join("2027-01.pdf"), sample("Gennaio 2027")).unwrap();
     assert_eq!(events.next("library")["documents"].as_array().unwrap().len(), 2);
     assert!(library.join("2027-01.pdf").exists());
+}
+
+#[test]
+fn the_widget_has_no_figures_while_the_app_hides_them() {
+    let (plain, hidden) = (json!({ "net": "1.234,56 €" }), json!({ "net": "••• €" }));
+    assert_eq!(widget::pick(plain.clone(), Some(hidden.clone()), false), Some(plain.clone()));
+    assert_eq!(widget::pick(plain.clone(), Some(hidden.clone()), true), Some(hidden));
+    // A command that sends only the one with figures doesn't get to show it.
+    assert_eq!(widget::pick(plain.clone(), None, true), None);
+    assert_eq!(widget::pick(plain.clone(), None, false), Some(plain));
 }
 
 #[test]
