@@ -5,6 +5,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
+import { csv, lineRows, payslipRows } from "../domain/Export.ts";
 import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
@@ -102,6 +103,43 @@ const fund = Command.make(
   // Its name when Fon.Te. was the only fund.
   Command.withAlias("fonte"),
 );
+
+/** Excel only reads accents in a file that starts with this mark. */
+const MARK = "\uFEFF";
+
+const exported = Command.make(
+  "export",
+  {
+    year: Argument.Int("year").pipe(Argument.optional),
+    summary: Flag.Boolean("summary").pipe(
+      Flag.withDescription("One row for each payslip, instead of one for each of its lines"),
+      Flag.withDefault(false),
+    ),
+    english: Flag.Boolean("english").pipe(
+      Flag.withDescription(
+        "Commas between the columns and points in the amounts, for a spreadsheet set to English. By default they are semicolons and commas, as one set to Italian or Spanish expects",
+      ),
+      Flag.withDefault(false),
+    ),
+    out: Flag.String("out").pipe(
+      Flag.withDescription("Write a new file instead, which Excel opens with its accents"),
+      Flag.optional,
+    ),
+  },
+  Effect.fn("cli.export")(function* ({ english, out, summary, year }) {
+    const service = yield* Payslips;
+    const { payslips, problems } = yield* service.those(year);
+    const table = summary ? payslipRows(payslips) : lineRows(payslips);
+    const text = csv(table, english);
+    if (Option.isSome(out)) {
+      const file = yield* service.write(out.value, `${MARK}${text}\n`);
+      yield* Console.log(`${table.length - 1} righe scritte in ${file}`);
+    } else {
+      yield* Console.log(text);
+    }
+    yield* Effect.forEach(problems, (problem) => Console.error(`⚠︎ ${problem}`));
+  }),
+).pipe(Command.withDescription("Print every line of every payslip as CSV, for a spreadsheet"));
 
 const add = Command.make(
   "add",
@@ -221,6 +259,7 @@ Command.make("buste-paga").pipe(
     compare,
     years,
     fund,
+    exported,
     add,
     sync,
     background,

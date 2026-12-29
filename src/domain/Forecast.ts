@@ -99,3 +99,23 @@ export const salaryCosting = (cost: number, payslips: ReadonlyArray<Payslip>, pr
 };
 
 export const netTotal = (payslips: ReadonlyArray<Payslip>) => sum(payslips.map(netOf));
+
+/** The highest yearly salary that anyone is taken to mean. */
+export const MOST_SALARY = 1_000_000;
+
+/** The lowest yearly salary, to the euro, that gives at least this net in the same months.
+ * Undefined when not even the highest does. Unlike the cost, the net is far from
+ * proportional to the salary, so this halves the range it can be in: it takes a higher
+ * salary to give a higher net. */
+export const salaryGiving = (net: number, payslips: ReadonlyArray<Payslip>, profile: Profile) => {
+  const gives = (ral: number) => netTotal(forecast(payslips, { ...profile, ral })) >= net;
+  if (gives(0)) return 0;
+  if (!gives(MOST_SALARY)) return undefined;
+  let [low, high] = [0, MOST_SALARY];
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (gives(middle)) high = middle;
+    else low = middle;
+  }
+  return high;
+};

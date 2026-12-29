@@ -4,9 +4,9 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { costTotal, forecast, profileOf } from "../src/domain/Forecast.ts";
+import { costTotal, forecast, netTotal, profileOf, salaryGiving } from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
-import type { Category } from "../src/domain/Payslip.ts";
+import { type Category, round } from "../src/domain/Payslip.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
@@ -272,6 +272,20 @@ describe("forecast", () => {
     );
   });
 
+  test("finds the salary that gives a net", () => {
+    const net = (ral: number) => netTotal(forecast(payslips, profile({ ral })));
+    for (const ral of [9000, 21_000, 42_000, 130_000]) {
+      const found = salaryGiving(net(ral), payslips, profile({}));
+      if (found === undefined) throw new Error("no salary");
+      // The lowest one that does, which is the one it came from.
+      expect(net(found)).toBeGreaterThanOrEqual(net(ral));
+      expect(net(found - 1)).toBeLessThan(net(ral));
+      expect(Math.abs(found - ral)).toBeLessThanOrEqual(1);
+    }
+    expect(salaryGiving(2_000_000, payslips, profile({}))).toBeUndefined();
+    expect(salaryGiving(-1000, payslips, profile({}))).toBe(0);
+  });
+
   test("goes on into the next year", () => {
     const months = forecast(
       read([{ ...printed, text: printed.text.replace("Dicembre", "Ottobre") }], []).payslips,
@@ -299,6 +313,57 @@ describe("the plan on screen", () => {
       profile: { ral: 14_000, fund: { rate: 2 } },
     });
     expect(plan({ town: "ROMA;RM" })).toMatchObject({ changed: true });
+  });
+
+  test("finds the salary for the net that is asked for", () => {
+    const average = (changes: Partial<Model["plan"]>) => {
+      const months = plan(changes)?.months ?? [];
+      return netTotal(months) / months.length;
+    };
+    const asked = plan({ net: "1.500" });
+    expect(asked).toMatchObject({ changed: true, wrong: { net: false, reach: false } });
+    expect(asked?.profile.ral).toBeGreaterThan(14_000);
+    // To the euro of salary, so a little more than the net.
+    expect(average({ net: "1.500" })).toBeGreaterThanOrEqual(1500);
+    expect(average({ net: "1.500" })).toBeLessThan(1500.1);
+    // It's the average of the months, as on screen.
+    const today = Math.ceil(average({}));
+    expect(plan({ net: String(today) })?.profile.ral).toBeGreaterThanOrEqual(14_000);
+    expect(plan({ net: String(today) })?.profile.ral).toBeLessThan(14_030);
+
+    expect(plan({ net: "tanto" })).toMatchObject({
+      changed: false,
+      wrong: { net: true, reach: false },
+    });
+    // More than any salary gives.
+    expect(plan({ net: "900.000" })).toMatchObject({
+      changed: false,
+      wrong: { net: false, reach: true },
+      profile: { ral: 14_000 },
+    });
+  });
+
+  test("takes the salary from one thing at a time", () => {
+    const typed = State.salaryFrom(model, { ral: "50.000" });
+    expect(typed.plan).toMatchObject({ ral: "50.000", net: null, keeps: null });
+    const asked = State.salaryFrom(typed, { net: "1.500" });
+    expect(asked.plan).toMatchObject({ ral: null, net: "1.500", keeps: null });
+    const kept = State.salaryFrom(asked, { keeps: "net" });
+    expect(kept.plan).toMatchObject({ ral: null, net: null, keeps: "net" });
+    // The rest of the plan stays.
+    const elsewhere = State.salaryFrom({ ...model, plan: { ...model.plan, town: "ROMA;RM" } }, {});
+    expect(elsewhere.plan.town).toBe("ROMA;RM");
+  });
+
+  test("says what is left of a raise", () => {
+    const raise = plan({})?.raise;
+    const net = (ral: string) => netTotal(plan({ ral })?.months ?? []);
+    expect(raise).toMatchObject({ by: 1000, net: round(net("15.000") - net("14.000")) });
+    expect(raise?.net).toBeGreaterThan(0);
+    expect(raise?.net).toBeLessThan(1000);
+    // 2% of it goes to the pension fund, rounded month by month.
+    expect(raise?.fund).toBeCloseTo(20, 1);
+    expect(plan({ fundRate: "0" })?.raise.fund).toBe(0);
   });
 
   test("the arrows move through its months", () => {

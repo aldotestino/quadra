@@ -90,8 +90,10 @@ export const Plan = Schema.Struct({
   /** Whose rules apply. */
   country: Schema.NullOr(Country),
   ral: Schema.NullOr(Schema.String),
+  /** The net of an average month that the salary should give. */
+  net: Schema.NullOr(Schema.String),
   /** What the other country's job has in common with today's. Null is the salary. */
-  keeps: Schema.NullOr(Schema.Literals(["cost"])),
+  keeps: Schema.NullOr(Schema.Literals(["net", "cost"])),
   /** What the employee pays to the pension fund, in percent. */
   fundRate: Schema.NullOr(Schema.String),
   /** The town, by the ID it has in `Places.ts`. */
@@ -105,6 +107,7 @@ export type Plan = typeof Plan.Type;
 export const NO_PLAN: Plan = {
   country: null,
   ral: null,
+  net: null,
   keeps: null,
   fundRate: null,
   town: null,
@@ -296,6 +299,7 @@ export const Message = UiSchema.TaggedEnum({
   SplitYear: { year: Schema.NullOr(Schema.Number) },
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
+  EditedNet: { text: Schema.String },
   ChoseKeeps: { keeps: Plan.fields.keeps },
   EditedFundRate: { text: Schema.String },
   SearchedTown: { text: Schema.String },

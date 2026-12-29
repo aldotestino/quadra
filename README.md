@@ -132,8 +132,13 @@ the same diagram for all its payslips, what happened and the months side by side
 
 "Previsione" works out the next 12 payslips the way payroll does, with the rules of the
 latest payslip's country. Any value can be changed to compare, the country too: then it's
-someone who has long worked there, with the same salary or at the same cost for the
-company. Holidays, refunds and the tax return aren't in it.
+someone who has long worked there, with the same salary, the same net or at the same cost
+for the company. Holidays, refunds and the tax return aren't in it.
+
+It works the other way too. Type the net of an average month, and the yearly salary becomes
+the lowest one that gives it, to the euro (`salaryGiving` in `src/domain/Forecast.ts`). The
+app also says how much of 1.000 € more a year is left as net, and how much of it goes to the
+pension fund.
 
 Italian fiscal bonuses that weren't due are taken back in installments: 8 for L.21/2020 and
 10 for L.207/24, from the payslip that settles the year. The forecast goes on with them until
@@ -182,6 +187,9 @@ buste-paga compare 2026-12 --with 2025-12
 buste-paga years                         # every year's totals
 buste-paga years 2026                    # one year, by employer
 buste-paga fund                          # pension fund against the deductible limit
+buste-paga export                        # every line of every payslip, as CSV
+buste-paga export 2026 --summary         # one row for each payslip of a year
+buste-paga export --out ~/buste.csv      # a new file, which Excel opens with its accents
 buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
 buste-paga sync                          # download new payslips from Deel
 buste-paga deel                          # check what `sync` needs
@@ -189,6 +197,13 @@ buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga open 2026-12 --view year      # that month's year on one page
 buste-paga mcp                           # the same, as an MCP server over stdio
 ```
+
+`export` writes for a spreadsheet set to Italian or Spanish: semicolons between the columns
+and commas in the amounts. Each row starts with its payslip's year, month, country,
+employer and PDF, which tells apart two payslips of a month. `--english` has commas and points instead. A line that isn't
+part of the net, such as what the employer gives to a pension fund, says so in its last
+column. Text that a spreadsheet would run as a formula gets a `'` in front. `--out` never
+writes over a file that is already there.
 
 Most commands take `--json`. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
 (`native/src/agents.rs`). An assistant connected to it sees the
