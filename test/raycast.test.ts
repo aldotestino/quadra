@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem } from "effect";
 import {
+  drawnAs,
   euro,
   euroRounded,
   euroSigned,
@@ -88,19 +89,27 @@ describe("the extension's figures", () => {
     expect(hiddenFrom(undefined, false)).toBe(false);
   });
 
-  test("are drawn as dots at once when the eye is closed, over what was drawn before", () => {
+  test("are drawn as dots at once when the eye closes over figures, and only then", () => {
     const asking = { hidden: true, known: false };
     const closed = { hidden: true, known: true };
     const open = { hidden: false, known: true };
     // Nothing is safe to draw until the app says, whatever is at hand.
-    expect(loadingFrom(asking, false, true)).toBe(true);
-    // Closed: what was read before is enough, since only dots are drawn.
-    expect(loadingFrom(closed, true, true)).toBe(false);
-    expect(loadingFrom(closed, true, false)).toBe(true);
-    expect(loadingFrom(closed, false, false)).toBe(false);
+    expect(loadingFrom(asking, false, true, "figures")).toBe(true);
+    // Closed over figures, or over nobody knows what: what was read before is enough for
+    // dots, and waiting would leave the figures on screen.
+    expect(loadingFrom(closed, true, true, "figures")).toBe(false);
+    expect(loadingFrom(closed, true, true, undefined)).toBe(false);
+    expect(drawnAs(closed.hidden)).toBe("dots");
+    // Closed over dots: nothing to cover, so it waits for the payslips to be read, or
+    // a new one, or an error, would never show while the eye stays closed.
+    expect(loadingFrom(closed, true, true, "dots")).toBe(true);
+    expect(loadingFrom(closed, false, true, "dots")).toBe(false);
+    // With nothing at hand there is nothing to draw yet.
+    expect(loadingFrom(closed, true, false, "figures")).toBe(true);
     // Open: as it was, until the payslips are read again.
-    expect(loadingFrom(open, true, true)).toBe(true);
-    expect(loadingFrom(open, false, true)).toBe(false);
+    expect(loadingFrom(open, true, true, "dots")).toBe(true);
+    expect(loadingFrom(open, false, true, "dots")).toBe(false);
+    expect(drawnAs(open.hidden)).toBe("figures");
   });
 
   test("leave a chart its shape and not its amounts", () => {

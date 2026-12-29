@@ -1,7 +1,7 @@
 import { Icon, launchCommand, LaunchType, MenuBarExtra } from "@raycast/api";
 import { show } from "./cli.ts";
-import { useEye } from "./eye.ts";
-import { euro, euroRounded, loadingFrom, said } from "./figures.ts";
+import { useEye, useLoading } from "./eye.ts";
+import { euro, euroRounded, said } from "./figures.ts";
 import { useOverview } from "./overview.ts";
 
 const launch = (name: string) => () => launchCommand({ name, type: LaunchType.UserInitiated });
@@ -15,7 +15,7 @@ export default function MenuBar() {
   return (
     <MenuBarExtra
       icon={Icon.Receipt}
-      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      isLoading={useLoading("menu-bar", eye, isLoading, data !== undefined)}
       tooltip="Buste Paga"
     >
       {error && <MenuBarExtra.Item title={error.message} />}

@@ -1,6 +1,6 @@
 import { Widget } from "@raycast/api";
-import { useEye } from "../eye.ts";
-import { euro, euroRounded, loadingFrom, said } from "../figures.ts";
+import { useEye, useLoading } from "../eye.ts";
+import { euro, euroRounded, said } from "../figures.ts";
 import { opens } from "../opens.tsx";
 import { useOverview } from "../overview.ts";
 
@@ -11,7 +11,7 @@ export default function OverviewWidget() {
   const { latest, next, year } = data ?? {};
   return (
     <Widget.Stats
-      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      isLoading={useLoading("overview", eye, isLoading, data !== undefined)}
       actions={opens("overview")}
     >
       <Widget.EmptyState

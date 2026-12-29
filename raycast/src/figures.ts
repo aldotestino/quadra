@@ -10,16 +10,24 @@ let hidden = true;
  * never hides. */
 export const hiddenFrom = (said: boolean | undefined, asking: boolean) => said ?? asking;
 
+/** What a widget or the menu last drew when it was done: Raycast keeps that on screen. */
+export type Drawn = "dots" | "figures";
+
+export const drawnAs = (hidden: boolean): Drawn => (hidden ? "dots" : "figures");
+
 /** Whether a widget or the menu is still loading. While it is, Raycast keeps on screen
- * what it drew last, which is the figures of before when the eye has closed since. So
- * with the eye closed whatever there is to draw is drawn at once, with dots, without
- * waiting for the payslips to be read again. Until the app says, there is nothing to draw
- * that is safe. */
+ * what it drew last, and once it isn't, Raycast may stop the run there.
+ *
+ * So until the app says, nothing is done: there is nothing safe to draw. With the eye
+ * closed over figures that were drawn before, what is at hand is drawn at once, as dots,
+ * and that run may never see what was read again. Every other time it waits for the
+ * payslips to be read, or a new one, or an error, would never show. */
 export const loadingFrom = (
   eye: { readonly hidden: boolean; readonly known: boolean },
   reading: boolean,
   has: boolean,
-) => !eye.known || (reading && !(eye.hidden && has));
+  last: Drawn | undefined,
+) => !eye.known || (reading && !(eye.hidden && has && last !== "dots"));
 
 /** Hides every figure written from now on, or shows them. */
 export const follow = (hides: boolean) => {

@@ -1,6 +1,6 @@
 import { Color, Widget } from "@raycast/api";
-import { useEye } from "../eye.ts";
-import { euro, euroRounded, loadingFrom, shares } from "../figures.ts";
+import { useEye, useLoading } from "../eye.ts";
+import { euro, euroRounded, shares } from "../figures.ts";
 import { opens } from "../opens.tsx";
 import { useOverview } from "../overview.ts";
 
@@ -16,7 +16,7 @@ export default function HistoryWidget() {
   const [line, ...drawn] = shares([average, ...history.map(({ net }) => net)]);
   return (
     <Widget.Charts
-      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      isLoading={useLoading("history", eye, isLoading, data !== undefined)}
       actions={opens("overview")}
     >
       <Widget.EmptyState
