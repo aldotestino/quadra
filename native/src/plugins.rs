@@ -4,6 +4,7 @@
 //! QuickJS of its own, which has no files, no network and no other modules.
 
 use std::{
+    collections::BTreeSet,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -42,7 +43,7 @@ pub struct Plugin {
 impl Plugin {
     pub fn load(path: &Path) -> Result<Self, String> {
         let source = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        Ok(Self { file: path.file_name().unwrap_or_default().to_string_lossy().into_owned(), source })
+        Ok(Self { file: name(path), source })
     }
 
     fn ask(&self, input: &str) -> Result<Value, String> {
@@ -74,6 +75,21 @@ pub fn folder() -> PathBuf {
     std::env::var_os("BUSTE_PAGA_PLUGINS").map_or_else(|| settings::beside("plugins"), PathBuf::from)
 }
 
+fn name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The names of the plugins that are off. It's in their folder, which the window watches.
+fn off_file() -> PathBuf {
+    folder().join("disabled.json")
+}
+
+fn off() -> BTreeSet<String> {
+    let saved = std::fs::read_to_string(off_file()).ok();
+    saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+/// Every plugin in the folder, by name, on or off.
 fn paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(folder())
         .into_iter()
@@ -88,15 +104,58 @@ fn paths() -> Vec<PathBuf> {
     paths
 }
 
-/// The plugins in the folder, by name.
-pub fn installed() -> Vec<Plugin> {
-    paths().iter().filter_map(|path| Plugin::load(path).inspect_err(|error| eprintln!("plugin {error}")).ok()).collect()
+fn active_paths() -> Vec<PathBuf> {
+    let off = off();
+    paths().into_iter().filter(|path| !off.contains(&name(path))).collect()
 }
 
-/// Changes when a plugin does, so what was read before has to be read again.
+/// What is in the folder, and whether each one is on.
+pub fn installed() -> Value {
+    let off = off();
+    let names = paths().iter().map(|path| name(path)).collect::<Vec<_>>();
+    names.into_iter().map(|file| json!({ "on": !off.contains(&file), "file": file })).collect()
+}
+
+/// A plugin's file. Only one that is in the folder, whatever the name says.
+fn find(file: &str) -> Result<PathBuf, String> {
+    paths().into_iter().find(|path| name(path) == file).ok_or_else(|| format!("il plugin {file} non è installato"))
+}
+
+/// Saves which plugins are off, without the ones that aren't there any more.
+fn save_off(mut after: BTreeSet<String>) -> Result<(), String> {
+    let names: BTreeSet<String> = paths().iter().map(|path| name(path)).collect();
+    after.retain(|file| names.contains(file));
+    if after == off() { Ok(()) } else { settings::write(&off_file(), &json!(after)) }
+}
+
+/// Turns a plugin on or off. Its file stays where it is.
+pub fn switch(file: &str, on: bool) -> Result<(), String> {
+    find(file)?;
+    let mut after = off();
+    if on {
+        after.remove(file);
+    } else {
+        after.insert(file.into());
+    }
+    save_off(after)
+}
+
+/// Takes a plugin out of the folder with `discard`. One with its name starts on again.
+pub fn remove(file: &str, discard: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    discard(&find(file)?)?;
+    save_off(off())
+}
+
+/// The plugins that are on, by name.
+pub fn active() -> Vec<Plugin> {
+    active_paths().iter().filter_map(|path| Plugin::load(path).inspect_err(|error| eprintln!("plugin {error}")).ok()).collect()
+}
+
+/// Changes when a plugin that is on does, or when one is turned on or off, so what was read
+/// before has to be read again.
 pub fn stamp() -> u64 {
     let mut hasher = DefaultHasher::new();
-    for path in paths() {
+    for path in active_paths() {
         let meta = path.metadata().ok();
         (&path, meta.as_ref().map(|meta| (meta.modified().ok(), meta.len()))).hash(&mut hasher);
     }

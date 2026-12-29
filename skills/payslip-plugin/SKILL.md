@@ -72,7 +72,7 @@ buste-paga add payslip1.pdf payslip2.pdf                     # copies the paysli
 buste-paga list
 ```
 
-An open window updates by itself. Done when `buste-paga list` has every month and no `⚠︎` about them. Tell the person where the plugin is, and that deleting that file removes it.
+An open window updates by itself. Done when `buste-paga list` has every month and no `⚠︎` about them. Tell the person where the plugin is, and that the app's settings can turn it off or remove it.
 
 ## The format
 

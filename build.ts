@@ -5,7 +5,15 @@ import * as Cli from "effect-gpui/cli";
 import { version } from "./package.json" with { type: "json" };
 
 // Icons the toolkit's built-in set leaves out.
-const icons = ["circle", "zoom-in", "zoom-out", "fullscreen", "move-horizontal", "trending-up"];
+const icons = [
+  "circle",
+  "zoom-in",
+  "zoom-out",
+  "fullscreen",
+  "move-horizontal",
+  "trending-up",
+  "trash",
+];
 const assets = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const files = yield* Effect.forEach(icons, (name) =>

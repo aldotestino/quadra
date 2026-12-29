@@ -19,6 +19,7 @@ import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
+import { useOf } from "../domain/Plugin.ts";
 import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
 
 // How the model changes. Pure functions, so tests need no window.
@@ -257,19 +258,28 @@ const moved = (model: Model, folder: string): Model =>
       };
 
 const refreshed = (before: Model, library: Folder): Model => {
-  const model = moved(before, library.folder);
+  const { documents } = library;
+  const model: Model = {
+    ...moved(before, library.folder),
+    plugins: {
+      ...before.plugins,
+      uses: before.plugins.installed.map(({ file }) => useOf(file, documents)),
+      reading: false,
+    },
+  };
   if (library.error !== null) {
     return { ...model, loaded: true, folder: library.folder, folderError: library.error };
   }
   const next: Model = {
     ...model,
-    ...read(library.documents, library.unreadable),
+    ...read(documents, library.unreadable),
+    seen: documents.map((document) => document.hash),
     loaded: true,
     folder: library.folder,
     folderError: null,
   };
-  const known = new Set(model.payslips.map((slip) => slip.hash));
-  // The first load isn't news.
+  const known = new Set(model.seen);
+  // The first load isn't news, nor is a PDF that was there and a plugin now reads.
   const added = model.loaded ? next.payslips.filter((slip) => !known.has(slip.hash)) : [];
   const newest = added.at(-1);
   if (newest !== undefined) {
@@ -387,6 +397,36 @@ export const setAutoSync = (model: Model, on: boolean): Model =>
 
 export const setNotifications = (model: Model, on: boolean): Model =>
   act({ ...model, deel: { ...model.deel, notifications: on } }, { type: "notifications", on });
+
+/** The native side reads the folder again after this, with the plugins that are on. */
+export const switchPlugin = (model: Model, file: string, on: boolean): Model =>
+  act(
+    {
+      ...model,
+      plugins: {
+        ...model.plugins,
+        installed: model.plugins.installed.map((plugin) =>
+          plugin.file === file ? { file, on } : plugin,
+        ),
+        reading: true,
+      },
+    },
+    { type: "plugin", name: file, on },
+  );
+
+/** Moves a plugin to the Trash. If that fails, the native side lists it again. */
+export const removePlugin = (model: Model, file: string): Model =>
+  act(
+    {
+      ...model,
+      plugins: {
+        ...model.plugins,
+        installed: model.plugins.installed.filter((plugin) => plugin.file !== file),
+        reading: true,
+      },
+    },
+    { type: "plugin-remove", name: file },
+  );
 
 /** Adds a notice, unless it's already on screen. */
 const notify = (model: Model, notice: Notice): Model => ({

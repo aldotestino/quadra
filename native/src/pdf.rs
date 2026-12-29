@@ -48,12 +48,12 @@ pub fn hash(bytes: &[u8]) -> String {
 }
 
 /// The document's pages, text, and rows of positioned tokens, or `None` when
-/// the file isn't a readable PDF. Has what an installed plugin reads in it, too.
+/// the file isn't a readable PDF. Has what a plugin that is on reads in it, too.
 pub fn read(path: &Path) -> Option<Value> {
-    read_with(path, &plugins::installed())
+    read_with(path, &plugins::active())
 }
 
-/// The same, with these plugins instead of the installed ones.
+/// The same, with these plugins instead of the ones that are on.
 pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
     let mut document = lay_out(path, true)?;
     if !plugins.is_empty() {
