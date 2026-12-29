@@ -46,12 +46,14 @@ export interface Surprise {
   readonly notes: ReadonlyArray<string>;
 }
 
-/** Whether the rules for a year may not be the ones that payroll follows. */
+/** Whether the rules for a year may not be the ones that payroll follows. A year after
+ * the last one isn't worked out with that year's rules: what a law gives to one year
+ * only, such as Italy's bracket of 2027, is over. */
 const doubt = ({ country, year }: Payslip) => {
   const { final, last } = RULES[country];
   if (year > last) {
     return [
-      `La previsione usa ancora le regole del ${last}. Quelle nuove possono spiegare una parte della differenza.`,
+      `La previsione conosce le regole fino al ${last}. Quelle del ${year} possono spiegare una parte della differenza.`,
     ];
   }
   return year > final

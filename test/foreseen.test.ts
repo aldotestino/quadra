@@ -169,7 +169,9 @@ describe("a payslip against what was expected", () => {
 
   test("says when the rules may be old", () => {
     const next = lastOf(simple("Dicembre 2027"), simple("Gennaio 2028")) as Expected;
-    const old = expect.stringContaining("le regole del 2027");
+    // Not "the rules of 2027": the bracket that the law gives to 2027 alone is over.
+    const old =
+      "La previsione conosce le regole fino al 2027. Quelle del 2028 possono spiegare una parte della differenza.";
     expect(surprise(next, arrived(next, { irpef: -500 })).notes).toEqual([old]);
     expect(surprise(next, arrived(next, {})).notes).toEqual([]);
     // Italy's for 2027 are there, and final.
