@@ -19,7 +19,7 @@ use effect_gpui::{
     },
 };
 use notify::{RecursiveMode, Watcher};
-use objc2_foundation::{NSFileManager, NSString, NSURL};
+use objc2_foundation::{NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
@@ -214,6 +214,26 @@ pub fn trash(path: &Path) -> Result<(), String> {
         .map_err(|error| error.localizedDescription().to_string())
 }
 
+/// Writes a file whole or not at all: one that was there stays as it is if this fails.
+fn save(to: &Path, contents: &str) -> Result<(), String> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
+    // macOS makes a new folder for this, on the same disk. A file beside `to` could need a
+    // permission that the save dialog didn't give.
+    let staging = NSFileManager::defaultManager()
+        .URLForDirectory_inDomain_appropriateForURL_create_error(
+            NSSearchPathDirectory::ItemReplacementDirectory,
+            NSSearchPathDomainMask::UserDomainMask,
+            Some(&url),
+            true,
+        )
+        .map_err(|error| error.localizedDescription().to_string())?;
+    let staging = PathBuf::from(staging.path().ok_or("nessuna cartella temporanea")?.to_string());
+    let staged = staging.join("export");
+    let result = std::fs::write(&staged, contents).and_then(|()| std::fs::rename(&staged, to));
+    let _ = std::fs::remove_dir_all(&staging);
+    result.map_err(|error| error.to_string())
+}
+
 /// Copies `from` into the folder as `name`. A replaced file goes to the Trash.
 pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
     if name.contains('/') {
@@ -326,7 +346,7 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             cx.background_spawn(async move {
                 done(match chosen.await {
                     // The dialog has already asked before replacing a file.
-                    Ok(Ok(Some(path))) => std::fs::write(path, contents).map_err(|error| error.to_string()),
+                    Ok(Ok(Some(path))) => save(&path, &contents),
                     Ok(Err(error)) => Err(error.to_string()),
                     _ => Ok(()),
                 });

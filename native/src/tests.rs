@@ -342,6 +342,9 @@ esac"#,
     // An export goes where the dialog says, over a file that it asked about, or nowhere.
     let exported = folder("exported").join("voci.csv");
     std::fs::write(&exported, "old").unwrap();
+    // Another name for the old file, which shows whether anything writes inside it.
+    let old = exported.with_file_name("old.csv");
+    std::fs::hard_link(&exported, &old).unwrap();
     let export = |id: u64| json!([{ "id": id, "type": "export", "name": "buste-paga.csv", "text": "Voce;Importo\n" }]);
     view.update_in(cx, |view, window, cx| view.apply(show(export(9)), window, cx));
     cx.simulate_new_path_selection(|_| None);
@@ -356,6 +359,9 @@ esac"#,
     cx.run_until_parked();
     assert_eq!(events.next("done"), json!({ "id": 10, "error": null }));
     assert_eq!(std::fs::read_to_string(&exported).unwrap(), "Voce;Importo\n");
+    // The new file took its place whole, so a write that fails halfway would have left it.
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+    assert_eq!(std::fs::read_dir(exported.parent().unwrap()).unwrap().count(), 2);
     view.update_in(cx, |view, window, cx| view.apply(show(export(11)), window, cx));
     cx.simulate_new_path_selection(|_| Some(home.join("missing/voci.csv")));
     cx.run_until_parked();
