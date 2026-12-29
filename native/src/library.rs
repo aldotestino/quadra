@@ -513,6 +513,11 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         menu::install(cx);
         control::listen();
         tick();
+        std::thread::spawn(|| {
+            if let Err(error) = widget::renew() {
+                eprintln!("widget: {error}");
+            }
+        });
         if settings.auto_sync {
             // Turned on before there were notifications, or the app has moved.
             std::thread::spawn(move || {

@@ -1,11 +1,16 @@
 //! What the widget shows. `native/widget/Widget.swift` draws it, from a file that it
 //! can read outside its sandbox.
 
-use std::ffi::{CString, c_char, c_int, c_void};
+use std::{
+    ffi::{CString, c_char, c_int, c_void},
+    path::Path,
+    process::Command,
+    time::Duration,
+};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::settings;
+use crate::{deel::run, settings, update};
 
 unsafe extern "C" {
     fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
@@ -53,4 +58,37 @@ pub fn show(glance: &Value) -> Result<bool, String> {
     settings::write(&path, glance)?;
     reload();
     Ok(true)
+}
+
+/// Makes macOS take the widgets from this version, the first time it opens. The process that
+/// draws them outlives an update: macOS asks the old one which widgets there are, keeps that
+/// answer for the new version, and refuses what it draws. It takes a few seconds.
+pub fn renew() -> Result<(), String> {
+    let (Ok(app), Some(version)) = (update::installed(), update::current()) else { return Ok(()) };
+    let widget = app.join("Contents/PlugIns/BustePagaWidget.appex");
+    let path = settings::beside("widget-version.json");
+    if !widget.is_dir() || !is_new(&path, &version) {
+        return Ok(());
+    }
+    // It fails when there is none, which is fine.
+    let _ = call("/usr/bin/pkill", &["-x", "BustePagaWidget"]);
+    let widget = widget.to_string_lossy();
+    // Only taking the widgets away makes macOS forget them. They stay on the desktop.
+    let _ = call("/usr/bin/pluginkit", &["-r", &widget]);
+    // Added back at once, they can be missed.
+    std::thread::sleep(Duration::from_secs(3));
+    call("/usr/bin/pluginkit", &["-a", &widget])?;
+    settings::write(&path, &json!(version))
+}
+
+/// Whether `version` isn't the one written in `path`.
+pub fn is_new(path: &Path, version: &str) -> bool {
+    let known = std::fs::read(path).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
+    known != Some(json!(version))
+}
+
+fn call(program: &str, arguments: &[&str]) -> Result<(), String> {
+    run(Command::new(program).args(arguments), "", Duration::from_secs(15))
+        .map(|_| ())
+        .map_err(|failure| format!("{program}: {}", failure.message))
 }
