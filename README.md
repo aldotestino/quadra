@@ -154,12 +154,21 @@ buste-paga compare 2026-12 --with 2025-12
 buste-paga years                         # every year's totals
 buste-paga years 2026                    # one year, by employer
 buste-paga fund                          # pension fund against the deductible limit
+buste-paga export                        # every line of every payslip, as CSV
+buste-paga export 2026 --summary         # one row for each payslip of a year
+buste-paga export --out ~/buste.csv      # a new file, which Excel opens with its accents
 buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
 buste-paga sync                          # download new payslips from Deel
 buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga mcp                           # the same, as an MCP server over stdio
 ```
+
+`export` writes for a spreadsheet set to Italian or Spanish: semicolons between the columns
+and commas in the amounts. `--english` has commas and points instead. A line that isn't
+part of the net, such as what the employer gives to a pension fund, says so in its last
+column. Text that a spreadsheet would run as a formula gets a `'` in front. `--out` never
+writes over a file that is already there.
 
 Most commands take `--json`. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
 (`native/src/agents.rs`). An assistant connected to it sees the

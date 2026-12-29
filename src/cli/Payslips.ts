@@ -15,6 +15,13 @@ export class NotFound extends Schema.TaggedError<NotFound, { readonly brand: uni
   },
 ) {}
 
+export class Exists extends Schema.TaggedError<Exists, { readonly brand: unique symbol }>()(
+  "Exists",
+  {
+    message: Schema.String,
+  },
+) {}
+
 /** Everything the command line and the MCP server can do. */
 export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Payslips", {
   make: Effect.gen(function* () {
@@ -82,6 +89,32 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       const found = all.filter(({ year }) => year === wanted.value);
       if (found.length > 0) return found;
       return yield* new NotFound({ message: `No payslips for ${wanted.value}` });
+    });
+
+    /** All the payslips, or a year's, with what needs attention in the folder. */
+    const those = Effect.fn("Payslips.those")(function* (year: Option.Option<number>) {
+      const { payslips, problems } = yield* library;
+      const wanted = Option.match(year, {
+        onNone: () => payslips,
+        onSome: (only) => payslips.filter((slip) => slip.year === only),
+      });
+      if (wanted.length > 0) return { payslips: wanted, problems };
+      return yield* new NotFound({
+        message: Option.match(year, {
+          onNone: () => "There are no payslips in the folder",
+          onSome: (only) => `No payslips for ${only}`,
+        }),
+      });
+    });
+
+    /** Writes a new file, and never over another one: it could be a payslip. */
+    const write = Effect.fn("Payslips.write")(function* (file: string, text: string) {
+      const to = path.resolve(file);
+      if (yield* fs.exists(to)) {
+        return yield* new Exists({ message: `${to} is already there. Choose another name` });
+      }
+      yield* fs.writeFileString(to, text);
+      return to;
     });
 
     /** Copies PDFs into the folder and says what happened to each. */
@@ -162,6 +195,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       text,
       years: yearTotals,
       fund,
+      those,
+      write,
       add,
       sync,
       deel: native.deel,
