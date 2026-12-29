@@ -284,48 +284,52 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
           .children(euro(item.amount)),
       );
   };
-  return h.column
-    .id("voci")
-    .style({
+  // One list, each kind's name before its lines, so that it can bring into sight the line
+  // that was chosen somewhere else, such as on "Voci".
+  const kinds = [...categoriesOf([slip]), ...memos(slip)].flatMap(([category, name]) => {
+    const items = slip.items.flatMap((item, index) => (item.category === category ? [index] : []));
+    return items.length === 0 ? [] : [{ category, name }, ...items];
+  });
+  const at = model.item === null ? -1 : kinds.indexOf(model.item);
+  return h
+    .el("scroller")
+    .key("voci")
+    .prop("shown", at < 0 ? null : { index: at, key: `${slip.key} ${model.item}` })
+    .prop("style", {
       w: 328,
+      flex: true,
+      flex_col: true,
       flex_none: true,
       h_full: true,
-      overflow_y_scroll: true,
       px: space.page - 12,
       py: space.parts,
-      gap: space.parts,
     })
     .children(
-      ...[...categoriesOf([slip]), ...memos(slip)].map(([category, name]) => {
-        const items = slip.items.flatMap((item, index) =>
-          item.category === category ? [row(item, index)] : [],
-        );
-        return (
-          items.length > 0 &&
-          h.column
-            .key(category)
-            .style({ flex_none: true })
-            .children(
-              h.row
-                .style({
-                  px: 12,
-                  pb: 4,
-                  gap: 8,
-                  ...small,
-                  text_color: theme.muted,
-                  font_medium: true,
-                })
-                .children(
-                  groupDot(h, theme, category),
-                  h.div.style({ flex_1: true, min_w: 0 }).children(name),
-                ),
-              ...items,
-            )
-        );
+      ...kinds.map((kind, i) => {
+        const item = typeof kind === "number" ? slip.items[kind] : undefined;
+        if (typeof kind === "number") return item !== undefined && row(item, kind);
+        return h.row
+          .key(kind.category)
+          .style({
+            flex_none: true,
+            px: 12,
+            pb: 4,
+            // The room between a kind and the one before it.
+            mt: i === 0 ? 0 : space.parts,
+            gap: 8,
+            ...small,
+            text_color: theme.muted,
+            font_medium: true,
+          })
+          .children(
+            groupDot(h, theme, kind.category),
+            h.div.style({ flex_1: true, min_w: 0 }).children(kind.name),
+          );
       }),
       h.row
         .style({
           mx: 12,
+          mt: space.parts,
           pt: 12,
           border_t: 1,
           border_color: theme.line,

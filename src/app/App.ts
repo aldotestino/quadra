@@ -153,6 +153,140 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
   const hides = model.hideAmounts ? "Mostra gli importi" : "Nascondi gli importi";
   const toCheck = State.toCheck(model).rows.length;
 
+  /** A row of the list, and what it is called to find it. */
+  const row = <Element>(key: string, element: Element) => ({ key, element });
+  const rows = [
+    // The overview has the list, whatever page is on screen.
+    row(
+      "overview",
+      entry(
+        "overview",
+        "Panoramica",
+        toCheck === 0 ? "" : `⚠︎ ${toCheck}`,
+        model.view === "overview",
+        Message.ChoseView({ view: "overview" }),
+        "layout-dashboard",
+        toCheck === 0 ? undefined : checkCount(toCheck),
+      ),
+    ),
+    row(
+      "forecast",
+      entry(
+        "forecast",
+        "Previsione",
+        "",
+        model.view === "forecast",
+        Message.ChoseView({ view: "forecast" }),
+        "trending-up",
+      ),
+    ),
+    row(
+      "lines",
+      entry(
+        "lines",
+        "Voci",
+        "",
+        model.view === "lines",
+        Message.ChoseView({ view: "lines" }),
+        "search",
+      ),
+    ),
+    ...yearsOf(model.payslips)
+      .toReversed()
+      .flatMap((year) => {
+        const slips = model.payslips.filter((slip) => slip.year === year).toReversed();
+        const open = model.openYears.includes(year);
+        const inside =
+          recap === year || (shown !== null && slips.some((slip) => slip.key === shown));
+        const chosen = recap === year;
+        // The arrow shows and hides the months, and the year opens its own page.
+        const header = h.row
+          .key(`year-${year}`)
+          .style({ flex_none: true, mt: 12, h: 30 })
+          .children(
+            h.button
+              .key("months")
+              .label(`${year}, ${open ? "nascondi i mesi" : "mostra i mesi"}`)
+              .on("click", Message.ToggledYear({ year }))
+              .hover({ bg: theme.hover })
+              .style({
+                flex: true,
+                flex_none: true,
+                items_center: true,
+                justify_start: true,
+                // Under the other icons.
+                pl: 10,
+                w: 28,
+                h: 30,
+                rounded: 8,
+              })
+              .children(icon(h, open ? "chevron-down" : "chevron-right", theme.muted)),
+            h.button
+              .key("page")
+              .label(`Il ${year}, ${euro(sum(slips.map(netOf)))} netti`)
+              .on("click", Message.ChoseYear({ year }))
+              .hover({ bg: chosen ? theme.selected : theme.hover })
+              .style({
+                flex: true,
+                flex_1: true,
+                min_w: 0,
+                items_center: true,
+                justify_between: true,
+                pl: 6,
+                pr: 10,
+                h: 30,
+                rounded: 8,
+                text_size: 13,
+                ...(chosen && { bg: theme.selected }),
+              })
+              .children(
+                h.div
+                  .style({
+                    font_medium: true,
+                    // A closed year still shows that the month on screen is in it.
+                    text_color: chosen || (inside && !open) ? theme.ink : theme.muted,
+                  })
+                  .children(String(year)),
+                h.div
+                  .style({ ...small, text_color: theme.muted })
+                  .children(euro(sum(slips.map(netOf)))),
+              ),
+          );
+        if (!open) return [row(`year-${year}`, header)];
+        return [
+          row(`year-${year}`, header),
+          ...slips.map((slip, i) =>
+            row(
+              slip.key,
+              slip.tag === null
+                ? entry(
+                    slip.key,
+                    `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}`,
+                    euro(netOf(slip)),
+                    slip.key === shown,
+                    Message.ChoseMonth({ key: slip.key }),
+                  )
+                : shared(
+                    slip,
+                    monthKey(slips[i - 1] ?? slip) !== monthKey(slip) || i === 0,
+                    slip.key === shown,
+                  ),
+            ),
+          ),
+        ];
+      }),
+  ];
+  // The row to keep in sight: the payslip on screen, or its year while its months are
+  // hidden, or the page.
+  const find = (key: string) => rows.findIndex((known) => known.key === key);
+  const month = model.payslips.find((slip) => slip.key === shown);
+  const at =
+    recap !== undefined
+      ? find(`year-${recap}`)
+      : month === undefined
+        ? find(model.view)
+        : Math.max(find(month.key), find(`year-${month.year}`));
+
   return h
     .el("dropzone")
     .prop("title", "Rilascia qui i PDF")
@@ -172,118 +306,22 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
     })
     .children(
       titlebar(h, { h: 52, flex_none: true }),
-      h.column
-        .id("mesi")
-        .style({ flex_1: true, min_h: 0, overflow_y_scroll: true, px: 12, pb: 12, gap: 1 })
-        .children(
-          // The overview has the list, whatever page is on screen.
-          entry(
-            "overview",
-            "Panoramica",
-            toCheck === 0 ? "" : `⚠︎ ${toCheck}`,
-            model.view === "overview",
-            Message.ChoseView({ view: "overview" }),
-            "layout-dashboard",
-            toCheck === 0 ? undefined : checkCount(toCheck),
-          ),
-          entry(
-            "forecast",
-            "Previsione",
-            "",
-            model.view === "forecast",
-            Message.ChoseView({ view: "forecast" }),
-            "trending-up",
-          ),
-          entry(
-            "lines",
-            "Voci",
-            "",
-            model.view === "lines",
-            Message.ChoseView({ view: "lines" }),
-            "search",
-          ),
-          ...yearsOf(model.payslips)
-            .toReversed()
-            .flatMap((year) => {
-              const slips = model.payslips.filter((slip) => slip.year === year).toReversed();
-              const open = model.openYears.includes(year);
-              const inside =
-                recap === year || (shown !== null && slips.some((slip) => slip.key === shown));
-              const chosen = recap === year;
-              // The arrow shows and hides the months, and the year opens its own page.
-              const header = h.row
-                .key(`year-${year}`)
-                .style({ flex_none: true, mt: 12, h: 30 })
-                .children(
-                  h.button
-                    .key("months")
-                    .label(`${year}, ${open ? "nascondi i mesi" : "mostra i mesi"}`)
-                    .on("click", Message.ToggledYear({ year }))
-                    .hover({ bg: theme.hover })
-                    .style({
-                      flex: true,
-                      flex_none: true,
-                      items_center: true,
-                      justify_start: true,
-                      // Under the other icons.
-                      pl: 10,
-                      w: 28,
-                      h: 30,
-                      rounded: 8,
-                    })
-                    .children(icon(h, open ? "chevron-down" : "chevron-right", theme.muted)),
-                  h.button
-                    .key("page")
-                    .label(`Il ${year}, ${euro(sum(slips.map(netOf)))} netti`)
-                    .on("click", Message.ChoseYear({ year }))
-                    .hover({ bg: chosen ? theme.selected : theme.hover })
-                    .style({
-                      flex: true,
-                      flex_1: true,
-                      min_w: 0,
-                      items_center: true,
-                      justify_between: true,
-                      pl: 6,
-                      pr: 10,
-                      h: 30,
-                      rounded: 8,
-                      text_size: 13,
-                      ...(chosen && { bg: theme.selected }),
-                    })
-                    .children(
-                      h.div
-                        .style({
-                          font_medium: true,
-                          // A closed year still shows that the month on screen is in it.
-                          text_color: chosen || (inside && !open) ? theme.ink : theme.muted,
-                        })
-                        .children(String(year)),
-                      h.div
-                        .style({ ...small, text_color: theme.muted })
-                        .children(euro(sum(slips.map(netOf)))),
-                    ),
-                );
-              if (!open) return [header];
-              return [
-                header,
-                ...slips.map((slip, i) =>
-                  slip.tag === null
-                    ? entry(
-                        slip.key,
-                        `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}`,
-                        euro(netOf(slip)),
-                        slip.key === shown,
-                        Message.ChoseMonth({ key: slip.key }),
-                      )
-                    : shared(
-                        slip,
-                        monthKey(slips[i - 1] ?? slip) !== monthKey(slip) || i === 0,
-                        slip.key === shown,
-                      ),
-                ),
-              ];
-            }),
-        ),
+      // Its rows are its own children, so that it can bring into sight the one that the
+      // arrows, a chart or the command line choose.
+      h
+        .el("scroller")
+        .key("mesi")
+        .prop("shown", at < 0 ? null : { index: at, key: rows[at]?.key })
+        .prop("style", {
+          flex: true,
+          flex_col: true,
+          flex_1: true,
+          min_h: 0,
+          px: 12,
+          pb: 12,
+          gap: 1,
+        })
+        .children(rows.map(({ element }) => element)),
       h.column
         .style({ p: 12, gap: 8, flex_none: true, border_t: 1, border_color: theme.line })
         .children(
