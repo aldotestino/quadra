@@ -152,13 +152,20 @@ const setup = (h: H, theme: Theme, model: Model, status: DeelStatus) => {
   );
 };
 
-const autoSync = (h: H, theme: Theme, model: Model) => {
-  const { auto, checkedAt, importing, now } = model.deel;
-  const last =
-    checkedAt === null || now === null ? "" : ` Ultimo controllo: ${ago(now - checkedAt)}.`;
-  const name = "Sincronizzazione automatica";
+/** A choice that is on or off. */
+const toggle = (
+  h: H,
+  theme: Theme,
+  options: {
+    readonly name: string;
+    readonly note: string;
+    readonly on: boolean;
+    readonly change: (on: boolean) => Message;
+  },
+) => {
+  const { change, name, note, on } = options;
   return h.row
-    .key("auto")
+    .key(name)
     .style({
       justify_between: true,
       gap: 16,
@@ -171,19 +178,13 @@ const autoSync = (h: H, theme: Theme, model: Model) => {
         .style({ gap: 3, min_w: 0 })
         .children(
           h.div.style({ text_size: 13, font_medium: true }).children(name),
-          h.div
-            .style({ ...small, text_color: theme.muted })
-            .children(
-              auto && importing
-                ? "Cerco buste paga nuove…"
-                : `Cerca buste paga nuove quando apri l'app, poi una volta al giorno.${auto ? last : ""}`,
-            ),
+          h.div.style({ ...small, text_color: theme.muted }).children(note),
         ),
       // The toolkit's switch works but has no look of its own.
       h.switch
         .label(name)
-        .checked(auto)
-        .on("change", (on) => Message.ChoseAutoSync({ on }))
+        .checked(on)
+        .on("change", change)
         .style({
           w: 38,
           h: 22,
@@ -191,13 +192,36 @@ const autoSync = (h: H, theme: Theme, model: Model) => {
           flex: true,
           flex_none: true,
           items_center: true,
-          ...(auto ? { justify_end: true } : { justify_start: true }),
+          ...(on ? { justify_end: true } : { justify_start: true }),
           rounded_full: true,
-          bg: auto ? theme.net : theme.selected,
+          bg: on ? theme.net : theme.selected,
         })
         .children(h.div.style({ size: 18, flex_none: true, rounded_full: true, bg: "#FFFFFF" })),
     );
 };
+
+const autoSync = (h: H, theme: Theme, model: Model) => {
+  const { auto, checkedAt, importing, now } = model.deel;
+  const last =
+    checkedAt === null || now === null ? "" : ` Ultimo controllo: ${ago(now - checkedAt)}.`;
+  return toggle(h, theme, {
+    name: "Sincronizzazione automatica",
+    note:
+      auto && importing
+        ? "Cerco buste paga nuove…"
+        : `Cerca buste paga nuove quando apri l'app e una volta al giorno, anche se è chiusa.${auto ? last : ""}`,
+    on: auto,
+    change: (on) => Message.ChoseAutoSync({ on }),
+  });
+};
+
+const notifications = (h: H, theme: Theme, model: Model) =>
+  toggle(h, theme, {
+    name: "Notifiche",
+    note: "Ti avvisa quando arriva una busta paga, con il netto, e quando devi accedere di nuovo a Deel.",
+    on: model.deel.notifications,
+    change: (on) => Message.ChoseNotifications({ on }),
+  });
 
 const deel = (h: H, theme: Theme, model: Model) => {
   const { checking, importing, notice, status } = model.deel;
@@ -230,6 +254,8 @@ const deel = (h: H, theme: Theme, model: Model) => {
           .style({ text_size: 13, text_color: said.tone === "good" ? theme.up : theme.down })
           .children(said.text),
       (account !== null || model.deel.auto) && autoSync(h, theme, model),
+      // They are only about what the automatic sync finds.
+      model.deel.auto && notifications(h, theme, model),
       status !== null && account === null && setup(h, theme, model, status),
     );
 };

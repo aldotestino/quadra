@@ -4,12 +4,14 @@
 mod agents;
 mod area;
 mod control;
+mod daily;
 mod dashes;
 mod deel;
 mod dropzone;
 mod hint;
 mod library;
 mod menu;
+mod news;
 mod pdf;
 mod ribbons;
 mod settings;
@@ -18,6 +20,7 @@ mod tests;
 mod titlebar;
 mod update;
 mod viewer;
+mod widget;
 
 use std::path::{Path, PathBuf};
 
@@ -81,14 +84,31 @@ fn control(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `deel status`, or `deel fetch <folder>`: downloads what is new into it.
+/// `deel status`, or `deel fetch <folder> [--new]`: downloads what isn't in the payslip
+/// folder into it. `--new` skips the payslips seen before.
 fn deel(arguments: &[String]) -> Result<(), String> {
     let reply = match arguments {
         [command] if command == "status" => deel::status(),
-        [command, to] if command == "fetch" => deel::fetch(Path::new(to), false).map_err(|failure| failure.text())?,
-        _ => return Err("usage: deel status | deel fetch <folder>".into()),
+        [command, to, rest @ ..] if command == "fetch" => {
+            deel::fetch(Path::new(to), rest.iter().any(|argument| argument == "--new")).map_err(|failure| failure.text())?
+        }
+        _ => return Err("usage: deel status | deel fetch <folder> [--new]".into()),
     };
     println!("{reply}");
+    Ok(())
+}
+
+fn parse(arguments: &[String]) -> Result<Value, String> {
+    let text = arguments.first().ok_or("missing JSON")?;
+    serde_json::from_str(text).map_err(|error| error.to_string())
+}
+
+/// `widget <json>`: changes what the widget shows.
+fn widget(arguments: &[String]) -> Result<(), String> {
+    if widget::show(&parse(arguments)?)? {
+        // The request to draw it again leaves in the background.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
     Ok(())
 }
 
@@ -112,6 +132,9 @@ fn main() {
         Some("control") => Some(control),
         Some("deel") => Some(deel),
         Some("folder") => Some(|_| folder()),
+        Some("notify") => Some(|arguments| news::send(&parse(arguments)?)),
+        Some("widget") => Some(widget),
+        Some("background") => Some(|_| daily::check()),
         _ => None,
     };
     let result = match command {
@@ -119,16 +142,20 @@ fn main() {
             stay_out_of_the_dock();
             command(&arguments[1..])
         }
-        None => effect_gpui::Host::new()
-            .element("library", library::element)
-            .element("pdf", viewer::element)
-            .element("area", area::element)
-            .element("hint", hint::element)
-            .element("dashes", dashes::element)
-            .element("ribbons", ribbons::element)
-            .element("dropzone", dropzone::element)
-            .element("titlebar", titlebar::element)
-            .run(&arguments),
+        None => {
+            // Before the app starts, or it would miss the click that opened it.
+            news::listen();
+            effect_gpui::Host::new()
+                .element("library", library::element)
+                .element("pdf", viewer::element)
+                .element("area", area::element)
+                .element("hint", hint::element)
+                .element("dashes", dashes::element)
+                .element("ribbons", ribbons::element)
+                .element("dropzone", dropzone::element)
+                .element("titlebar", titlebar::element)
+                .run(&arguments)
+        }
     };
     if let Err(error) = result {
         eprintln!("buste-paga-host: {error}");

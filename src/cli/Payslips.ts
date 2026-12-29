@@ -5,6 +5,7 @@ import { COUNTRIES } from "../domain/Countries.ts";
 import { summary } from "../domain/Deel.ts";
 import { monthTitle } from "../domain/Format.ts";
 import { type Copy, plan } from "../domain/Import.ts";
+import { arrived, differs, glance, SIGNED_OUT, unreadable } from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { Native, NativeError } from "./Native.ts";
 
@@ -93,6 +94,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
         yield* Effect.forEach(replacements, (copy) => native.copy(copy, true), { discard: true });
       }
       const after = yield* library;
+      // The payslips are in the folder by now, whatever happens to the widget.
+      yield* native.widget(glance(after.payslips)).pipe(Effect.ignore);
       // A month's payslips are numbered in order, so a new one can change the others' keys.
       const placed = ({ name }: Copy) => after.payslips.find((known) => known.file === name);
       const keyOf = (copy: Copy) => placed(copy)?.key ?? copy.key;
@@ -126,11 +129,39 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     /** Downloads what is new or different on Deel and adds it. */
     const sync = Effect.fn("Payslips.sync")(function* (replace: boolean) {
       const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
-      const fetched = yield* native.fetchDeel(path.join(temporary, "deel"));
+      const fetched = yield* native.fetchDeel(path.join(temporary, "deel"), false);
       const { ignored, payslips } = yield* library;
       const found = summary(fetched, plan(payslips, fetched, ignored));
       const placed = yield* place(fetched, replace);
       return { ...placed, messages: [found, ...placed.messages] };
+    }, Effect.scoped);
+
+    /** The daily check: adds what is new on Deel, and sends notifications. Questions wait
+     * for the window. It runs with the app open too, because macOS doesn't draw a window
+     * that others cover, and until then the window's own check waits. */
+    const background = Effect.fn("Payslips.background")(function* () {
+      const { account, error } = yield* native.deel;
+      if (account === null && error === null) return yield* native.notify([SIGNED_OUT]);
+
+      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
+      // A Mac that has just woken up may not be online yet.
+      const fetched = yield* native
+        .fetchDeel(path.join(temporary, "deel"), true)
+        .pipe(Effect.retry(Schedule.spaced("5 minutes").pipe(Schedule.upTo({ times: 5 }))));
+      if (fetched.documents.length + fetched.unreadable.length === 0) return;
+
+      const { ignored, payslips } = yield* library;
+      const { replacements } = plan(payslips, fetched, ignored);
+      const { added } = yield* place(fetched, false);
+      const after = (yield* library).payslips;
+      yield* native.notify([
+        ...arrived(
+          after,
+          after.filter((slip) => added.includes(slip.key)),
+        ),
+        ...differs(payslips.filter((slip) => replacements.some(({ key }) => key === slip.key))),
+        ...unreadable(fetched.unreadable.length),
+      ]);
     }, Effect.scoped);
 
     /** Asks the window, opening the app first when `launch` is set. */
@@ -164,6 +195,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       fund,
       add,
       sync,
+      background,
       deel: native.deel,
       control,
     };

@@ -23,9 +23,9 @@ use objc2_foundation::{NSFileManager, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
-    agents, control, deel, menu, pdf,
+    agents, control, daily, deel, menu, news, pdf,
     settings::{Settings, Theme},
-    update,
+    update, widget,
 };
 
 type Stamp = (SystemTime, u64);
@@ -40,6 +40,8 @@ struct State {
     /// By path, because another folder can have a file with the same name.
     files: BTreeMap<PathBuf, (Stamp, Value)>,
     handled: HashSet<u64>,
+    /// A clicked notification that the app isn't ready to answer yet.
+    clicked: Option<Value>,
 }
 
 fn state() -> MutexGuard<'static, State> {
@@ -52,6 +54,17 @@ pub fn emit(name: &str, payload: Value) {
     if let Some(emitter) = emitter {
         emitter.emit(name, payload);
     }
+}
+
+/// Tells the app which payslip a clicked notification is about, as soon as it's ready.
+pub fn open_news(month: Value) {
+    let mut state = state();
+    if state.emit.is_none() {
+        state.clicked = Some(month);
+        return;
+    }
+    drop(state);
+    emit("news", month);
 }
 
 /// `BUSTE_PAGA_DIR`, else the folder chosen in the settings, else
@@ -318,7 +331,34 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             theme.apply(cx);
             done(change_settings(|settings| settings.theme = theme));
         }
-        Some("auto-sync") => done(change_settings(|settings| settings.auto_sync = action["on"] == true)),
+        Some("auto-sync") => {
+            let on = action["on"] == true;
+            let saved = change_settings(|settings| settings.auto_sync = on);
+            let notifies = state().settings.notifications;
+            std::thread::spawn(move || {
+                done(saved.and_then(|()| daily::set(on)));
+                if on && notifies {
+                    // Whoever says no knows it.
+                    let _ = news::ask();
+                }
+            });
+        }
+        Some("notifications") => {
+            let on = action["on"] == true;
+            let saved = change_settings(|settings| settings.notifications = on);
+            std::thread::spawn(move || done(saved.and_then(|()| if on { news::ask() } else { Ok(()) })));
+        }
+        Some("notify") => {
+            let news = action["news"].clone();
+            std::thread::spawn(move || {
+                // The window says it too, and the person may not want notifications.
+                if let Err(error) = news::send(&news) {
+                    eprintln!("notify: {error}");
+                }
+                done(Ok(()));
+            });
+        }
+        Some("widget") => done(widget::show(&action["glance"]).map(|_| ())),
         Some("agents-check") => {
             std::thread::spawn(move || {
                 emit("agents", agents::status());
@@ -385,6 +425,17 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         menu::install(cx);
         control::listen();
         tick();
+        if settings.auto_sync {
+            // Turned on before there were notifications, or the app has moved.
+            std::thread::spawn(move || {
+                if let Err(error) = daily::set(true) {
+                    eprintln!("daily check: {error}");
+                }
+                if settings.notifications {
+                    let _ = news::ask();
+                }
+            });
+        }
     }
     if recolored {
         Widgets::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, Some(window), cx);
@@ -394,6 +445,10 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
     }
     if connected {
         custom.emit.emit("settings", settings.json());
+        let clicked = state().clicked.take();
+        if let Some(month) = clicked {
+            custom.emit.emit("news", month);
+        }
         request_scan(true);
     }
 

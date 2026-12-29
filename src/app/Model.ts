@@ -5,6 +5,7 @@ import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
 import { Copy } from "../domain/Import.ts";
+import { Glance, News } from "../domain/News.ts";
 import { Regime } from "../domain/ForecastSpain.ts";
 import { Country, Payslip } from "../domain/Payslip.ts";
 
@@ -15,7 +16,11 @@ export const Fit = Schema.Literals(["page", "width", "custom"]);
 export const ThemeChoice = Schema.Literals(["system", "light", "dark"]);
 export type ThemeChoice = typeof ThemeChoice.Type;
 
-export const Settings = Schema.Struct({ theme: ThemeChoice, autoSync: Schema.Boolean });
+export const Settings = Schema.Struct({
+  theme: ThemeChoice,
+  autoSync: Schema.Boolean,
+  notifications: Schema.Boolean,
+});
 export type Settings = typeof Settings.Type;
 
 /** AI assistants that the app can connect to its MCP server. */
@@ -38,11 +43,14 @@ export const Action = Schema.Struct({
     "deel-check",
     "deel-import",
     "auto-sync",
+    "notifications",
     "decline",
     "agents-check",
     "agent-connect",
     "update-check",
     "update-install",
+    "notify",
+    "widget",
   ]),
   path: Schema.optional(Schema.String),
   from: Schema.optional(Schema.String),
@@ -53,6 +61,9 @@ export const Action = Schema.Struct({
   on: Schema.optional(Schema.Boolean),
   /** Started by the app: takes only payslips it never saw. */
   auto: Schema.optional(Schema.Boolean),
+  news: Schema.optional(Schema.Array(News)),
+  /** Null empties the widget. */
+  glance: Schema.optional(Schema.NullOr(Glance)),
 });
 export type Action = typeof Action.Type;
 
@@ -157,11 +168,15 @@ export const Model = Schema.Struct({
     notice: Schema.NullOr(Notice),
     /** Whether to look for new payslips without being asked. */
     auto: Schema.Boolean,
+    /** Whether to send notifications about what that finds. The native side obeys it. */
+    notifications: Schema.Boolean,
     /** The time, in milliseconds, when it was last told. */
     now: Schema.NullOr(Schema.Number),
     /** When the last check that worked ended, and when the next one is due. */
     checkedAt: Schema.NullOr(Schema.Number),
     next: Schema.Number,
+    /** Names of the files that a check is adding, to notify about. */
+    arriving: Schema.Array(Schema.String),
   }),
   update: Schema.Struct({
     busy: Schema.NullOr(Schema.Literals(["checking", "installing"])),
@@ -217,9 +232,11 @@ export const initial: Model = {
     importing: false,
     notice: null,
     auto: false,
+    notifications: true,
     now: null,
     checkedAt: null,
     next: 0,
+    arriving: [],
   },
   update: { busy: null, found: null },
   agents: null,
@@ -262,6 +279,8 @@ export const Message = UiSchema.TaggedEnum({
   FinishedUpdate: UpdateCheck.fields,
   ToldTime: { now: Schema.Number },
   Controlled: Controlled.fields,
+  /** Clicked a notification, about a payslip or not. */
+  OpenedNews: { month: Schema.NullOr(Schema.String) },
   FailedEvent: { error: Schema.String },
   // From the person.
   ChoseView: { view: View },
@@ -298,6 +317,7 @@ export const Message = UiSchema.TaggedEnum({
   ImportedFromDeel: {},
   ConnectedAgent: { id: AgentId },
   ChoseAutoSync: { on: Schema.Boolean },
+  ChoseNotifications: { on: Schema.Boolean },
   OpenedNodeSite: {},
   CopiedText: { text: Schema.String },
   RequestedFiles: {},

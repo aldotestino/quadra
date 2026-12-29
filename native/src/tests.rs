@@ -1,7 +1,7 @@
 //! The native elements in a headless window.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::mpsc::{Receiver, channel},
     time::Duration,
@@ -12,7 +12,7 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
+    agents, area, daily, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -73,6 +73,19 @@ impl Events {
             }
         }
     }
+}
+
+#[test]
+fn describes_the_daily_check_to_macos() {
+    let file = folder("daily").join("agent.plist");
+    std::fs::write(&file, daily::agent(Path::new("/Applications/A & <B>.app"))).unwrap();
+    let read = |key: &str| {
+        let output = std::process::Command::new("/usr/bin/plutil").args(["-extract", key, "raw"]).arg(&file).output();
+        String::from_utf8(output.unwrap().stdout).unwrap().trim().to_string()
+    };
+    assert_eq!(read("ProgramArguments.0"), "/Applications/A & <B>.app/Contents/MacOS/Buste Paga");
+    assert_eq!(read("ProgramArguments.1"), "background");
+    assert_eq!(read("StartCalendarInterval.Hour"), "10");
 }
 
 #[test]
@@ -186,7 +199,7 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     let auto = json!([{ "id": 3, "type": "auto-sync", "on": true }]);
     view.update_in(cx, |view, window, cx| view.apply(show(auto), window, cx));
     cx.run_until_parked();
-    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, folder: None });
+    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
 
     // An automatic check skips a payslip from Deel that was turned down.
     let cli = fake_deel(
