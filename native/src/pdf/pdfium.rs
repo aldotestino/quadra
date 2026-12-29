@@ -3,7 +3,7 @@
 //! `pdfium.dll` sits beside the app. `scripts/pdfium.sh` downloads it.
 
 use std::{
-    ffi::{c_char, c_int, c_uint, c_ulong, c_void},
+    ffi::{c_char, c_int, c_uchar, c_uint, c_ulong, c_void},
     path::{Path, PathBuf},
     ptr::null,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
@@ -23,6 +23,14 @@ struct Rect {
     top: f32,
     right: f32,
     bottom: f32,
+}
+
+/// `FPDF_FORMFILLINFO`: what PDFium calls while someone fills in a form. Nobody does here, so
+/// there's nothing in it, with room for all that the structure has.
+#[repr(C)]
+struct FormInfo {
+    version: c_int,
+    calls: [*const c_void; 48],
 }
 
 /// Declares the functions this file calls, and finds them all in the library.
@@ -62,6 +70,10 @@ functions! {
     fill = FPDFBitmap_FillRect(Handle, c_int, c_int, c_int, c_int, c_ulong) -> c_int;
     render = FPDF_RenderPageBitmap(Handle, Handle, c_int, c_int, c_int, c_int, c_int, c_int);
     close_bitmap = FPDFBitmap_Destroy(Handle);
+    open_form = FPDFDOC_InitFormFillEnvironment(Handle, *mut FormInfo) -> Handle;
+    close_form = FPDFDOC_ExitFormFillEnvironment(Handle);
+    highlight = FPDF_SetFormFieldHighlightAlpha(Handle, c_uchar);
+    render_form = FPDF_FFLDraw(Handle, Handle, Handle, c_int, c_int, c_int, c_int, c_int, c_int);
 }
 
 /// `BUSTE_PAGA_PDFIUM`, else the one beside the app. Always a full path, so that Windows
@@ -194,8 +206,8 @@ unsafe fn read(pdfium: &Pdfium, page: &Open) -> (String, Vec<Glyph>) {
 pub fn draw(path: &Path, page: usize, width: u32) -> Option<Bitmap> {
     /// `FPDFBitmap_BGRA`.
     const BGRA: c_int = 4;
-    /// `FPDF_ANNOT`: what is written in a form's fields too, as PDFKit does.
-    const WITH_FIELDS: c_int = 1;
+    /// `FPDF_ANNOT`: stamps, notes and such too, as PDFKit does.
+    const WITH_NOTES: c_int = 1;
 
     let bytes = std::fs::read(path).ok()?;
     let pdfium = pdfium()?;
@@ -215,7 +227,14 @@ pub fn draw(path: &Path, page: usize, width: u32) -> Option<Bitmap> {
             pdfium.close_bitmap,
         )?;
         (pdfium.fill)(bitmap.handle, 0, 0, w, h, 0xFFFF_FFFF);
-        (pdfium.render)(bitmap.handle, page.handle, 0, 0, w, h, 0, WITH_FIELDS);
+        (pdfium.render)(bitmap.handle, page.handle, 0, 0, w, h, 0, WITH_NOTES);
+        // What is written in a form's fields is drawn apart.
+        let mut info = FormInfo { version: 1, calls: [null(); 48] };
+        if let Some(form) = Open::new((pdfium.open_form)(document.handle, &mut info), pdfium.close_form) {
+            // Without the color that shows where to write.
+            (pdfium.highlight)(form.handle, 0);
+            (pdfium.render_form)(form.handle, bitmap.handle, page.handle, 0, 0, w, h, 0, WITH_NOTES);
+        }
         drop(bitmap);
         Some(Bitmap { width, height, bgra })
     }

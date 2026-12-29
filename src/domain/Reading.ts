@@ -52,6 +52,18 @@ export const findUnder = (document: Document, header: string, pattern: RegExp, d
   return null;
 };
 
+/** The amount of a header, in a table: the one under it, or beside it. The text can have
+ * another column's after a line break, so that one only counts when the page's rows don't have
+ * the header by itself. */
+export const findAt = (document: Document, header: string, amount: RegExp, decimals = 2) => {
+  const under = findUnder(document, header, new RegExp(`^(?:${amount.source})$`), decimals);
+  if (under !== null) return under;
+  const inRows = document.rows.some(({ tokens }) => tokens.some(({ text }) => text === header));
+  const gap = inRows ? "[^\\S\\n]+" : "\\s+";
+  const name = header.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return find(document, new RegExp(`${name}${gap}(${amount.source})`), decimals);
+};
+
 /** A company's name, before its legal form. */
 const COMPANY =
   /^(?:\d+\s+)?(.+?)[\s.,]+(?:S\.?\s?[Pp]\.?\s?A|S\.?\s?[Rr]\.?\s?[Ll]|S\.?[Aa]\.?[Ss]|S\.?[Nn]\.?[Cc]|S\.?A|S\.?L\.?U?)\b/gm;

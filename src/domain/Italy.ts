@@ -2,15 +2,7 @@ import { MONTHS } from "./Format.ts";
 import { type FundLine, fundIn } from "./Funds.ts";
 import { type Category, type Item, round, sum } from "./Payslip.ts";
 import type { Document, Token } from "./Pdf.ts";
-import {
-  employerOf,
-  find,
-  findUnder,
-  isAmount,
-  lineOf,
-  type Reading,
-  toNumber,
-} from "./Reading.ts";
+import { employerOf, find, findAt, isAmount, lineOf, type Reading, toNumber } from "./Reading.ts";
 
 /** 12 months, 13th and 14th, in the Terziario contract. */
 export const SALARIES_PER_YEAR = 14;
@@ -106,11 +98,7 @@ const teamsystem: Layout = {
   infoEdge: 340,
   isPay: (x) => x < 410,
   net: (document) => find(document, /NETTO BUSTA\s+([\d.]+,\d\d)/),
-  ral: (document) =>
-    yearly(
-      find(document, /RETR\. DI FATTO\s+([\d.]+,\d\d)/) ??
-        findUnder(document, "RETR. DI FATTO", /^[\d.]+,\d\d$/),
-    ),
+  ral: (document) => yearly(findAt(document, "RETR. DI FATTO", /[\d.]+,\d\d/)),
   leave: ({ rows }) => {
     const row = rows.find((row) => lineOf(row).startsWith("FERIE"));
     const amounts = row?.tokens.filter((token) => isAmount(token.text) && token.x1 < 262);
@@ -134,11 +122,7 @@ const zucchetti: Layout = {
     const printed = document.rows.findLast((row) => lineOf(row).endsWith("€"))?.tokens.at(-1);
     return printed === undefined ? null : toNumber(printed.text.replace("€", "").trim());
   },
-  ral: (document) =>
-    yearly(
-      find(document, /TOTALE\s+([\d.]+,\d{5})/, 5) ??
-        findUnder(document, "TOTALE", /^[\d.]+,\d{5}$/, 5),
-    ),
+  ral: (document) => yearly(findAt(document, "TOTALE", /[\d.]+,\d{5}/, 5)),
   leave: ({ rows }) => {
     for (const row of rows) {
       const line = lineOf(row);

@@ -898,8 +898,8 @@ describe("the salary, when the PDF's text has it apart from its header", () => {
       ],
     },
   ];
-  const ralOf = (document: Document, rows: Document["rows"]) => {
-    const text = document.text.replace(/(TOTALE|RETR\. DI FATTO) .*/, "$1");
+  const ralOf = (document: Document, rows: Document["rows"], after = "") => {
+    const text = document.text.replace(/(TOTALE|RETR\. DI FATTO) .*/, `$1${after}`);
     const { payslips } = State.loaded(initial, {
       documents: [{ ...document, text, rows: [...document.rows, ...rows] }],
       unreadable: [],
@@ -920,5 +920,14 @@ describe("the salary, when the PDF's text has it apart from its header", () => {
     expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000", 112))).toEqual([null]);
     // It has five decimals, unlike the others in the table.
     expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00"))).toEqual([null]);
+  });
+
+  test("isn't the one the next line of the text starts with", () => {
+    const next = "\n9.999,00000 2.000,00000";
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000"), next)).toEqual([28_000]);
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00"), next)).toEqual([null]);
+    expect(ralOf(old, table("RETR. DI FATTO", "2.000,00"), "\n9.999,00 2.000,00")).toEqual([
+      28_000,
+    ]);
   });
 });

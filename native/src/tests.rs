@@ -176,6 +176,28 @@ fn reads_and_draws_a_pdf() {
     assert!(pdf::read(&path).is_none());
 }
 
+#[test]
+fn draws_what_is_written_in_a_form() {
+    let field = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (n) /V (CIAO) /F 4 /Rect [100 400 300 420] \
+                 /DA (/F1 14 Tf 0 g) >>";
+    let form = "/AcroForm << /Fields [6 0 R] /DA (/F1 14 Tf 0 g) /DR << /Font << /F1 5 0 R >> >> >>";
+    let path = folder("pdf-form").join("a.pdf");
+    let mut document = String::from_utf8(sample("Gennaio 2027")).unwrap();
+    document.truncate(document.find("xref\n").unwrap());
+    let document = document
+        .replace("/Type /Catalog", &format!("/Type /Catalog {form}"))
+        .replace("/Type /Page /Parent", "/Type /Page /Annots [6 0 R] /Parent");
+    // Without the table of where each object is, which readers make again.
+    std::fs::write(&path, format!("{document}6 0 obj\n{field}\nendobj\ntrailer << /Size 7 /Root 1 0 R >>\n%%EOF\n")).unwrap();
+
+    let bitmap = pdf::draw(&path, 0, 595).unwrap();
+    let rows: Vec<usize> =
+        bitmap.bgra.chunks_exact(4).enumerate().filter(|(_, pixel)| pixel[0] < 128).map(|(i, _)| i / 595).collect();
+    let inside = |from: usize, to: usize| rows.iter().filter(|y| (from..to).contains(*y)).count();
+    // The page's own text, then the field's, which is 400 points from the bottom.
+    assert!(inside(120, 150) > 20 && inside(420, 444) > 20, "{} {}", inside(120, 150), inside(420, 444));
+}
+
 /// What a plugin adds to the sample PDF.
 fn plugged(name: &str, source: &str) -> Value {
     let home = folder(name);
