@@ -139,18 +139,11 @@ export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins"
         const why = isBroken ? "it fails on some PDFs" : "it doesn't read any of these PDFs";
         return yield* new NativeError({ message: `not installed: ${why}\n${report(checks)}` });
       }
-      const to = path.join(yield* native.plugins, name);
+      const to = path.join((yield* native.plugins).folder, name);
       yield* fs.copyFile(plugin, to);
+      // The one that it replaces can be off.
+      yield* native.turnOn(name);
       return { checks, to };
-    });
-
-    const list = Effect.gen(function* () {
-      const folder = yield* native.plugins;
-      const names = yield* fs.readDirectory(folder);
-      return {
-        folder,
-        names: names.filter((name) => name.endsWith(".js") && !name.startsWith(".")).sort(),
-      };
     });
 
     const rowsOf = Effect.fn("Plugins.rows")(function* (pdf: string) {
@@ -161,7 +154,7 @@ export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins"
       return document;
     });
 
-    return { test, add, list, rows: rowsOf };
+    return { test, add, list: native.plugins, rows: rowsOf };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(Native.layer));

@@ -40,6 +40,8 @@ struct State {
     settings: Settings,
     /// By path, because another folder can have a file with the same name.
     files: BTreeMap<PathBuf, (Stamp, Value)>,
+    /// The installed plugins, as last told to the app.
+    plugins: Option<Value>,
     handled: HashSet<u64>,
     /// A clicked notification that the app isn't ready to answer yet.
     clicked: Option<Value>,
@@ -101,6 +103,10 @@ pub fn pdfs(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// Reads new and changed files, then sends the folder's contents. Unless
 /// `force` is set, nothing is sent when nothing changed.
 fn scan(folder: &Path, paths: std::io::Result<Vec<PathBuf>>, force: bool) {
+    let installed = plugins::installed();
+    if state().plugins.replace(installed.clone()).as_ref() != Some(&installed) || force {
+        emit("plugins", installed);
+    }
     let paths = match paths {
         Ok(paths) => paths,
         Err(error) => {
@@ -112,7 +118,8 @@ fn scan(folder: &Path, paths: std::io::Result<Vec<PathBuf>>, force: bool) {
     let mut known = std::mem::take(&mut state().files);
     let mut files = BTreeMap::new();
     let mut changed = force;
-    let plugins = plugins::stamp();
+    // The same ones for every file, even if one is turned off in the meantime.
+    let (plugins, active) = (plugins::stamp(), plugins::active());
     for path in paths {
         let Ok(meta) = path.metadata() else { continue };
         let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), plugins);
@@ -120,7 +127,7 @@ fn scan(folder: &Path, paths: std::io::Result<Vec<PathBuf>>, force: bool) {
             Some(entry) if entry.0 == stamp => entry,
             _ => {
                 changed = true;
-                (stamp, pdf::read(&path).unwrap_or(Value::Null))
+                (stamp, pdf::read_with(&path, &active).unwrap_or(Value::Null))
             }
         };
         files.insert(path, entry);
@@ -200,6 +207,13 @@ pub fn offer(paths: Vec<PathBuf>) {
     });
 }
 
+pub fn trash(path: &Path) -> Result<(), String> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|error| error.localizedDescription().to_string())
+}
+
 /// Copies `from` into the folder as `name`. A replaced file goes to the Trash.
 pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
     if name.contains('/') {
@@ -214,10 +228,7 @@ pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
             if !replace {
                 return Err(format!("{name} esiste già"));
             }
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
-            NSFileManager::defaultManager()
-                .trashItemAtURL_resultingItemURL_error(&url, None)
-                .map_err(|error| error.localizedDescription().to_string())?;
+            trash(&to)?;
         }
         std::fs::rename(&staged, &to).map_err(|error| error.to_string())
     })();
@@ -368,6 +379,15 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             });
         }
         Some("widget") => done(widget::show(&action["glance"]).map(|_| ())),
+        Some("plugin") => {
+            done(plugins::switch(&text("name"), action["on"] == true));
+            // The app waits for it, whether or not there is something to read again.
+            request_scan(true);
+        }
+        Some("plugin-remove") => {
+            done(plugins::remove(&text("name"), trash));
+            request_scan(true);
+        }
         Some("agents-check") => {
             std::thread::spawn(move || {
                 emit("agents", agents::status());
