@@ -113,6 +113,8 @@ export const Model = Schema.Struct({
   /** Names of the folder's PDFs that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
   view: View,
+  /** The year whose recap is on screen. Null is the latest. */
+  year: Schema.NullOr(Schema.Number),
   month: Schema.NullOr(Schema.String),
   compareWith: Schema.NullOr(Schema.String),
   /** Years whose months the sidebar lists. */
@@ -188,6 +190,7 @@ export const initial: Model = {
   problems: [],
   ignored: [],
   view: "overview",
+  year: null,
   month: null,
   compareWith: null,
   openYears: [],
@@ -263,6 +266,7 @@ export const Message = UiSchema.TaggedEnum({
   // From the person.
   ChoseView: { view: View },
   ToggledYear: { year: Schema.Number },
+  ChoseYear: { year: Schema.Number },
   ChoseMonth: { key: Schema.String },
   SteppedMonth: { by: Schema.Number },
   SteppedComparison: { by: Schema.Number },

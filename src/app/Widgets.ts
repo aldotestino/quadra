@@ -28,6 +28,24 @@ export const heading = (h: H, theme: Theme, title: string, note: string) =>
       note !== "" && h.div.style({ ...small, text_color: theme.muted }).children(note),
     );
 
+/** A figure, with its name above and a note below. */
+export const figure = (
+  h: H,
+  theme: Theme,
+  name: string,
+  value: string,
+  note: string,
+  color: Color = theme.muted,
+) =>
+  h.column
+    .key(name)
+    .style({ flex_1: true, min_w: 150, gap: 4, whitespace_nowrap: true })
+    .children(
+      h.div.style({ ...small, text_color: theme.muted }).children(name),
+      h.div.style({ text_size: 21, line_height: "28px", font_semibold: true }).children(value),
+      h.div.style({ ...small, text_color: color }).children(note),
+    );
+
 /** `quiet` buttons have no outline, for toolbars. */
 export const button = (
   h: H,

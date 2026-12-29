@@ -29,7 +29,18 @@ import { monthKey, monthsIn, type Payslip, round, sum } from "../domain/Payslip.
 import { columns, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
-import { card, cell, type H, heading, segments, small, space, swatch, toneOf } from "./Widgets.ts";
+import {
+  card,
+  cell,
+  figure,
+  type H,
+  heading,
+  segments,
+  small,
+  space,
+  swatch,
+  toneOf,
+} from "./Widgets.ts";
 
 /** A chart's heading, with its latest value beside it. */
 const latestOf = (h: H, theme: Theme, title: string, note: string, value: string, detail: string) =>
@@ -47,24 +58,17 @@ const latestOf = (h: H, theme: Theme, title: string, note: string, value: string
 
 /** The latest month at a glance. */
 const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined) => {
-  const part = (name: string, value: string, note: string, color: Color = theme.muted) =>
-    h.column
-      .key(name)
-      .style({ flex_1: true, min_w: 150, gap: 4, whitespace_nowrap: true })
-      .children(
-        h.div.style({ ...small, text_color: theme.muted }).children(name),
-        h.div.style({ text_size: 21, line_height: "28px", font_semibold: true }).children(value),
-        h.div.style({ ...small, text_color: color }).children(note),
-      );
   const change = previous ? round(netOf(slip) - netOf(previous)) : 0;
   const parts = [
-    part(
+    figure(
+      h,
+      theme,
       `Netto di ${monthOnly(slip)}`,
       euro(netOf(slip)),
       previous ? `${euroSigned(change)} su ${monthOnly(previous)}` : "",
       toneOf(theme, change),
     ),
-    part("Lordo", euro(grossOf(slip)), `${euro(deductionsOf(slip))} trattenuti`),
+    figure(h, theme, "Lordo", euro(grossOf(slip)), `${euro(deductionsOf(slip))} trattenuti`),
   ];
   return card(h, theme)
     .style({ flex: true, flex_row: true, flex_wrap: true, gap: space.card })
