@@ -72,6 +72,19 @@ describe("what happened, above a chart", () => {
     ]);
   });
 
+  test("keeps the end of a job when no new one is there to tell it", () => {
+    const all = [at("2025-11"), at("2025-12", { ended: true }), at("2026-01", abroad)];
+    const only = (shown: ReadonlyArray<Payslip>) => labels(all, shown).map(([, label]) => label);
+    expect(only(all)).toEqual([null, "Nuovo lavoro in Spagna"]);
+    // A chart of 2025 alone doesn't have January.
+    expect(only(all.slice(0, 2))).toEqual(["Fine lavoro"]);
+    // A job of one payslip starts and ends there: it isn't the job that comes after itself.
+    const short = at("2026-02", { employer: SECOND, ended: true });
+    expect(labels([at("2026-01"), short]).map(([, label]) => label)).toEqual([
+      "Nuovo lavoro · Fine lavoro",
+    ]);
+  });
+
   test("puts together what a payslip has, and leaves out the ones that aren't shown", () => {
     const fund = { name: "Cometa", rate: 2, employerRate: null, tfrRate: null };
     const all = [at("2026-01"), at("2026-02", { employer: SECOND, fund, ral: 20_000 })];
@@ -99,5 +112,7 @@ describe("what happened, above a chart", () => {
     // At the end the text is on the left of its line, and they go up towards the end.
     expect(places(28, [25, "Fine lavoro"], [26, "Nuovo lavoro in Spagna"])).toEqual([-1, -2]);
     expect(places(13, [3, "Aumento"], [11, "Nuovo lavoro in Spagna"])).toEqual([0, -1]);
+    // With few columns half of one is a lot: the text starts from the middle of its column.
+    expect(places(5, [4, "Nuovo lavoro in Spagna"])).toEqual([-1]);
   });
 });

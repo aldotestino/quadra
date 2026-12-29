@@ -178,22 +178,24 @@ export const flagPlaces = (
   // A text that would run out of the chart goes to the left of its line. So do the ones
   // before it whose lines it would cover.
   const rights: Array<boolean> = [];
+  // A line is in the middle of its column, and its text starts from there.
+  const middle = (at: number) => at + 0.5;
   for (const [i, { at }] of [...flagged.entries()].toReversed()) {
-    const wide = wides[i] ?? 0;
+    const [x, wide] = [middle(at), wides[i] ?? 0];
     const covered = flagged.some(
-      (later, j) => j > i && rights[j] === true && later.at - (wides[j] ?? 0) <= at,
+      (later, j) => j > i && rights[j] === true && middle(later.at) - (wides[j] ?? 0) <= x,
     );
-    rights[i] = at - wide >= 0 && (at + wide > columns || covered);
+    rights[i] = x - wide >= 0 && (x + wide > columns || covered);
   }
   const spans = flagged.map(({ at }, i) => {
-    const [wide, right] = [wides[i] ?? 0, rights[i] === true];
-    return { at, right, from: right ? at - wide : at, to: right ? at : at + wide };
+    const [x, wide, right] = [middle(at), wides[i] ?? 0, rights[i] === true];
+    return { x, right, from: right ? x - wide : x, to: right ? x : x + wide };
   });
   type Placed = (typeof spans)[number] & { readonly row: number };
   const placed = new Map<number, Placed>();
   /** Whether a line, which comes down from its own label, goes through a text. */
   const crosses = (line: Placed, text: Placed) =>
-    line.at !== text.at && line.at >= text.from && line.at <= text.to && line.row > text.row;
+    line.x !== text.x && line.x >= text.from && line.x <= text.to && line.row > text.row;
   const clashes = (one: Placed, other: Placed) =>
     (one.row === other.row && one.from <= other.to && other.from <= one.to) ||
     crosses(one, other) ||

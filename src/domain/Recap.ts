@@ -66,13 +66,6 @@ const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<N
   const name = called(slip);
   const news: Array<News> = [];
 
-  if (slip.ended) {
-    const tfr = total(slip, "tfr");
-    const paid = tfr > 0 ? ` L'ultima busta paga ha liquidato ${euro(tfr)} lordi di TFR.` : "";
-    const text = `${sentence(`È finito il lavoro${name === null ? "" : ` con ${name}`}`)}${paid}`;
-    news.push({ kind: "ended", title: "Fine lavoro", text });
-  }
-
   const { fund, ral } = slip;
   const last = own.findLast((other) => other.ral !== null)?.ral ?? null;
   // The salary of a job, the first time a payslip tells it, beside the one of the job before.
@@ -131,6 +124,13 @@ const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<N
         text: `La tua quota ${toFund(fund.name)} è passata ${shares}.`,
       });
     }
+  }
+  // After what else its payslip tells: a job of one payslip starts before it ends.
+  if (slip.ended) {
+    const tfr = total(slip, "tfr");
+    const paid = tfr > 0 ? ` L'ultima busta paga ha liquidato ${euro(tfr)} lordi di TFR.` : "";
+    const text = `${sentence(`È finito il lavoro${name === null ? "" : ` con ${name}`}`)}${paid}`;
+    news.push({ kind: "ended", title: "Fine lavoro", text });
   }
   return news;
 };

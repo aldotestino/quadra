@@ -26,7 +26,7 @@ import {
   percent,
 } from "../domain/Format.ts";
 import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
-import { monthKey, monthsIn, type Payslip, round, sum } from "../domain/Payslip.ts";
+import { monthKey, monthsIn, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import { moments } from "../domain/Recap.ts";
 import { type Callout, columns, inShares, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
@@ -102,8 +102,15 @@ const UNITS: ReadonlyArray<readonly [Unit, string, string]> = [
 export const marksOf = (all: ReadonlyArray<Payslip>, shown: ReadonlyArray<Payslip>) => {
   const news = moments(all);
   const month = ({ slip }: (typeof news)[number]) => slip.year * 12 + slip.month;
+  // The new job is another employer's, and it has to be on the chart to say so.
   const changed = (ended: (typeof news)[number]) =>
-    news.some((other) => other.kind === "started" && Math.abs(month(other) - month(ended)) <= 1);
+    news.some(
+      (other) =>
+        other.kind === "started" &&
+        shown.includes(other.slip) &&
+        !sameEmployer(other.slip, ended.slip) &&
+        Math.abs(month(other) - month(ended)) <= 1,
+    );
   const marks = new Map<string, Callout>();
   for (const moment of news) {
     const { kind, slip, text, title } = moment;
