@@ -148,8 +148,8 @@ export const COUNTRIES: Record<Country, CountryWords> = {
       },
       {
         category: "social",
-        name: "Contributi",
-        note: "Alla Seguridad Social, per pensione, disoccupazione e formazione.",
+        name: "Contributi alla Seguridad Social",
+        note: "Per pensione, disoccupazione e formazione.",
       },
       { category: "irpef", name: "IRPF", note: "L'imposta sul reddito, in anticipo ogni mese." },
       OTHER,

@@ -1,4 +1,4 @@
-import { before, netOf, read, total } from "../domain/Analysis.ts";
+import { before, netOf, read, total, yearsOf } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
 import {
@@ -38,6 +38,25 @@ export const toggleYear = (model: Model, year: number): Model => ({
     : [...model.openYears, year],
 });
 
+/** The year whose recap is shown: the chosen one, or the latest when it has no payslips. */
+export const shownYear = (model: Model): number | undefined => {
+  const years = yearsOf(model.payslips);
+  return years.find((year) => year === model.year) ?? years.at(-1);
+};
+
+/** Shows a year's recap, with its months in the sidebar. */
+export const showYear = (model: Model, year: number): Model => ({
+  ...(model.openYears.includes(year) ? model : toggleYear(model, year)),
+  view: "year",
+  year,
+});
+
+const stepYear = (model: Model, by: number): Model => {
+  const years = yearsOf(model.payslips);
+  const next = years[years.findIndex((year) => year === shownYear(model)) + by];
+  return next === undefined ? model : showYear(model, next);
+};
+
 /** Whether a view is about one month. */
 export const isMonthly = (view: Model["view"]) =>
   view === "summary" || view === "changes" || view === "pdf";
@@ -58,6 +77,7 @@ export const select = (model: Model, key: string): Model => {
 
 export const stepMonth = (model: Model, by: number): Model => {
   if (model.view === "forecast") return stepAhead(model, by);
+  if (model.view === "year") return stepYear(model, by);
   const next = model.payslips[Math.max(0, indexOf(model, model.month)) + by];
   return next === undefined ? model : select(model, next.key);
 };
@@ -226,6 +246,7 @@ const moved = (model: Model, folder: string): Model =>
         payslips: [],
         problems: [],
         ignored: [],
+        year: null,
         month: null,
         compareWith: null,
         openYears: [],
@@ -442,6 +463,10 @@ export const dismissUpdate = (model: Model): Model =>
 /** Opens a view. The settings look for assistants, and check Deel unless it's
  * known to work. */
 export const visit = (model: Model, view: Model["view"]): Model => {
+  if (view === "year") {
+    const year = shownYear(model);
+    return year === undefined ? model : showYear(model, year);
+  }
   const next = { ...model, view };
   if (view !== "settings") return next;
   const found = act(next, { type: "agents-check" });
@@ -484,8 +509,11 @@ export const controlled = (model: Model, seq: number, request: Request): Model =
     return { ...answered, controlError: `Nessuna busta paga per ${missing}` };
   }
   const shown = request.month === undefined ? answered : select(answered, request.month);
+  // A recap is of the year that the month is in.
+  const year = request.month === undefined ? undefined : selected(shown)?.year;
+  const placed = request.view === "year" && year !== undefined ? { ...shown, year } : shown;
   return {
-    ...visit(shown, request.view ?? shown.view),
+    ...visit(placed, request.view ?? shown.view),
     compareWith: request.compareWith ?? shown.compareWith,
   };
 };

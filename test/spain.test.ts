@@ -73,7 +73,7 @@ describe("parse", () => {
         { name: "Telelavoro", amount: 50 },
         { name: "Rimborsi spese", amount: 30 },
       ],
-      taken: [{ name: "Contributi" }, { name: "IRPF" }],
+      taken: [{ name: "Contributi alla Seguridad Social" }, { name: "IRPF" }],
       net: 964.5,
     });
   });
@@ -205,7 +205,7 @@ describe("forecast", () => {
         { name: "Stipendio", amount: 6000 },
         { name: "Telelavoro", amount: 60 },
       ],
-      taken: [{ name: "Contributi" }, { name: "IRPF" }],
+      taken: [{ name: "Contributi alla Seguridad Social" }, { name: "IRPF" }],
     });
   });
 

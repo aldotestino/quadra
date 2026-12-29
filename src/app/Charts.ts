@@ -608,8 +608,9 @@ export const flowLayout = ({ added, start, taken }: Brief) => {
   return { height, middle, incoming: place(incoming), outgoing: place(outgoing) };
 };
 
-/** A Sankey diagram: what comes in on the left, and where all of it goes. */
-export const flow = (h: H, theme: Theme, brief: Brief) => {
+/** A Sankey diagram: what comes in on the left, and where all of it goes. `rows` names the
+ * count of the lines that a part adds up. */
+export const flow = (h: H, theme: Theme, brief: Brief, rows = "Righe in busta paga") => {
   const { height, incoming, middle, outgoing } = flowLayout(brief);
   const colorOf = (node: FlowNode) => groupColor(theme, node.category) ?? theme.one;
   // With refunds or a bonus, it's more than the gross salary.
@@ -634,7 +635,7 @@ export const flow = (h: H, theme: Theme, brief: Brief) => {
       h,
       node.name,
       // One line is no news, and a forecast has nothing else.
-      node.count > 1 ? [{ name: "Righe in busta paga", value: String(node.count) }] : [],
+      node.count > 1 ? [{ name: rows, value: String(node.count) }] : [],
       node.note,
     );
   const names = (nodes: ReadonlyArray<FlowNode>, end: boolean) =>

@@ -263,3 +263,23 @@ test("says when there's nothing newer, once", () => {
   const model = check(check(initial));
   expect(model.notices).toEqual([{ tone: "good", text: "Hai già l'ultima versione, la 0.2.0." }]);
 });
+
+test("shows a year's recap, and steps through the years", () => {
+  const model = load(initial, [simple("Dicembre 2025"), simple("Gennaio 2026")]);
+  const year = State.visit(model, "year");
+  expect(year).toMatchObject({ view: "year", year: 2026 });
+  const older = State.stepMonth(year, -1);
+  expect(older).toMatchObject({ view: "year", year: 2025, openYears: [2026, 2025] });
+  expect(State.stepMonth(older, -1)).toBe(older);
+  expect(State.stepMonth(older, 1)).toMatchObject({ view: "year", year: 2026 });
+  // From the command line, it's the year of the month asked for.
+  const asked = State.controlled(model, 1, { type: "show", month: "2025-12", view: "year" });
+  expect(asked).toMatchObject({ view: "year", year: 2025, month: "2025-12", controlError: null });
+  // A month opens from it as it does from the overview.
+  expect(State.select(older, "2026-01").view).toBe("changes");
+  // A year that has no payslips any more gives way to the latest.
+  const gone = load(older, [simple("Gennaio 2026")]);
+  expect(gone.view).toBe("year");
+  expect(State.shownYear(gone)).toBe(2026);
+  expect(State.visit(initial, "year")).toBe(initial);
+});

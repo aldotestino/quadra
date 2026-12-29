@@ -71,3 +71,17 @@ export const months = (count: number) => (count === 1 ? "1 mese" : `${count} mes
 export const hours = (value: number) => `${number(value, 0)} ore`;
 /** `10%` */
 export const percent = (value: number) => `${number(value)}%`;
+
+/** A number with the article it takes after "da" or "a": `dal 5%`, `dall'8%`, `allo 0,5%`.
+ * "Uno", "otto" and "undici" start with a vowel, and so do 80 and 11.000, but not 1.000. */
+const articled = (preposition: "da" | "a", text: string) => {
+  const ending = text.startsWith("0")
+    ? "lo "
+    : /^(?:8|11(?!\d)|1(?![\d.]))/.test(text)
+      ? "l'"
+      : " ";
+  return `${preposition}l${ending}${text}`;
+};
+/** `dal 5,45% al 10%` */
+export const fromTo = (before: string, after: string) =>
+  `${articled("da", before)} ${articled("a", after)}`;

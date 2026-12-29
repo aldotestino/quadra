@@ -4,6 +4,7 @@ import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
+import { sum } from "../domain/Payslip.ts";
 import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
@@ -26,6 +27,7 @@ import { settings } from "./Settings.ts";
 import * as State from "./State.ts";
 import { summary } from "./Summary.ts";
 import { type Theme, themeOf } from "./Theme.ts";
+import { yearNote, yearView } from "./Year.ts";
 import { button, card, type H, icon, segments, small, space } from "./Widgets.ts";
 import { Extraction } from "../domain/Pdf.ts";
 
@@ -83,6 +85,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
       );
 
   const shown = State.isMonthly(model.view) ? model.month : null;
+  const recap = model.view === "year" ? State.shownYear(model) : undefined;
 
   return h
     .el("dropzone")
@@ -128,7 +131,8 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
             .flatMap((year) => {
               const slips = model.payslips.filter((slip) => slip.year === year).toReversed();
               const open = model.openYears.includes(year);
-              const inside = shown !== null && slips.some((slip) => slip.key === shown);
+              const inside =
+                recap === year || (shown !== null && slips.some((slip) => slip.key === shown));
               const header = h.button
                 .key(`year-${year}`)
                 .label(`${year}, ${open ? "aperto" : "chiuso"}`)
@@ -156,6 +160,13 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
               if (!open) return [header];
               return [
                 header,
+                entry(
+                  `recap-${year}`,
+                  "Tutto l'anno",
+                  euro(sum(slips.map(netOf))),
+                  recap === year,
+                  Message.ChoseYear({ year }),
+                ),
                 ...slips.map((slip) =>
                   entry(
                     slip.key,
@@ -298,12 +309,15 @@ const empty = (h: H, theme: Theme, model: Model) => {
 
 const main = (h: H, theme: Theme, model: Model) => {
   const slip = State.selected(model);
+  const year = model.view === "year" ? State.shownYear(model) : undefined;
   const place =
     model.view === "settings"
       ? "Impostazioni"
       : model.view === "forecast"
         ? "Previsione"
-        : "Panoramica";
+        : year !== undefined
+          ? `Il tuo ${year}`
+          : "Panoramica";
   const month = State.isMonthly(model.view) ? slip : undefined;
   const first = model.payslips[0];
   const last = model.payslips.at(-1);
@@ -340,7 +354,9 @@ const main = (h: H, theme: Theme, model: Model) => {
                 ? "Cartella, aspetto e collegamenti"
                 : model.view === "forecast"
                   ? "Una stima delle prossime buste paga, dalle tue e dalle regole fiscali"
-                  : `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
+                  : year !== undefined
+                    ? yearNote(model.payslips.filter((known) => known.year === year))
+                    : `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
     month &&
@@ -377,8 +393,8 @@ const main = (h: H, theme: Theme, model: Model) => {
             pdf(h, theme, model, month),
           )
       : h.column
-          .key(month?.key ?? model.view)
-          .id(`contenuto-${month?.key ?? model.view}`)
+          .key(month?.key ?? `${model.view}${year ?? ""}`)
+          .id(`contenuto-${month?.key ?? `${model.view}${year ?? ""}`}`)
           .style({
             flex_1: true,
             min_h: 0,
@@ -397,7 +413,9 @@ const main = (h: H, theme: Theme, model: Model) => {
                 ? settings(h, theme, model)
                 : model.view === "forecast"
                   ? forecastView(h, theme, model)
-                  : overview(h, theme, model),
+                  : year !== undefined
+                    ? yearView(h, theme, model, year)
+                    : overview(h, theme, model),
           ),
   );
 };
@@ -430,6 +448,7 @@ export const App = Gpui.component({
 
     ChoseView: ($, { view }) => State.visit($.model, view),
     ToggledYear: ($, { year }) => State.toggleYear($.model, year),
+    ChoseYear: ($, { year }) => State.showYear($.model, year),
     ChoseMonth: ($, { key }) => State.select($.model, key),
     SteppedMonth: ($, { by }) => State.stepMonth($.model, by),
     SteppedComparison: ($, { by }) => State.stepComparison($.model, by),

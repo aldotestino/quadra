@@ -104,7 +104,7 @@ const tools = Toolkit.make(
   }),
   Tool.make("show_in_app", {
     description:
-      "Brings the Buste Paga window forward, opening the app if needed, and shows the overview, the forecast of the next 12 months, a month in brief, why its net changed, its PDF, or the settings.",
+      "Brings the Buste Paga window forward, opening the app if needed, and shows the overview, the forecast of the next 12 months, the recap of a month's year, a month in brief, why its net changed, its PDF, or the settings.",
     parameters: Schema.Struct({
       view: Schema.optionalKey(View),
       month: Schema.optionalKey(Month),
