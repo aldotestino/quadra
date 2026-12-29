@@ -11,6 +11,7 @@ mod hint;
 mod library;
 mod menu;
 mod pdf;
+mod plugins;
 mod ribbons;
 mod settings;
 #[cfg(test)]
@@ -25,8 +26,13 @@ use objc2::msg_send;
 use objc2_foundation::{NSBundle, ns_string};
 use serde_json::{Value, json};
 
-/// `extract <pdf or folder>...`: prints what each PDF contains, as JSON.
+/// `extract [--plugin <js>] <pdf or folder>...`: prints what each PDF contains, as JSON.
+/// `--plugin` tries a plugin that isn't installed, instead of those that are.
 fn extract(arguments: &[String]) -> Result<(), String> {
+    let (plugins, arguments) = match arguments {
+        [flag, path, rest @ ..] if flag == "--plugin" => (vec![plugins::Plugin::load(Path::new(path))?], rest),
+        _ => (plugins::installed(), arguments),
+    };
     let mut paths = Vec::new();
     for argument in arguments {
         let path = PathBuf::from(argument);
@@ -38,7 +44,7 @@ fn extract(arguments: &[String]) -> Result<(), String> {
     }
     let (mut documents, mut unreadable): (Vec<Value>, Vec<String>) = Default::default();
     for path in paths {
-        match pdf::read(&path) {
+        match pdf::read_with(&path, &plugins) {
             Some(document) => documents.push(document),
             None => unreadable.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned()),
         }
@@ -68,6 +74,14 @@ fn import(arguments: &[String]) -> Result<(), String> {
 /// `folder`: prints where the payslips are, after making sure it exists.
 fn folder() -> Result<(), String> {
     let folder = library::folder();
+    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    println!("{}", folder.display());
+    Ok(())
+}
+
+/// `plugins`: prints where the plugins are, after making sure it exists.
+fn plugins() -> Result<(), String> {
+    let folder = plugins::folder();
     std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     println!("{}", folder.display());
     Ok(())
@@ -112,6 +126,7 @@ fn main() {
         Some("control") => Some(control),
         Some("deel") => Some(deel),
         Some("folder") => Some(|_| folder()),
+        Some("plugins") => Some(|_| plugins()),
         _ => None,
     };
     let result = match command {

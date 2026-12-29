@@ -55,8 +55,13 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       Effect.catchTag("PlatformError", unexpected),
     );
 
-    const extract = Effect.fn("Native.extract")(function* (paths: ReadonlyArray<string>) {
-      const json = yield* run(binary, ["extract", ...paths]);
+    /** `plugin` tries a plugin that isn't installed, instead of those that are. */
+    const extract = Effect.fn("Native.extract")(function* (
+      paths: ReadonlyArray<string>,
+      plugin?: string,
+    ) {
+      const chosen = plugin === undefined ? [] : ["--plugin", plugin];
+      const json = yield* run(binary, ["extract", ...chosen, ...paths]);
       return yield* decodeExtraction(json).pipe(Effect.mapError(unexpected));
     });
 
@@ -82,6 +87,8 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       /** Downloads the payslips on Deel that aren't in the folder into `to`. */
       fetchDeel,
       folder: run(binary, ["folder"]),
+      /** Where the plugins are. */
+      plugins: run(binary, ["plugins"]),
       extract,
       copy: ({ from, name }: Copy, replace: boolean) =>
         run(binary, ["import", from, name, ...(replace ? ["--replace"] : [])]).pipe(Effect.asVoid),

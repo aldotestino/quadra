@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { monthName, monthTitle } from "./Format.ts";
 import { parse } from "./Parse.ts";
 import { isSame, monthKey, type Payslip } from "./Payslip.ts";
+import { refusal } from "./Plugin.ts";
 import type { Extraction } from "./Pdf.ts";
 
 /** A PDF to copy into the folder. */
@@ -55,7 +56,7 @@ export const plan = (
     if (slip === undefined) {
       notes.push({
         ok: false,
-        text: `${document.file}: non sembra una busta paga italiana o spagnola.`,
+        text: `${document.file}: ${refusal(document)}.`,
       });
       continue;
     }

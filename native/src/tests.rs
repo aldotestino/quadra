@@ -12,7 +12,7 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, deel, dropzone, hint, library, pdf, settings::{Settings, Theme}, titlebar, update, viewer};
+    agents, area, deel, dropzone, hint, library, pdf, plugins, settings::{Settings, Theme}, titlebar, update, viewer};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -99,6 +99,70 @@ fn reads_and_draws_a_pdf() {
 
     std::fs::write(&path, "not a pdf").unwrap();
     assert!(pdf::read(&path).is_none());
+}
+
+/// What a plugin adds to the sample PDF.
+fn plugged(name: &str, source: &str) -> Value {
+    let home = folder(name);
+    let (pdf, js) = (home.join("a.pdf"), home.join("mine.js"));
+    std::fs::write(&pdf, sample("Gennaio 2027")).unwrap();
+    std::fs::write(&js, source).unwrap();
+    pdf::read_with(&pdf, &[plugins::Plugin::load(&js).unwrap()]).unwrap()
+}
+
+#[test]
+fn a_plugin_reads_the_pdfs_that_it_knows() {
+    let document = plugged(
+        "plugin",
+        r#"const month = (text) => text.match(/Gennaio (\d+)/)?.[1];
+        export default {
+            format: 1,
+            country: "it",
+            matches: ({ text }) => month(text) !== undefined,
+            read: ({ rows, text }) => ({ year: Number(month(text)), first: rows[0].tokens[0].text }),
+        };"#,
+    );
+    assert_eq!(
+        document["plugin"],
+        json!({
+            "file": "mine.js", "format": 1, "country": "it", "error": null,
+            "reading": { "year": 2027, "first": "Gennaio 2027" },
+        })
+    );
+    assert_eq!(document["pluginErrors"], Value::Null);
+
+    let other = plugged("plugin-other", "export default { matches: () => false, read: () => ({}) };");
+    assert_eq!((&other["plugin"], &other["pluginErrors"]), (&Value::Null, &Value::Null));
+}
+
+#[test]
+fn a_broken_plugin_says_why() {
+    let reading = plugged("plugin-throws", "export default { matches: () => true, read: () => { throw new Error('no net') } };");
+    assert_eq!(reading["plugin"]["error"], "Error: no net");
+
+    let why = |name: &str, source: &str| {
+        let document = plugged(name, source);
+        assert_eq!(document["plugin"], Value::Null, "{name}");
+        document["pluginErrors"][0].as_str().unwrap().to_string()
+    };
+    assert!(why("plugin-syntax", "export default {").starts_with("mine.js: "));
+    assert!(why("plugin-shape", "export const read = 1;").contains("export default"));
+    assert!(why("plugin-stuck", "export default { matches() { for (;;) {} }, read() {} };").contains("too long"));
+}
+
+#[test]
+fn a_plugin_cannot_reach_anything_else() {
+    let names = "['fetch', 'require', 'process', 'std', 'os', 'Bun', 'Deno', 'WebSocket', 'XMLHttpRequest', '__host']";
+    let source = format!(
+        "export default {{ matches: () => true, read: () => {names}.filter((name) => name in globalThis) }};"
+    );
+    assert_eq!(plugged("plugin-globals", &source)["plugin"]["reading"], json!([]));
+    for module in ["fs", "std", "os", "./other.js"] {
+        let source = format!("import * as all from '{module}'; export default {{ matches: () => true, read: () => 1 }};");
+        let document = plugged("plugin-imports", &source);
+        assert_eq!(document["plugin"], Value::Null, "{module}");
+        assert!(document["pluginErrors"][0].is_string(), "{module}");
+    }
 }
 
 // One test, because the folder is chosen once per process.
@@ -211,6 +275,14 @@ esac"#,
     assert_eq!((&fetched["total"], &fetched["same"]), (&json!(1), &json!(1)));
     // Asking for an import still tries everything.
     assert!(deel::fetch_with(&cli, &downloads, false).is_err());
+
+    // A new plugin reads the PDFs again, without any of them changing.
+    let plugin = plugins::folder().join("mine.js");
+    assert!(plugin.starts_with(&home));
+    std::fs::write(&plugin, "export default { matches: () => true, read: () => 1 };").unwrap();
+    assert_eq!(events.next("library")["documents"][0]["plugin"]["reading"], 1);
+    std::fs::remove_file(&plugin).unwrap();
+    assert_eq!(events.next("library")["documents"][0]["plugin"], Value::Null);
 
     // A file already there stays as it is.
     assert!(library::import(&outside, "2026-12.pdf", false).is_err());

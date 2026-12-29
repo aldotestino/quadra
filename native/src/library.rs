@@ -23,12 +23,13 @@ use objc2_foundation::{NSFileManager, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
-    agents, control, deel, menu, pdf,
+    agents, control, deel, menu, pdf, plugins,
     settings::{Settings, Theme},
     update,
 };
 
-type Stamp = (SystemTime, u64);
+/// A file's date and size, and the plugins that it was read with.
+type Stamp = (SystemTime, u64, u64);
 
 #[derive(Default)]
 struct State {
@@ -98,9 +99,10 @@ fn scan(folder: &Path, paths: std::io::Result<Vec<PathBuf>>, force: bool) {
     let mut known = std::mem::take(&mut state().files);
     let mut files = BTreeMap::new();
     let mut changed = force;
+    let plugins = plugins::stamp();
     for path in paths {
         let Ok(meta) = path.metadata() else { continue };
-        let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len());
+        let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), plugins);
         let entry = match known.remove(&path) {
             Some(entry) if entry.0 == stamp => entry,
             _ => {
@@ -142,6 +144,10 @@ fn request_scan(force: bool) {
                     }
                 });
                 let mut watcher = watcher.inspect_err(|error| eprintln!("cannot watch: {error}")).ok();
+                let plugins = plugins::folder();
+                if let Some(watcher) = watcher.as_mut().filter(|_| std::fs::create_dir_all(&plugins).is_ok()) {
+                    let _ = watcher.watch(&plugins, RecursiveMode::NonRecursive);
+                }
                 let mut watched: Option<PathBuf> = None;
                 loop {
                     let Ok(mut force) = scans.recv() else { return };

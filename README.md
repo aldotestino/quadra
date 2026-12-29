@@ -55,8 +55,31 @@ macOS may ask again for access to Documents after an update.
 
 Italian payslips are read in Zucchetti's, Teamsystem's, SAP's ("Libro unico del
 lavoro") and the TIM group's layouts, and Spanish ones in Deel's. A folder can have all of them. The app
-refuses any other payslip, and says so. Spanish payslips have no holiday hours, and a
+refuses any other payslip, and says so: a [plugin](#plugins) can teach it. Spanish payslips have no holiday hours, and a
 yearly salary only for whole months with the "pagas extra" spread over the year.
+
+## Plugins
+
+A plugin teaches the app to read the payslips of another employer or payroll provider, in
+Italian or Spanish. To make one, give an AI assistant that can run commands your PDFs and
+this skill:
+
+> Read `skills/payslip-plugin/SKILL.md` and make a plugin for the payslips in ~/Downloads/old-job
+
+It reads the payslips, so they reach that assistant's provider.
+
+```bash
+buste-paga plugin rows cedolino.pdf      # a PDF's words, and where they are
+buste-paga plugin test acme.js           # tries it on the payslip folder, or on some PDFs
+buste-paga plugin add acme.js            # the same, then installs it
+buste-paga plugin list
+```
+
+Plugins are JavaScript files in `~/Library/Application Support/Buste Paga/plugins`, and
+deleting one removes it. They go before the app's own readers. Each runs in a QuickJS of its
+own, without files or network (`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks
+what it returns. `skills/payslip-plugin/examples/tim.js` is a real one, for the TIM group's
+layout, which the app also reads by itself.
 
 ## Two payslips in a month
 
@@ -184,6 +207,7 @@ payslips it asks for, so they reach that assistant's provider.
 - `src/domain`: the parser and every calculation. The app and the command share it.
 - `src/app`: the window. `State.ts` holds the logic, the rest draws it.
 - `src/cli`: the command and the MCP server.
+- `skills`: what an AI assistant needs to make a plugin.
 - `native`: the Rust host. It watches the folder, reads and draws PDFs with
   PDFKit, takes dropped files, and listens on a local socket for the command.
 
@@ -201,7 +225,8 @@ Another country needs a file that reads its payslips, a line in `src/domain/Pars
 words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type
 check points out the last two.
 
-`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.
+`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say, and
+`BUSTE_PAGA_PLUGINS` does the same for the plugins.
 
 ```bash
 bun run dev         # hot reload, after `bun run host`

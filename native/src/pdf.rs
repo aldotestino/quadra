@@ -13,6 +13,8 @@ use objc2_foundation::{NSString, NSURL};
 use objc2_pdf_kit::{PDFDisplayBox, PDFDocument, PDFPage};
 use serde_json::{Value, json};
 
+use crate::plugins::{self, Plugin};
+
 /// Characters closer than this to the previous one belong to the same token.
 const TOKEN_GAP: f64 = 8.;
 /// A smaller gap that still reads as a space.
@@ -46,8 +48,13 @@ pub fn hash(bytes: &[u8]) -> String {
 }
 
 /// The document's pages, text, and rows of positioned tokens, or `None` when
-/// the file isn't a readable PDF.
+/// the file isn't a readable PDF. Has what an installed plugin reads in it, too.
 pub fn read(path: &Path) -> Option<Value> {
+    read_with(path, &plugins::installed())
+}
+
+/// The same, with these plugins instead of the installed ones.
+pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
     let document = open(path)?;
 
@@ -68,7 +75,7 @@ pub fn read(path: &Path) -> Option<Value> {
         .flat_map(|(index, (page, text))| rows(index, page, text, crop))
         .collect();
 
-    Some(json!({
+    let mut document = json!({
         "file": path.file_name()?.to_string_lossy(),
         "path": path.to_string_lossy(),
         "hash": hash(&bytes),
@@ -78,7 +85,9 @@ pub fn read(path: &Path) -> Option<Value> {
         }).collect::<Vec<_>>(),
         "text": text,
         "rows": rows,
-    }))
+    });
+    plugins::apply(&mut document, plugins);
+    Some(document)
 }
 
 fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {

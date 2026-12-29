@@ -53,6 +53,23 @@ const FROM_TFR = /Trattenuta fondo pensione/i;
 
 const matching = (rules: Rules, line: string) => rules.find(([pattern]) => pattern.test(line))?.[1];
 
+/** What a line is about, from its words, and its pension fund. */
+const recognise = (line: string) => {
+  const local = matching(LOCAL, line);
+  const fund = local === undefined ? fundIn(line) : undefined;
+  return { fund, kind: local ?? fund?.category ?? matching(RULES, line) };
+};
+export const kindOf = (line: string) => recognise(line).kind;
+
+/** Whether the lines tell that the job ended. */
+export const endedIn = (items: ReadonlyArray<Item>) =>
+  items.some((item) => item.category === "tfr" && !ADVANCE.test(item.label));
+/** The lines of a job's last payslip, when it's one. */
+export const closed = (items: ReadonlyArray<Item>, ended: boolean) =>
+  items.map((item): Item =>
+    ended && FROM_TFR.test(item.label) ? { ...item, category: "tfr" } : item,
+  );
+
 /** An amount found outside the lines. Without a category, it counts as unknown. */
 export type Part = Omit<Item, "code" | "category"> & { readonly category: Category | undefined };
 
@@ -202,9 +219,7 @@ export const readItalian = (document: Document): Reading | undefined => {
       : last.text;
     if (!isAmount(printed)) continue;
 
-    const local = matching(LOCAL, line);
-    const paid = local === undefined ? fundIn(line) : undefined;
-    const matched = local ?? paid?.category ?? matching(RULES, line);
+    const { fund: paid, kind: matched } = recognise(line);
     const isMemo = matched === "memoTfr" || matched === "memoEmployer";
     if (matched === "memo" || (!isMemo && (memo || last.x1 < layout.infoEdge))) continue;
 
@@ -231,12 +246,8 @@ export const readItalian = (document: Document): Reading | undefined => {
     items.push({ ...part, code: "", category: category ?? "other" });
   }
 
-  const ended =
-    layout.ended?.(document) === true ||
-    items.some((item) => item.category === "tfr" && !ADVANCE.test(item.label));
-  const sorted = items.map((item): Item =>
-    ended && FROM_TFR.test(item.label) ? { ...item, category: "tfr" } : item,
-  );
+  const ended = layout.ended?.(document) === true || endedIn(items);
+  const sorted = closed(items, ended);
 
   return {
     ...period,
