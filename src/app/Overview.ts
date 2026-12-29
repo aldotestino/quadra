@@ -5,6 +5,8 @@ import {
   grossOf,
   lastMonths,
   type Measure,
+  type Month,
+  monthsOf,
   netOf,
   type Pace,
   split,
@@ -96,7 +98,7 @@ const UNITS: ReadonlyArray<readonly [Unit, string, string]> = [
   ["share", "%", "In percentuale di quello che entra ogni mese"],
 ];
 
-/** What happened in the payslips on a chart, by payslip. A job that ends as another one
+/** What happened in the payslips on a chart, by month. A job that ends as another one
  * starts, in the same month or the one beside it, is a change of job: only the new one is
  * pointed out, and the old one's end is still told on hover. */
 export const marksOf = (all: ReadonlyArray<Payslip>, shown: ReadonlyArray<Payslip>) => {
@@ -115,9 +117,9 @@ export const marksOf = (all: ReadonlyArray<Payslip>, shown: ReadonlyArray<Paysli
   for (const moment of news) {
     const { kind, slip, text, title } = moment;
     if (!shown.includes(slip)) continue;
-    const known = marks.get(slip.key);
+    const known = marks.get(monthKey(slip));
     const words = [known?.label, kind === "ended" && changed(moment) ? null : title];
-    marks.set(slip.key, {
+    marks.set(monthKey(slip), {
       label: words.filter((word) => word != null).join(" · ") || null,
       note: known === undefined ? text : `${known.note} ${text}`,
     });
@@ -274,14 +276,18 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
       columns(
         h,
         theme,
-        slips.flatMap((slip, i) => {
-          const month = months[i];
-          if (month === undefined) return [];
+        monthsOf(slips).flatMap((month) => {
+          // A month's payslips add up, and the last one tells the year so far.
+          const own = months.filter(({ key }) => month.payslips.some((slip) => slip.key === key));
+          const last = own.at(-1);
+          if (last === undefined) return [];
+          const paid = (part: "employee" | "employer" | "tfr") =>
+            sum(own.map((entry) => entry[part]));
           // Without a limit, everything is within it.
-          const shown = limit === null ? month.paidSoFar : month.countedSoFar;
+          const shown = limit === null ? last.paidSoFar : last.countedSoFar;
           const within = Math.min(shown, limit ?? Infinity);
           return {
-            slip,
+            month,
             parts: [
               { value: within, color: theme.fund },
               { value: shown - within, color: theme.down },
@@ -299,10 +305,10 @@ const fundCard = (h: H, theme: Theme, slips: ReadonlyArray<Payslip>, year: numbe
                     },
                   ]
                 : []),
-              { name: "Da inizio anno, senza TFR", value: euro(month.paidSoFar), strong: true },
-              { name: "Nel mese, da te", value: euro(month.employee) },
-              { name: "Nel mese, dall'azienda", value: euro(month.employer) },
-              { name: "Nel mese, TFR", value: euro(month.tfr) },
+              { name: "Da inizio anno, senza TFR", value: euro(last.paidSoFar), strong: true },
+              { name: "Nel mese, da te", value: euro(paid("employee")) },
+              { name: "Nel mese, dall'azienda", value: euro(paid("employer")) },
+              { name: "Nel mese, TFR", value: euro(paid("tfr")) },
             ],
           };
         }),
@@ -323,24 +329,24 @@ const history = (
   theme: Theme,
   payslips: ReadonlyArray<Payslip>,
   name: string,
-  valueOf: (slip: Payslip) => number | null,
+  valueOf: (month: Month) => number | null,
   color: Color,
   format: (value: number) => string,
   options: { readonly line?: boolean; readonly names?: number } = {},
 ) => {
-  const known = payslips.flatMap((slip) => {
-    const value = valueOf(slip);
-    return value === null ? [] : { slip, value };
+  const known = monthsOf(payslips).flatMap((month) => {
+    const value = valueOf(month);
+    return value === null ? [] : { month, value };
   });
   const highest = Math.max(...known.map(({ value }) => value));
   return columns(
     h,
     theme,
-    known.map(({ slip, value }, i) => {
+    known.map(({ month, value }, i) => {
       const previous = known[i - 1]?.value;
       const changed = previous === undefined || Math.abs(value - previous) > highest * 0.02;
       return {
-        slip,
+        month,
         parts: [{ value: Math.max(0, value), color }],
         details: [{ name, value: format(value), color }],
         ...(options.line && changed && { label: format(value) }),
@@ -441,6 +447,16 @@ const totals = (h: H, theme: Theme, { payslips, splitYear }: Model) => {
   );
 };
 
+/** The yearly salary of a month: the new job's, when two of them overlap. */
+const salaryOf = ({ payslips }: Month) =>
+  payslips.findLast((slip) => slip.ral !== null)?.ral ?? null;
+
+/** The hours of holiday left with every employer of a month. Null when no payslip says. */
+const leaveOf = ({ payslips }: Month) => {
+  const known = payslips.flatMap(({ leave }) => (leave === null ? [] : [leave]));
+  return known.length === 0 ? null : sum(known);
+};
+
 export const overview = (h: H, theme: Theme, model: Model) => {
   const { payslips } = model;
   const latest = payslips.at(-1);
@@ -466,7 +482,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
         .style({ flex_1: true, min_w: 0 })
         .children(
           heading(h, theme, "Retribuzione annua lorda (RAL)", salary),
-          history(h, theme, salaried, "RAL", (slip) => slip.ral, theme.net, euroRounded, {
+          history(h, theme, salaried, "RAL", salaryOf, theme.net, euroRounded, {
             line: true,
             names: 12,
           }),
@@ -483,7 +499,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
           leave === null ? "–" : hours(leave),
           leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
         ),
-        history(h, theme, payslips, "Ferie residue", (slip) => slip.leave, theme.social, hours),
+        history(h, theme, payslips, "Ferie residue", leaveOf, theme.social, hours),
       ),
     totals(h, theme, model),
   );

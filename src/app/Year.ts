@@ -123,9 +123,7 @@ const happened = (h: H, theme: Theme, { moments }: Recap) =>
 
 const byMonth = (h: H, theme: Theme, { payslips, range }: Recap) => {
   const [lowest, highest] = range ?? [];
-  // A month's bars are apart, so their sum isn't in the chart.
-  const netOf = (month: MonthNet) =>
-    `${monthOnly(month)}, ${euro(month.net)}${month.payslips > 1 ? ` in ${month.payslips} buste paga` : ""}`;
+  const netOf = (month: MonthNet) => `${monthOnly(month)}, ${euro(month.net)}`;
   const extremes =
     lowest === undefined || highest === undefined
       ? ""

@@ -1,8 +1,8 @@
-import { grossOf, measure, netOf, total } from "./Analysis.ts";
+import { grossOf, measure, monthsOf, netOf, total } from "./Analysis.ts";
 import { COUNTRIES } from "./Countries.ts";
 import { euro, euroRounded, fromTo, percent } from "./Format.ts";
 import { toFund } from "./Funds.ts";
-import { monthKey, monthsIn, type Payslip, sameEmployer, sum } from "./Payslip.ts";
+import { monthsIn, type Payslip, sameEmployer, sum } from "./Payslip.ts";
 
 // A year on one page: what came in and where it went, against the year before, and what
 // happened along the way.
@@ -27,9 +27,8 @@ export interface Totals {
 export interface MonthNet {
   readonly year: number;
   readonly month: number;
-  /** Of all the month's payslips, and how many they are. */
+  /** Of all the month's payslips. */
   readonly net: number;
-  readonly payslips: number;
 }
 
 export interface Recap extends Totals {
@@ -140,20 +139,11 @@ export const moments = (all: ReadonlyArray<Payslip>): ReadonlyArray<Moment> =>
   all.flatMap((slip, i) => newsIn(slip, all.slice(0, i)).map((news) => ({ slip, ...news })));
 
 const rangeOf = (payslips: ReadonlyArray<Payslip>): Recap["range"] => {
-  const months = [...new Set(payslips.map(monthKey))].flatMap((key): ReadonlyArray<MonthNet> => {
-    const own = payslips.filter((slip) => monthKey(slip) === key);
-    const [first] = own;
-    return first === undefined
-      ? []
-      : [
-          {
-            year: first.year,
-            month: first.month,
-            net: sum(own.map(netOf)),
-            payslips: own.length,
-          },
-        ];
-  });
+  const months = monthsOf(payslips).map(({ month, payslips: own, year }): MonthNet => ({
+    year,
+    month,
+    net: sum(own.map(netOf)),
+  }));
   const [first, ...others] = months;
   if (first === undefined) return undefined;
   let [lowest, highest] = [first, first];
