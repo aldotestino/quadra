@@ -104,7 +104,6 @@ export const dataOf = (): Data | null => {
   return {
     version: VERSION,
     year: YEAR,
-    count: slips.length,
     employer: last.job.employer,
     month: monthTitle(last.slip),
     net: euro(netOf(last.slip)),

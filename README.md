@@ -768,16 +768,16 @@ The app in it is the app: `src/app/App.ts`, with its messages, its parser and it
 - `Play.ts` says to the app what each of the page's scenes shows.
 
 It's a script of its own, asked for once the page is there. Until then the page shows a
-picture of it, `site/shots/start-*.webp`.
+picture of it, `site/shots/start-*.webp`, which `site/shots.sh` doesn't take: it's a screenshot of
+the app in the page.
 
 Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
 and so does what "E se la RAL fosse un'altra?" says. `site/paper.ts` prints them: as PDFs for
 `site/demo.ts`, as a drawing for the page, and as the text that the app reads. Its colors are
 the ones of `src/app/Theme.ts`. The eye hides its figures too: they are written with `words`.
 
-**Prototype:** `bun run site:prototype` serves three layouts of the page, at
-<http://localhost:4321/?variant=A>, `B` and `C`. `bun run site` only builds the first. Once one
-is chosen, `site/prototype` and the others go away.
+`bun run site:dev` serves it at <http://localhost:4321>, and builds it again when its code
+changes.
 
 The pictures of the app in this file are in `site/shots`. After a change to how the app looks,
 `site/shots.sh` takes them again, with those payslips and in a folder of its own, and the page's

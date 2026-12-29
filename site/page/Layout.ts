@@ -1,7 +1,7 @@
 import { Mount } from "effect/ui";
 import { Message, type Page } from "./Model.ts";
 import { Fly } from "./Mounts.ts";
-import { app, bar, download, install, letters, loose, requirements, skip, small } from "./Parts.ts";
+import { app, bar, download, ending, install, loose, skip } from "./Parts.ts";
 import type { Scene } from "./Scene.ts";
 import {
   assistants,
@@ -15,8 +15,8 @@ import {
   translated,
 } from "./Tiles.ts";
 
-// The first layout: the app is the page. Scrolling flies over it, and what is around it only
-// says what is being looked at. The other features are a bento, after the flight.
+// The page is the app. Scrolling flies over it, and what is around it only says what is being
+// looked at. The other features are a bento, after the flight.
 
 const SCENES: ReadonlyArray<{
   readonly scene: Scene;
@@ -26,27 +26,27 @@ const SCENES: ReadonlyArray<{
   {
     scene: "money",
     title: "Quanto ti resta, e dove va il resto",
-    text: "Ogni mese diviso tra netto, contributi, fondo pensione, IRPEF e addizionali. Scegli una voce e la segui nel tempo.",
+    text: "Netto, contributi, IRPEF, addizionali: scegli una voce e la segui nel tempo.",
   },
   {
     scene: "changes",
     title: "Perché il netto è cambiato",
-    text: "Metti a confronto due mesi qualsiasi. Vedi quale voce ha spostato il netto, di quanto e per quale motivo: qui un nuovo lavoro, e una quota più alta al fondo.",
+    text: "Confronta due mesi: vedi quale voce ha spostato il netto, di quanto e per quale motivo.",
   },
   {
     scene: "pdf",
     title: "Dalla cifra alla riga del PDF",
-    text: "Scegli una voce e la trovi sul foglio, dov’è stampata. Niente da prendere per buono.",
+    text: "Scegli una voce e la trovi sul foglio, dov’è stampata.",
   },
   {
     scene: "forecast",
     title: "La RAL sale, il netto la segue",
-    text: "Continua a scorrere e l’aumento arriva. L’app rifà i conti delle prossime 12 buste paga, conguaglio e addizionali compresi.",
+    text: "Continua a scorrere: l’app rifà i conti delle prossime 12 buste paga.",
   },
   {
     scene: "hidden",
     title: "C’è qualcuno alle tue spalle?",
-    text: "Chiudi l’occhio e ogni importo diventa •••. I grafici tengono la forma e perdono le cifre.",
+    text: "Chiudi l’occhio e ogni importo diventa •••.",
   },
 ];
 
@@ -84,16 +84,16 @@ const streams = ({ data, h }: Page) => {
     );
 };
 
-export const Zoom = (page: Page) => {
+export const layout = (page: Page) => {
   const { h, model } = page;
   const captions = SCENES.map(({ scene, text, title }) =>
     h.div
       .class(`said ${model.scene === scene ? "on" : ""}`)
       .children(h.h2.children(title), h.p.children(text)),
   );
-  return h.div.class("zoom").children(
+  return h.div.children(
     skip(h),
-    bar(page, [
+    bar(h, [
       ["#app", "L’app"],
       ["#funzioni", "Funzioni"],
       ["#privacy", "Privacy"],
@@ -109,10 +109,9 @@ export const Zoom = (page: Page) => {
           ),
           h.div.children(
             h.p.children(
-              "Trascina un PDF nella finestra. Buste Paga legge ogni voce, ti mostra dove vanno i soldi e ti dice perché questo mese il netto è cambiato.",
+              "Trascina un PDF nella finestra. Buste Paga legge ogni voce e ti dice perché il netto è cambiato.",
             ),
             download(h),
-            requirements(page),
           ),
         ),
       h.section
@@ -135,8 +134,8 @@ export const Zoom = (page: Page) => {
                 h.h2.children(model.added ? "Fatto, è dentro" : "Adesso prova tu"),
                 h.p.children(
                   model.added
-                    ? "L’ha letta e ha controllato che torni. È l’app vera, in questa pagina: clicca dove vuoi."
-                    : "Manca la busta paga di dicembre. Trascinala nella finestra, o cliccala.",
+                    ? "È l’app vera, in questa pagina: clicca dove vuoi."
+                    : "Manca dicembre, inventato come gli altri mesi. Trascinalo nella finestra, o cliccalo.",
                 ),
               ),
             h.div.class("window").attr("data-lens", "").children(app(page)),
@@ -166,14 +165,10 @@ export const Zoom = (page: Page) => {
         .class("wrap end")
         .id("scarica")
         .children(
-          h.div.children(
-            h.h2.children("Comincia dall’ultima busta paga"),
-            download(h),
-            requirements(page),
-          ),
+          h.div.children(h.h2.children("Comincia dall’ultima busta paga"), download(h)),
           install(h),
         ),
     ),
-    h.footer.children(letters(page), small(h)),
+    ending(page),
   );
 };

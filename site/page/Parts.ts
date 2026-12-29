@@ -2,13 +2,12 @@ import { Mount } from "effect/ui";
 import { HIDDEN, number } from "../../src/domain/Format.ts";
 import { PAGE } from "../paper.ts";
 import { covered, type H, Message, type Page } from "./Model.ts";
-import { Drag, DrawRibbons, RunApp } from "./Mounts.ts";
-import type { Scene } from "./Scene.ts";
+import { Dither, Drag, DrawRibbons, RunApp } from "./Mounts.ts";
 
-// What more than one layout has. Each is only the thing itself: where it goes, and how large
-// it is, is the layout's to say.
+// The pieces of the page. Each is only the thing itself: `Layout.ts` says where it goes.
 
-export const RELEASES = "https://github.com/aldotestino/buste-paga/releases/latest";
+const REPOSITORY = "https://github.com/aldotestino/buste-paga";
+const RELEASES = `${REPOSITORY}/releases/latest`;
 
 /** A sentence with its amounts, which the eye can hide. */
 export const words = ({ h, model }: Pick<Page, "h" | "model">, text: string) =>
@@ -45,8 +44,6 @@ const ICONS = {
     "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
     "m2 2 20 20",
   ],
-  larger: ["M15 3h6v6", "m21 3-7 7", "m3 21 7-7", "M9 21H3v-6"],
-  smaller: ["m14 10 7-7", "M20 10h-6V4", "m3 21 7-7", "M4 14h6v6"],
   check: ["M20 6 9 17l-5-5"],
   search: ["m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16"],
 } as const;
@@ -71,17 +68,10 @@ export const download = (h: H, size: "" | "small" = "") =>
         size === "" && h.i.class("windows").children(" per Windows"),
       ),
     );
-export const requirements = ({ data, h }: Page) =>
-  h.p
-    .class("requirements")
-    .children(
-      `Versione ${data.version}, per Mac con Apple silicon e Windows 10 o 11 (x64). Su GitHub, per chi ha accesso al repository.`,
-    );
-
 const eyeName = (hidden: boolean) => (hidden ? "Mostra gli importi" : "Nascondi gli importi");
-export const eye = ({ h, model }: Page, className = "eye") =>
+export const eye = ({ h, model }: Page) =>
   h.button
-    .class(className)
+    .class("eye")
     .attrs({
       type: "button",
       "aria-pressed": String(model.hidden) as "true" | "false",
@@ -91,32 +81,29 @@ export const eye = ({ h, model }: Page, className = "eye") =>
     .on("click", Message.ClickedEye())
     .children(icon(h, model.hidden ? "eye-off" : "eye"));
 
-export const brand = (h: H) =>
+const brand = (h: H) =>
   h.a
     .class("brand")
     .attr("href", "#top")
     .children(h.img.attrs({ src: "icon.png", alt: "", width: "32", height: "32" }), "Buste Paga");
 
-export const bar = (page: Page, links: ReadonlyArray<readonly [href: string, name: string]>) => {
-  const { h } = page;
-  return h.header
+export const bar = (h: H, links: ReadonlyArray<readonly [href: string, name: string]>) =>
+  h.header
     .class("bar")
     .children(
       brand(h),
       h.nav
         .attr("aria-label", "Sezioni")
         .children(...links.map(([href, name]) => h.a.attr("href", href).children(name))),
-      eye(page),
       download(h, "small"),
     );
-};
 export const skip = (h: H) =>
   h.a.class("skip").attr("href", "#contenuto").children("Vai al contenuto");
 
 // The app
 
 /** The app, over a picture of it that is there before it is. */
-export const app = ({ h, model }: Page, scene: Scene = model.scene) =>
+export const app = ({ h, model }: Page) =>
   h.div
     .class(`film ${model.running ? "running" : ""}`)
     .attr("data-film", "")
@@ -132,7 +119,7 @@ export const app = ({ h, model }: Page, scene: Scene = model.scene) =>
       ),
       h.div.class("running-app").onMount(
         RunApp({
-          scene,
+          scene: model.scene,
           at: model.at,
           hidden: covered(model),
           drops: model.drops,
@@ -394,22 +381,27 @@ export const terminal = (page: Page) => {
 // Installing
 
 export const install = (h: H) => {
-  const steps = (system: "mac" | "windows", name: string, all: ReadonlyArray<string>) =>
+  const steps = (
+    system: "mac" | "windows",
+    name: string,
+    needs: string,
+    all: ReadonlyArray<string>,
+  ) =>
     h.div
       .class(system)
       .children(
-        h.h3.children(logo(h, system), name),
+        h.h3.children(logo(h, system), name, h.small.children(needs)),
         h.ol.children(...all.map((step) => h.li.children(step))),
       );
   return h.div
     .class("install")
     .children(
-      steps("mac", "Su Mac", [
+      steps("mac", "Su Mac", "Apple silicon", [
         "Su GitHub scarica il file .dmg, aprilo e trascina Buste Paga in Applicazioni.",
         "Apri l’app. La prima volta macOS la blocca, perché Apple non l’ha controllata.",
         "In Impostazioni di Sistema, Privacy e sicurezza, scegli Apri comunque.",
       ]),
-      steps("windows", "Su Windows", [
+      steps("windows", "Su Windows", "10 o 11, x64", [
         "Su GitHub scarica il file .exe e aprilo.",
         "Se SmartScreen lo blocca, perché non è firmato, scegli Ulteriori informazioni e poi Esegui comunque.",
         "Segui l’installazione. Non serve essere amministratore del computer.",
@@ -417,83 +409,42 @@ export const install = (h: H) => {
     );
 };
 
-export const small = (h: H) =>
-  h.p
-    .class("small-print")
-    .children(
-      "Le buste paga di questa pagina sono inventate. Le previsioni sono stime e non sostituiscono un consulente del lavoro. Buste Paga non è collegata a Deel, Zucchetti, Teamsystem, TIM o SAP.",
-    );
+// The end
 
-// The last letters of the page
+const NAME = { width: 1440, height: 330 } as const;
 
-const LETTERS = { width: 1440, height: 372, base: 286 } as const;
-
-/** The app's name, with two years of payslips inside. */
-export const letters = (page: Page) => {
-  const { data, h, model } = page;
-  const { base, height, width } = LETTERS;
-  const each = width / data.months.length;
-  const totals = data.months.map(({ parts }) => parts.reduce((all, { value }) => all + value, 0));
-  const most = Math.max(...totals);
-  const month = data.months[model.month ?? data.months.length - 1];
-  return h.div.class("letters").children(
-    h.svg
-      .attrs({ viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Buste Paga" })
+/** Links to GitHub, and the app's name, as wide as the page, that comes apart into dots. */
+export const ending = ({ data, h }: Page) => {
+  const link = (name: string, path: string) =>
+    h.a.attr("href", `${REPOSITORY}${path}`).children(name);
+  return h.footer.children(
+    h.nav
+      .class("links")
+      .attr("aria-label", "GitHub")
       .children(
-        h.clipPath.attr("id", "letters").children(
+        link("GitHub", ""),
+        link(`Versione ${data.version}`, "/releases/latest"),
+        link("Segnala un problema", "/issues"),
+      ),
+    h.div
+      .class("name")
+      .attr("aria-hidden", "true")
+      .onMount(Dither())
+      .children(
+        // What there is without scripts.
+        h.svg.attr("viewBox", `0 0 ${NAME.width} ${NAME.height}`).children(
           h.svgText
             .attrs({
               x: "-8",
-              y: String(base),
+              y: "232",
               "font-size": "300",
               "font-weight": "700",
-              textLength: String(width + 10),
+              textLength: String(NAME.width + 10),
               lengthAdjust: "spacingAndGlyphs",
             })
             .children("Buste Paga"),
         ),
-        h.g.attr("clip-path", "url(#letters)").children(
-          h.rect.class("empty").attrs({ width: String(width), height: String(height) }),
-          ...data.months.map(({ parts }, i) => {
-            let y = height;
-            return h.g
-              .class(`month ${model.month === i ? "on" : ""}`)
-              .style({ "--i": String(i) })
-              .children(
-                ...parts.map(({ color, value }) => {
-                  const tall = (value / most) * (height - 40);
-                  y -= tall;
-                  return h.rect.attrs({
-                    x: (i * each).toFixed(1),
-                    y: y.toFixed(1),
-                    width: (each + 0.3).toFixed(1),
-                    height: tall.toFixed(1),
-                    style: `fill: ${color}`,
-                  });
-                }),
-              );
-          }),
-        ),
-        h.g.children(
-          ...data.months.map((_, i) =>
-            h.rect
-              .class("touch")
-              .attrs({
-                x: (i * each).toFixed(1),
-                width: each.toFixed(1),
-                height: String(height),
-              })
-              .on("pointerenter", Message.PointedAtMonth({ month: i })),
-          ),
-        ),
-      ),
-    h.p
-      .class("month-name")
-      .children(
-        month?.name ?? "",
-        ": ",
-        h.b.children(...words(page, month?.net ?? "")),
-        " netti, tra due anni di buste paga inventate.",
+        h.canvas(),
       ),
   );
 };

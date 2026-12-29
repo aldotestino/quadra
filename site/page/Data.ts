@@ -15,7 +15,6 @@ export const Data = Schema.Struct({
   version: Schema.String,
   /** The year of the rules that the forecast follows. */
   year: Schema.Number,
-  count: Schema.Number,
   employer: Schema.String,
   month: Schema.String,
   net: Schema.String,

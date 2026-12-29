@@ -9,7 +9,6 @@ export const Scene = Schema.Literals([
   "changes",
   "pdf",
   "forecast",
-  "lines",
   "hidden",
   "free",
 ]);
@@ -45,10 +44,6 @@ export const LOOKS: Readonly<Record<Scene, readonly [Part, Part]>> = {
   forecast: [
     { x: 246, y: 104, w: 545, h: 380 },
     { x: 246, y: 60, w: 980, h: 560 },
-  ],
-  lines: [
-    { x: 236, y: 46, w: 520, h: 370 },
-    { x: 576, y: 60, w: 652, h: 448 },
   ],
   hidden: [
     { x: 0, y: 60, w: 760, h: 540 },

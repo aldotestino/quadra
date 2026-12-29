@@ -141,36 +141,6 @@ const shoot = (element: HTMLElement | null, part: Part, width: number, height: n
   if (element !== null) element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
 };
 
-/** Keeps the app as large as its frame, and looks at a scene from close by. */
-const Look = Schema.Struct({ scene: Scene, near: Schema.Boolean });
-export const Frame = Mount.make(
-  "Frame",
-  { args: Look },
-  Effect.fnUntraced(function* (
-    node: HTMLElement,
-    first: typeof Look.Type,
-    changes: Stream.Stream<typeof Look.Type>,
-  ) {
-    let args = first;
-    const camera = followed(150, ([x = 0, y = 0, w = 1, h = 1]) =>
-      shoot(film(node), { x, y, w, h }, node.clientWidth, node.clientHeight),
-    );
-    yield* Effect.addFinalizer(() => Effect.sync(camera.stop));
-    const look = (now: boolean) => {
-      const [, part] = LOOKS[args.near ? args.scene : "whole"];
-      camera.to([part.x, part.y, part.w, part.h], now);
-    };
-    yield* resized(node, () => look(true));
-    yield* Stream.runForEach(changes, (next) =>
-      Effect.sync(() => {
-        args = next;
-        look(false);
-      }),
-    ).pipe(Effect.forkScoped);
-    return Component.noop;
-  }),
-);
-
 /** Of each scene, the part that is spent looking and not moving on. */
 const LOOKING = 0.62;
 /** How much of the screen's height a scene is scrolled for. */
@@ -270,43 +240,6 @@ export const Fly = Mount.makeStream(
         yield* resized(document.documentElement, () => read(true));
       }),
     ),
-);
-
-const Near = Schema.Struct({ x: Schema.Number, y: Schema.Number, w: Schema.Number });
-
-/** Backs away from a code on the payslip until the whole page is there. */
-export const BackAway = Mount.make(
-  "BackAway",
-  { args: Near },
-  Effect.fnUntraced(function* (node: HTMLElement, part: typeof Near.Type) {
-    const sheet = node.querySelector<HTMLElement>("[data-sheet]");
-    const slot = node.querySelector<HTMLElement>("[data-slot]");
-    if (sheet === null || slot === null || calm()) return Component.noop;
-    node.classList.add("flying");
-    const camera = followed(90, ([x = 0, y = 0, scale = 1, at = 0]) => {
-      sheet.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-      node.style.setProperty("--at", at.toFixed(3));
-    });
-    yield* Effect.addFinalizer(() => Effect.sync(camera.stop));
-    const read = (now: boolean) => {
-      const { innerHeight: height } = window;
-      const width = document.documentElement.clientWidth;
-      const at = smooth(clamp(-node.getBoundingClientRect().top / (node.offsetHeight - height)));
-      const { offsetLeft, offsetTop, offsetWidth } = slot;
-      // Zooming is a matter of times, not of pixels.
-      const full = offsetWidth / 595;
-      const near = (width * 0.94) / part.w;
-      const scale = near * (full / near) ** at;
-      const rest = { x: offsetLeft, y: offsetTop };
-      const close = { x: width * 0.03 - part.x * near, y: height * 0.3 - part.y * near };
-      // The point that stays put while everything around it shrinks.
-      const share = (near - scale) / (near - full);
-      camera.to([mix(close.x, rest.x, share), mix(close.y, rest.y, share), scale, at], now);
-    };
-    yield* listen(window, "scroll", () => read(false));
-    yield* resized(document.documentElement, () => read(true));
-    return Component.noop;
-  }),
 );
 
 // The ribbons between a payslip and what it means
@@ -460,4 +393,137 @@ export const Drag = Mount.makeStream("Drag", {}, (node: HTMLElement) =>
       });
     }),
   ),
+);
+
+// The name at the end
+
+const NAME = "Buste Paga";
+/** An 8×8 ordered dither: how dark each dot's place has to be for the dot to be there. */
+const ORDER = Array.from({ length: 64 }, (_, i) => {
+  const [x, y] = [i % 8, i >> 3];
+  let order = 0;
+  for (let bit = 0; bit < 3; bit++) {
+    const [a, b] = [(x >> bit) & 1, (y >> bit) & 1];
+    order = (order << 2) | ((a ^ b) << 1) | b;
+  }
+  return (order + 0.5) / 64;
+});
+/** Where the letters start to come apart, as a share of their height. */
+const SOLID = 0.26;
+/** How much of them is left at the very bottom: without it the "g" would lose its tail. */
+const LEFT = 0.2;
+/** How long they take to come together, in milliseconds. */
+const GATHER = 1400;
+
+/** Draws the name as wide as the element, whole at the top and in fewer and fewer dots
+ * towards the bottom. The dots move a little, and gather around the pointer. */
+export const Dither = Mount.make(
+  "Dither",
+  {},
+  Effect.fnUntraced(function* (node: HTMLElement) {
+    const canvas = node.querySelector("canvas");
+    const context = canvas?.getContext("2d");
+    const [letters, dots] = [document.createElement("canvas"), document.createElement("canvas")];
+    const [ink, mask] = [letters.getContext("2d"), dots.getContext("2d")];
+    if (!canvas || !context || !ink || !mask) return Component.noop;
+    node.classList.add("dithered");
+
+    let size = 4;
+    let image: ImageData | undefined;
+    let [frame, seen, since] = [0, false, 0];
+    const pointer = { x: 0, y: 0, near: 0, over: false };
+
+    const draw = (now: number) => {
+      if (image === undefined) return;
+      const { data, height, width } = image;
+      const gathered = calm() ? 1 : smooth(clamp((now - since) / GATHER));
+      const time = calm() ? 0 : now / 1000;
+      pointer.near = mix(pointer.near, pointer.over ? 1 : 0, 0.1);
+      const reach = (width / 9) ** 2;
+      for (let y = 0; y < height; y++) {
+        const down = ((y / height - SOLID) / (1 - SOLID)) * (1 - LEFT) + (1 - gathered) * 1.6;
+        for (let x = 0; x < width; x++) {
+          const sway =
+            0.07 * Math.sin(x * 0.045 + time * 0.8) + 0.05 * Math.sin(x * 0.019 - y * 0.07 - time);
+          const far = ((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / reach;
+          const level = 1 - down + (down > 0 ? sway : 0) + pointer.near * 0.75 * Math.exp(-far);
+          data[(y * width + x) * 4 + 3] = level > (ORDER[(y % 8) * 8 + (x % 8)] ?? 1) ? 255 : 0;
+        }
+      }
+      mask.putImageData(image, 0, 0);
+      context.globalCompositeOperation = "copy";
+      context.imageSmoothingEnabled = false;
+      context.drawImage(dots, 0, 0, width * size, height * size);
+      context.globalCompositeOperation = "source-in";
+      context.drawImage(letters, 0, 0);
+    };
+    const step = (now: number) => {
+      draw(now);
+      frame = seen && !calm() ? requestAnimationFrame(step) : 0;
+    };
+    const wake = () => {
+      if (frame === 0) frame = requestAnimationFrame(step);
+    };
+
+    const measure = () => {
+      const wide = node.clientWidth;
+      if (wide === 0) return;
+      const density = Math.min(2, devicePixelRatio);
+      const { color, fontFamily } = getComputedStyle(node);
+      const write = (pixels: number) => {
+        ink.font = `700 ${pixels}px ${fontFamily}`;
+        ink.letterSpacing = `${-0.045 * pixels}px`;
+        return ink.measureText(NAME);
+      };
+      const trial = write(200);
+      const pixels =
+        (200 * wide * density) / (trial.actualBoundingBoxLeft + trial.actualBoundingBoxRight);
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: below } = write(pixels);
+      const tall = Math.ceil(up + below);
+      for (const each of [canvas, letters]) {
+        each.width = Math.round(wide * density);
+        each.height = tall;
+      }
+      canvas.style.height = `${tall / density}px`;
+      // Changing its size forgets how it writes.
+      const { actualBoundingBoxLeft: left } = write(pixels);
+      ink.fillStyle = color;
+      ink.fillText(NAME, left, up);
+      size = Math.max(2, Math.round(wide / 440)) * density;
+      dots.width = Math.ceil(canvas.width / size);
+      dots.height = Math.ceil(tall / size);
+      image = mask.createImageData(dots.width, dots.height);
+      draw(performance.now());
+    };
+
+    yield* Effect.addFinalizer(() => Effect.sync(() => cancelAnimationFrame(frame)));
+    yield* resized(node, measure);
+    yield* listen(matchMedia("(prefers-color-scheme: dark)"), "change", measure);
+    yield* listen(node, "pointermove", ({ clientX, clientY }: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      pointer.x = ((clientX - box.left) / box.width) * dots.width;
+      pointer.y = ((clientY - box.top) / box.height) * dots.height;
+      pointer.over = true;
+    });
+    yield* listen(node, "pointerleave", () => {
+      pointer.over = false;
+    });
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const now = entries.at(-1)?.isIntersecting ?? false;
+            if (now && !seen) since = performance.now();
+            seen = now;
+            if (seen) wake();
+          },
+          { threshold: 0.15 },
+        );
+        observer.observe(node);
+        return observer;
+      }),
+      (observer) => Effect.sync(() => observer.disconnect()),
+    );
+    return Component.noop;
+  }),
 );

@@ -13,7 +13,7 @@ import {
   yearly,
 } from "./Parts.ts";
 
-// What the app does, one thing in each tile. The layouts choose which ones, and their places.
+// What the app does, one thing in each tile.
 
 const said = ({ h }: Page, title: string, text: string) =>
   h.div.class("said").children(h.h3.children(title), h.p.children(text));
@@ -25,7 +25,7 @@ export const translated = (page: Page) =>
       said(
         page,
         `${page.data.lines.length} righe in codice, ${page.data.parts.length} in italiano`,
-        "L’app raccoglie le voci che parlano della stessa cosa e dice cos’è ognuna. La somma torna con il netto stampato in fondo e, se non torna, te lo segnala.",
+        "Le voci che parlano della stessa cosa, insieme. Se la somma non torna con il netto stampato, te lo segnala.",
       ),
       translation(page),
     );
@@ -39,7 +39,7 @@ export const privacy = (page: Page) => {
       said(
         page,
         "Restano sul tuo computer",
-        "I PDF stanno in una cartella dei tuoi Documenti e l’app li legge lì, senza un account. Va in rete solo per Deel, se lo attivi, e per gli aggiornamenti, quando li chiedi.",
+        "Senza un account. L’app va in rete solo per Deel, se lo attivi, e per gli aggiornamenti, quando li chiedi.",
       ),
       h.ul.class("months").children(
         ...data.months
@@ -51,17 +51,7 @@ export const privacy = (page: Page) => {
       ),
       h.div
         .class("peek")
-        .children(
-          h.p.class("amount").children(...words(page, data.net)),
-          eye(page, "eye large"),
-          h.p
-            .class("hint")
-            .children(
-              model.hidden
-                ? "Ogni importo è coperto, anche nell’app qui sopra."
-                : "Se condividi lo schermo, chiudi l’occhio.",
-            ),
-        ),
+        .children(h.p.class("amount").children(...words(page, data.net)), eye(page)),
     );
 };
 
@@ -74,15 +64,10 @@ export const forecast = (page: Page) => {
       said(
         page,
         "E se la RAL fosse un’altra?",
-        `Previsione calcola le prossime 12 buste paga con le regole del ${data.year}. Prova qui, con gli stessi conti dell’app.`,
+        `Una stima con le regole del ${data.year}, con gli stessi conti dell’app.`,
       ),
       h.div.class("try").children(salary(page), town(page), monthly(page), split(page)),
       yearly(page),
-      h.p
-        .class("hint")
-        .children(
-          `Stima per il ${data.year}, senza fondo pensione, in un’azienda con più di 200 dipendenti.`,
-        ),
     );
 };
 
@@ -96,7 +81,7 @@ export const history = (page: Page) => {
     said(
       page,
       "Ogni voce ha la sua storia",
-      "Cerca “irpef”, “Z00001” o “rimborso”: vedi in quali mesi compare e quanto valeva. Un clic apre il PDF su quella riga.",
+      "Cercala, e vedi in quali mesi compare e quanto valeva.",
     ),
     h.div
       .class("searched")
@@ -118,11 +103,7 @@ export const desk = (page: Page) =>
   page.h.article
     .class("tile desk")
     .children(
-      said(
-        page,
-        "Anche a finestra chiusa",
-        "Su Mac, da macOS 14, due widget per la Scrivania. Quando chiudi l’occhio nell’app, si coprono anche loro.",
-      ),
+      said(page, "Anche a finestra chiusa", "Due widget per la Scrivania, su Mac da macOS 14."),
       widgets(page),
     );
 
@@ -146,7 +127,7 @@ export const assistants = (page: Page) => {
       said(
         page,
         "Chiedilo al tuo assistente",
-        "Un server MCP, che le impostazioni collegano con un clic. Lo decidi tu: quello che gli fai leggere arriva a chi lo fornisce.",
+        "Lo colleghi con un clic. Quello che gli fai leggere arriva a chi lo fornisce.",
       ),
       h.ul.children(
         ...["Claude Code", "Codex", "OpenCode", "VS Code"].map((name) => h.li.children(name)),
@@ -162,7 +143,7 @@ export const certificate = (page: Page) => {
       said(
         page,
         "La Certificazione Unica torna?",
-        "L’app la mette accanto alle buste paga del suo anno e controlla, una cifra alla volta.",
+        "L’app la controlla con le buste paga del suo anno.",
       ),
       h.ul.children(
         ...["Reddito", "IRPEF", "Contributi", "TFR"].map((name) =>
@@ -180,15 +161,11 @@ export const formats = (page: Page) => {
     .class("tile formats")
     .attr("id", "formati")
     .children(
-      said(
-        page,
-        "Quali buste paga legge",
-        "Italiane e spagnole. Se la tua non c’è, un assistente AI può scrivere il plugin dai tuoi PDF, e l’app lo prova prima di installarlo.",
-      ),
+      said(page, "Quali buste paga legge", "Italiane e spagnole."),
       h.dl.children(
         row("Da sola", "Quelle di Deel: Zucchetti, Teamsystem e le spagnole"),
         row("Con un plugin pronto", "Gruppo TIM, come Olivetti, e “Libro unico” di SAP"),
-        row("Con un plugin nuovo", "Tutte le altre"),
+        row("Con un plugin nuovo", "Le altre: lo scrive un assistente AI, dai tuoi PDF"),
       ),
     );
 };

@@ -12,7 +12,7 @@
     "dmg": "scripts/dmg.sh",
     "cli": "bun src/cli/main.ts",
     "site": "bun site/build.ts",
-    "site:prototype": "bun --watch site/prototype/serve.ts",
+    "site:dev": "bun --watch site/dev.ts",
     "test": "bun test && cd native && cargo test",
     "typecheck": "tsrs --noEmit && tsrs --noEmit -p site",
     "lint": "effect-tsgo --tsrs-lint oxlint",

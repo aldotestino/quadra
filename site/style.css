@@ -165,13 +165,6 @@ html:not([data-os]) .button i {
   border-radius: 8px;
   font-size: 15px;
 }
-.requirements,
-.hint {
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.45;
-}
-
 /* The app. Its picture stays until it runs. */
 
 .window {
@@ -617,6 +610,11 @@ input[type="range"]::-moz-range-thumb {
   margin-bottom: 14px;
   font-size: 17px;
 }
+.install h3 small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
 .install ol {
   display: grid;
   gap: 10px;
@@ -637,55 +635,8 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 600;
 }
 
-/* The last letters: two years of payslips, seen through the app's name. */
-
-.letters svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-.letters .empty {
-  fill: var(--line);
-}
-.letters .month {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  transition: opacity 0.2s;
-}
-.letters svg:hover .month:not(.on) {
-  opacity: 0.45;
-}
-.letters .touch {
-  fill: transparent;
-}
-.month-name {
-  color: var(--muted);
-  font-size: 15px;
-}
-.month-name b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.small-print {
-  max-width: 84ch;
-  color: var(--muted);
-  font-size: 13px;
-}
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .letters {
-      view-timeline: --letters;
-    }
-    .letters .month {
-      animation: rise linear both;
-      animation-timeline: --letters;
-      animation-range: entry calc(20% + var(--i) * 1.6%) entry calc(62% + var(--i) * 1.6%);
-    }
-    @keyframes rise {
-      from {
-        transform: scaleY(0);
-      }
-    }
     .translation .ribbons {
       animation: flow linear both;
       animation-timeline: view();

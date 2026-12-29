@@ -7,7 +7,6 @@ const FIRST_SALARY = 38_500;
 const MOST_SALARY = 52_000;
 /** Lines of May 2026 that are looked at in the PDF. */
 const ITEMS = [0, 3, 8, 10];
-const SEARCH = "irpef";
 
 /** What to say to the app for a scene, `at` from 0 to 1 of the way through it. */
 export const play = (scene: Scene, at: number): ReadonlyArray<Message> => {
@@ -35,11 +34,6 @@ export const play = (scene: Scene, at: number): ReadonlyArray<Message> => {
         Message.EditedSalary({ text: String(salary) }),
       ];
     }
-    case "lines":
-      return [
-        Message.ChoseView({ view: "lines" }),
-        Message.SearchedLines({ text: SEARCH.slice(0, Math.ceil(at * 2 * SEARCH.length)) }),
-      ];
     case "free":
       // The visitor's from here on: only what a scene left behind is put back.
       return [
