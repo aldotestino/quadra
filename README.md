@@ -104,6 +104,19 @@ beside "Panoramica".
 "Nascondi" puts the list away until the app is closed. What comes later shows by itself,
 without the rest. The command line and the assistants always get every sentence.
 
+## Every line
+
+"Voci" has every line of the payslips on one page. A line of the same kind with the same
+name is one line, whatever its capitals, so "CONTRIBUTI INPS" and "Contributi INPS" are
+together. The list is by kind, as beside a PDF, with what each line comes to in all the
+payslips, and the ones that move most money first.
+
+The field on top looks for every word that is typed, in a line's name, at the start of its
+code and in what its kind is called, without capitals or accents: "irpef", "z00",
+"indennita". The line that is chosen tells its story on the right: what it comes to, in how
+many payslips, the first and the last time, and its amount month by month. A click on a
+month, or on a payslip under it, opens that payslip's PDF on the line.
+
 ## Two payslips in a month
 
 Whoever changes job, or has two, gets a payslip from each employer. The app keeps both,
@@ -155,7 +168,7 @@ is closed only counts once it's opened.
 
 ## Keys
 
-- `↑` `↓`: previous and next month, or year on a year's page. `⌘1` the overview, `⌘2` what changed,
+- `↑` `↓`: previous and next month, year on a year's page, or line on "Voci". `⌘1` the overview, `⌘2` what changed,
   `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast. `⌘,`: settings.
 - On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
 - `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
@@ -252,6 +265,7 @@ buste-paga sync                          # download new payslips from Deel
 buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga open 2026-12 --view year      # that month's year on one page
+buste-paga open --view lines             # every line of the payslips
 buste-paga mcp                           # the same, as an MCP server over stdio
 ```
 

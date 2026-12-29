@@ -118,6 +118,8 @@ export const NO_PLAN: Plan = {
   regime: null,
 };
 
+export const NO_LINES = { search: "", chosen: null } as const;
+
 export const Model = Schema.Struct({
   /** Null until the native side says, so the wrong colours never flash. */
   dark: Schema.NullOr(Schema.Boolean),
@@ -143,6 +145,8 @@ export const Model = Schema.Struct({
     reading: Schema.Boolean,
   }),
   view: View,
+  /** What is typed to look for a line, and the line that was chosen. Null is the first. */
+  lines: Schema.Struct({ search: Schema.String, chosen: Schema.NullOr(Schema.String) }),
   /** The year whose recap is on screen. Null is the latest. */
   year: Schema.NullOr(Schema.Number),
   month: Schema.NullOr(Schema.String),
@@ -231,6 +235,7 @@ export const initial: Model = {
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",
+  lines: NO_LINES,
   year: null,
   month: null,
   compareWith: null,
@@ -334,6 +339,10 @@ export const Message = UiSchema.TaggedEnum({
   ChoseRegime: { regime: Regime },
   ClearedPlan: {},
   ChoseAhead: { key: Schema.String },
+  SearchedLines: { text: Schema.String },
+  ChoseLine: { key: Schema.String },
+  /** A payslip's own page, on one of its lines when there is one. */
+  OpenedEntry: { key: Schema.String, index: Schema.NullOr(Schema.Number) },
   ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },
