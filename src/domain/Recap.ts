@@ -95,9 +95,10 @@ const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<s
     texts.push(`La RAL è passata da ${euroRounded(last)} a ${euroRounded(ral)}.`);
   }
 
-  if (fund !== null && own.length > 0) {
-    const funded = own.filter((other) => other.fund !== null);
-    const rate = funded.findLast((other) => other.fund?.rate != null)?.fund?.rate ?? null;
+  if (fund !== null && previous !== undefined) {
+    // A new job is compared with the ones before it, but a share only with its own.
+    const funded = (own.length > 0 ? own : earlier).filter((other) => other.fund !== null);
+    const rate = own.findLast((other) => other.fund?.rate != null)?.fund?.rate ?? null;
     if (funded.length === 0) {
       texts.push(sentence(`Sono iniziati i versamenti ${toFund(fund.name)}`));
     } else if (fund.rate !== null && rate !== null && fund.rate !== rate) {

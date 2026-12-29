@@ -161,6 +161,16 @@ describe("a year's recap", () => {
     // The first payslip of all doesn't say when its job began.
     expect(told(story, 2025)).toEqual([]);
 
+    // A fund can come with a new job, unless the one before had a fund too.
+    const funded = at("2026-02", { employer: SECOND, fund: fund(2) });
+    const job =
+      "Hai iniziato a lavorare per Seconda, con una RAL di 14.000 €: con Prima era di 14.000 €.";
+    expect(told([at("2026-01"), funded], 2026)).toEqual([
+      ["2026-02", job],
+      ["2026-02", "Sono iniziati i versamenti a Fon.Te."],
+    ]);
+    expect(told([at("2026-01", { fund: fund(1) }), funded], 2026)).toEqual([["2026-02", job]]);
+
     const unnamed = (id: string) => ({ employer: { id, name: null } });
     const jobs = [at("2026-01", unnamed("1")), at("2026-02", { ...unnamed("2"), ral: 20_000 })];
     expect(told(jobs, 2026)).toEqual([
