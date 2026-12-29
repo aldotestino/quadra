@@ -1,6 +1,23 @@
+import sapPlugin from "../plugins/sap.js";
+import timPlugin from "../plugins/tim.js";
 import type { Document, Row, Token } from "../src/domain/Pdf.ts";
 
-// Made-up payslips in the two real layouts. No real figures here.
+export interface Plugin {
+  readonly format?: unknown;
+  readonly country?: unknown;
+  readonly matches: (document: Document) => boolean;
+  readonly read: (document: Document) => unknown;
+}
+
+/** What the native host adds to a PDF that a plugin wants. The reading is copied there too. */
+export const plug = (document: Document, plugin: Plugin): Document => {
+  if (!plugin.matches(document)) return document;
+  const { country, format } = plugin;
+  const reading = structuredClone(plugin.read(document));
+  return { ...document, plugin: { file: "mine.js", format, country, reading, error: null } };
+};
+
+// Made-up payslips in the real layouts. No real figures here.
 
 const DEDUCTION = 493;
 const PAY = 568;
@@ -156,7 +173,7 @@ export const sap = (options: SapOptions): Document => {
     cells(["Spett.", 44], ["160,00", 88], ["104,00", 124]),
     cells(["Residuo", 49], [options.left ?? undefined, 88], ["20,00", 124]),
   ].filter((tokens) => tokens.length > 0);
-  return {
+  const document = {
     file: "libro unico.pdf",
     path: "/tmp/libro unico.pdf",
     hash: options.month,
@@ -167,6 +184,7 @@ export const sap = (options: SapOptions): Document => {
       ...rows.map((tokens, i) => ({ page: 0, y: 300 - i * 10, tokens })),
     ],
   };
+  return plug(document, sapPlugin);
 };
 
 interface TimOptions {
@@ -228,7 +246,7 @@ export const tim = (options: TimOptions): Document => {
     [token("FESTIV.", 104)],
     [token("RESIDUO", 67), token("40", 364)],
   ];
-  return {
+  const document = {
     file: "tim.pdf",
     path: "/tmp/tim.pdf",
     hash: `${company} ${options.month}`,
@@ -236,6 +254,7 @@ export const tim = (options: TimOptions): Document => {
     text: `Competenze mese: ${options.month}\n${options.ended === true ? "CESSAZIONE 20.03.2027\n" : ""}TIM PER NOI - n° Telefono`,
     rows: rows.map((tokens, i) => ({ page: 0, y: 800 - i * 10, tokens })),
   };
+  return plug(document, timPlugin);
 };
 
 interface SpanishLine {

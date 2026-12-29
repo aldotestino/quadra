@@ -1,33 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import sapPlugin from "../plugins/sap.js";
+import timPlugin from "../plugins/tim.js";
 import { check } from "../src/cli/Plugins.ts";
 import { read } from "../src/domain/Analysis.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
 import type { Document } from "../src/domain/Pdf.ts";
-import example from "../skills/payslip-plugin/examples/tim.js";
-import { sap, simple, simpleSpanish, teamsystem, tim } from "./fixtures.ts";
-
-interface Plugin {
-  readonly format?: unknown;
-  readonly country?: unknown;
-  readonly matches: (document: Document) => boolean;
-  readonly read: (document: Document) => unknown;
-}
-
-/** What the native host adds to a PDF. The reading goes through JSON there too. */
-const plug = (document: Document, plugin: Plugin): Document =>
-  plugin.matches(document)
-    ? {
-        ...document,
-        plugin: {
-          file: "mine.js",
-          format: plugin.format,
-          country: plugin.country,
-          reading: structuredClone(plugin.read(document)),
-          error: null,
-        },
-      }
-    : document;
+import { type Plugin, plug, sap, simple, simpleSpanish, teamsystem, tim } from "./fixtures.ts";
 
 const line = { label: "Stipendio", amount: 1000, category: "pay", page: 0, y: 700 };
 const reading = { year: 2027, month: 3, employer: null, lines: [line], net: 1000 };
@@ -37,107 +16,38 @@ const mine = (changes: object, country = "it", format = 1): Plugin => ({
   matches: () => true,
   read: () => ({ ...reading, ...changes }),
 });
+const oldSap = sap({
+  month: "03/2027",
+  lines: [],
+  inps: "0,00",
+  tax: "0,00",
+  taxes: "0,00",
+  net: "0,00",
+});
+const oldTim = tim({ month: "Marzo 2027", lines: [], totals: ["0,00", "0,00"] });
 const unknown: Document = { ...simple("Marzo 2027"), text: "Un altro formato", rows: [] };
 
-describe("the example plugin", () => {
-  const entry = (
-    code: string,
-    label: string,
-    amount: string,
-    at: "pay" | "deduction" | "info",
-  ) => ({ code, label, amount, at });
-  const month = {
-    month: "Marzo 2027",
-    lines: [
-      entry("0RLM", "Retribuzione lorda mese", "1.000,00", "pay"),
-      entry("", "Contributi previdenziali", "90,00", "deduction"),
-      entry("", "Contributi previd complem", "10,00", "deduction"),
-      entry("", "Ritenute fiscali", "150,00", "deduction"),
-      entry("84W7", "Ult.detraz.LDip. 2027", "50,00", "pay"),
-      entry("9110", "Rata Acq. App. Tel.", "20,00", "deduction"),
-      entry("6BFC", "Benefit Cellulare", "4,50", "info"),
-      { ...entry("5WHE", "Assoggettament C.OreRes", "21,57", "info"), extra: ["1,87"] },
-    ],
-    totals: ["1.050,00", "270,00"],
-    net: "780 00",
-    pension: ["70,00", "14,00-"],
-    days: [
-      ["26,00", "20,00"],
-      ["1,50", "1,50"],
-    ],
-  } as const;
-  const { net: _, pension: __, days: ___, ...bare } = month;
-  const cases: Record<string, Document> = {
-    "an ordinary month": tim(month),
-    "a fund with a name": tim({
-      ...month,
-      lines: [...month.lines, entry("16F1", "Q. Iscriz c Dip Telemaco", "5,00", "deduction")],
-    }),
-    "another company, without a fund's box or holidays": tim({
-      ...bare,
-      net: "780,00",
-      company: "B100",
-    }),
-    "a debt moved to the next month": tim({
-      ...bare,
-      lines: [
-        entry("0RLM", "Retribuzione lorda mese", "1.000,00", "pay"),
-        entry("11AP", "Addebito penale", "1.500,00", "deduction"),
-        entry("9561", "Importo foglio paga neg.", "500,00", "pay"),
-      ],
-      totals: ["1.500,00", "1.500,00"],
-    }),
-    "totals that don't agree": tim(bare),
-    "the end of a job": tim({
-      ...month,
-      ended: true,
-      lines: [
-        entry("5WC1", "13ma mensilita'", "500,00", "pay"),
-        entry("/TQ3", "Liq. TFR accanton. anno", "400,00", "pay"),
-        entry("4Y60", "IRPEF su TFR Totale", "92,00", "deduction"),
-        entry("/TD0", "IRPEF su TFR da 2001", "-92,00", "info"),
-      ],
-      net: "808,00",
-    }),
-    "the TFR paid without saying that the job ended": tim({
-      ...month,
-      lines: [...month.lines, entry("4TLQ", "Liquidazione TFR", "400,00", "pay")],
-    }),
-    "an advance on the TFR": tim({
-      ...month,
-      lines: [...month.lines, entry("4TLQ", "Anticipazione TFR", "400,00", "pay")],
-    }),
-    "a line that names another month": tim({
-      ...month,
-      lines: [
-        ...month.lines,
-        { ...entry("0A10", "Assenza non Retribuita", "30,00", "deduction"), extra: ["02/27"] },
-      ],
-    }),
-    "a line that nobody knows": tim({
-      ...month,
-      lines: [...month.lines, entry("9ZZZ", "Voce misteriosa", "1,00", "pay")],
-    }),
+// What they read is in `italy.test.ts`, with the app's own layouts.
+describe("the plugins of this repository", () => {
+  const others: Record<string, Document> = {
+    zucchetti: simple("Marzo 2027"),
+    deelSpain: simpleSpanish("Marzo 2027"),
+    teamsystem: teamsystem({ month: "Marzo 2027", lines: [], net: "1,00" }),
   };
 
-  for (const [name, document] of Object.entries(cases)) {
-    test(`reads ${name} as the app does`, () => {
-      const plugged = plug(document, example);
-      expect(plugged.plugin).toBeDefined();
-      const slip = parse(plugged);
-      expect(slip).toBeDefined();
-      expect(slip).toEqual(parse(document));
-    });
-  }
+  test("leave the others to the app", () => {
+    for (const plugin of [sapPlugin, timPlugin]) {
+      for (const other of Object.values(others)) expect(plugin.matches(other)).toBe(false);
+    }
+    expect(timPlugin.matches(oldSap)).toBe(false);
+    expect(sapPlugin.matches(oldTim)).toBe(false);
+  });
 
-  test("leaves the others to the app", () => {
-    const others = [
-      simple("Marzo 2027"),
-      simpleSpanish("Marzo 2027"),
-      teamsystem({ month: "Marzo 2027", lines: [], net: "1,00" }),
-      sap({ month: "03/2027", lines: [], inps: "0,00", tax: "0,00", taxes: "0,00", net: "0,00" }),
-    ];
-    for (const other of others) expect(plug(other, example)).toBe(other);
+  test("are needed: the app alone refuses their payslips", () => {
+    for (const { plugin, ...document } of [oldSap, oldTim]) {
+      expect(plugin).toBeDefined();
+      expect(parse(document)).toBeUndefined();
+    }
   });
 });
 
@@ -184,7 +94,7 @@ describe("a plugin", () => {
       [mine({}, "it", 2), "format"],
       [mine({}, "fr"), "country"],
       [mine({ month: 13 }), "month"],
-      [mine({ lines: [] }), "lines"],
+      [mine({ lines: [], net: null }), "no lines"],
       [mine({ lines: [{ ...line, amount: "1.000,00" }] }), "amount"],
       [mine({ lines: [{ ...line, category: "stipendio" }] }), "category"],
     ];

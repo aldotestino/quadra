@@ -1,5 +1,5 @@
-// Payslips of the TIM group, such as Olivetti's. A real plugin: `test/plugin.test.ts`
-// checks it against made-up payslips.
+// Payslips of the TIM group, such as Olivetti's. `test/italy.test.ts` checks it
+// against made-up ones.
 //
 // What makes this layout hard, and how it's dealt with:
 // - contributions and taxes are lines without a code, so the lines are taken from between

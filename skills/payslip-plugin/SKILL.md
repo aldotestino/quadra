@@ -1,6 +1,6 @@
 ---
 name: payslip-plugin
-description: Builds a plugin that teaches the Buste Paga Mac app to read an employer's or payroll provider's payslips. Use when the app refuses a payslip ("non sembra una busta paga italiana o spagnola"), or an installed plugin stops reading one.
+description: Builds a plugin that teaches the Buste Paga Mac app to read an employer's or payroll provider's payslips. Use when the app refuses a payslip ("non è una busta paga che l'app sa leggere senza un plugin"), or an installed plugin stops reading one.
 ---
 
 # Payslip plugin
@@ -14,6 +14,8 @@ The person needs the Buste Paga app. Its command is `buste-paga`, or `"/Applicat
 ### 1. Gather the payslips
 
 Tell the person that you'll read their payslips, so what is in them reaches your provider, and ask where the PDFs are. Ask for every one they have in this layout: the unusual months are the ones that break a plugin. The first and last of a job, December, one with a 13th or 14th salary, one with a tax settlement or a 730.
+
+This repository may already have a plugin for it, in [`plugins`](../../plugins): try those first, with `buste-paga plugin test`.
 
 Done when you have the paths and the person's go-ahead, and know the country. Only Italian and Spanish payslips work: for another country, stop and say so.
 
@@ -29,7 +31,7 @@ Done when you can point at the row or column of each of these, or say that the p
 
 ### 3. Write the plugin
 
-Write `<layout>.js` in a folder of your own, following [the format](#the-format). [`examples/tim.js`](examples/tim.js) is a complete one, for a hard layout: start from its helpers.
+Write `<layout>.js` in a folder of your own, following [the format](#the-format). [`tim.js`](../../plugins/tim.js) is a complete one: start from its helpers. When contributions and taxes are in boxes instead of lines, look at [`sap.js`](../../plugins/sap.js) too.
 
 Keep the person out of it: no names, tax numbers or amounts of theirs, so that a colleague can use the same file.
 

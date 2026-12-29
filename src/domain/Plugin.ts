@@ -29,7 +29,8 @@ const PluginReading = Schema.Struct({
   year: Schema.Int.check(Schema.isBetween({ minimum: 1990, maximum: 2100 })),
   month: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 })),
   employer: Schema.NullOr(Employer),
-  lines: Schema.NonEmptyArray(Line),
+  /** None in a month when nothing is paid. */
+  lines: Schema.Array(Line),
   net: Schema.NullOr(Schema.Finite),
   ral: maybe(Schema.Finite),
   salaries: maybe(Schema.Finite),
@@ -100,8 +101,12 @@ export const readPlugin = (
 ): Result.Result<{ readonly country: Country; readonly reading: Reading }, string> => {
   if (answer.error !== null) return Result.fail(answer.error);
   return decode(answer).pipe(
-    Result.map(({ country, reading }) => ({ country, reading: complete(country, reading) })),
     Result.mapError((error) => error.message),
+    Result.flatMap(({ country, reading }) =>
+      reading.lines.length === 0 && reading.net === null
+        ? Result.fail("it found no lines and no net")
+        : Result.succeed({ country, reading: complete(country, reading) }),
+    ),
   );
 };
 
@@ -113,5 +118,5 @@ export const refusal = ({ plugin, pluginErrors = [] }: Document) => {
   }
   const broken =
     pluginErrors.length === 0 ? "" : ` (plugin che non funzionano: ${pluginErrors.join("; ")})`;
-  return `non sembra una busta paga italiana o spagnola${broken}`;
+  return `non è una busta paga che l'app sa leggere senza un plugin${broken}`;
 };

@@ -213,6 +213,15 @@ describe("the TIM group's layout", () => {
     ]);
   });
 
+  test("names a line the same way every month", () => {
+    const absence = line("0A10", "Assenza non Retribuita", "30,00", "deduction");
+    const slip = slipOf(
+      tim({ ...month, lines: [...month.lines, { ...absence, extra: ["02/27"] }], net: "750,00" }),
+    );
+    expect(slip.reconciles).toBe(true);
+    expect(linesOf(slip)).toContainEqual(["pay", "Assenza non Retribuita", -30]);
+  });
+
   test("keeps the yearly bonus as it is when the salary changes", () => {
     const { payslips } = read([tim(month)], []);
     const profile = profileOf(payslips);
