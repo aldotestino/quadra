@@ -54,7 +54,7 @@ describe("the amounts over the overview's chart", () => {
 
   test("start with what the others add up to", () => {
     expect(amounts(loaded)).toEqual({
-      "Netto e trattenute": 2000,
+      "In tutto": 2000,
       Netto: 1600,
       IRPEF: 400,
       "Tasse in tutto": 400,
@@ -67,7 +67,7 @@ describe("the amounts over the overview's chart", () => {
       ["social", -90],
       ["fund", -40],
     );
-    const { "Netto e trattenute": whole, "Tasse in tutto": taxes, ...parts } = amounts(richer);
+    const { "In tutto": whole, "Tasse in tutto": taxes, ...parts } = amounts(richer);
     expect(parts).toEqual({ Netto: 1850.5, Contributi: 90, IRPEF: 400 });
     // The pension fund is among them, and isn't a button: it is savings, not a tax to follow.
     const said = saysOf(richer);
@@ -82,7 +82,7 @@ describe("the amounts over the overview's chart", () => {
     // A 730 refund of 50 €: the net has it, and it isn't counted twice.
     const refunded = withMore(["tax730", 50]);
     expect(amounts(refunded)).toEqual({
-      "Netto e trattenute": 2000,
+      "In tutto": 2000,
       Netto: 1650,
       IRPEF: 400,
       "730": -50,

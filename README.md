@@ -108,7 +108,7 @@ year's page and "Previsione". There is no next payslip after a job's last one.
 The main chart, "Dove vanno i soldi", is in euros or, with "%", in shares of what each
 payslip is made of. The amounts above it are its legend. A click on the net, the
 contributions, a tax or "Tasse in tutto" draws it alone, month by month or as a total that
-grows, and the first one, "Netto e trattenute", goes back to all of them. A menu chooses
+grows, and the first one, "In tutto", goes back to all of them. A menu chooses
 the months: all of them, the last 12, or a year. Above the columns are the changes that the
 year's page tells: a new job, a raise, the pension fund. A job that ends as another one
 starts is one change, "Nuovo lavoro".
