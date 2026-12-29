@@ -211,12 +211,24 @@ interface Year {
 
 const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fund: 0, advance: 0 };
 
+/** Taxes that aren't part of the year's settlement: the TFR's, and the substitute ones. */
+const APART = /T\.?F\.?R\b|rivalut|Imposta sost/i;
+/** The year's income tax. By category, because each plugin's payslips have their own words. */
+const taxOn = (slips: ReadonlyArray<Payslip>) =>
+  sum(
+    slips
+      .flatMap(({ items }) => items)
+      .filter(({ category }) => category === "irpef" || category === "yearEnd")
+      .filter(({ label }) => !APART.test(label))
+      .map(({ amount }) => amount),
+  );
+
 const yearSoFar = (slips: ReadonlyArray<Payslip>): Year => ({
   months: monthsIn(slips),
   gross: sum(slips.map((slip) => total(slip, "pay", "holiday"))),
   extra: -named(slips, /IVS agg/i),
   taxable: taxableOf(slips),
-  tax: -named(slips, /Ritenute (?:IRPEF|fiscali)|IRPEF netta(?! TFR)|Conguaglio IRPEF/i),
+  tax: -taxOn(slips),
   fund: sum(
     slips
       .filter((slip) => hasLimit(slip.fund?.name ?? null))

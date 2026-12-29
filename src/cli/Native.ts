@@ -65,6 +65,12 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       return yield* decodeExtraction(json).pipe(Effect.mapError(unexpected));
     });
 
+    /** A PDF with all of its rows, as plugins get it. */
+    const whole = Effect.fn("Native.whole")(function* (pdf: string) {
+      const json = yield* run(binary, ["extract", "--whole", pdf]);
+      return yield* decodeExtraction(json).pipe(Effect.mapError(unexpected));
+    });
+
     const request = Effect.fn("Native.request")(function* (value: Request) {
       const json = yield* encodeRequest(value).pipe(Effect.mapError(unexpected));
       const reply = yield* run(binary, ["control", json]);
@@ -90,6 +96,7 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       /** Where the plugins are. */
       plugins: run(binary, ["plugins"]),
       extract,
+      whole,
       copy: ({ from, name }: Copy, replace: boolean) =>
         run(binary, ["import", from, name, ...(replace ? ["--replace"] : [])]).pipe(Effect.asVoid),
       /** Asks the open window. Succeeds with `null` when the app is closed. */

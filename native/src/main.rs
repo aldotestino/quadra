@@ -26,12 +26,14 @@ use objc2::msg_send;
 use objc2_foundation::{NSBundle, ns_string};
 use serde_json::{Value, json};
 
-/// `extract [--plugin <js>] <pdf or folder>...`: prints what each PDF contains, as JSON.
-/// `--plugin` tries a plugin that isn't installed, instead of those that are.
+/// `extract [--plugin <js> | --whole] <pdf or folder>...`: prints what each PDF contains, as
+/// JSON. `--plugin` tries a plugin that isn't installed, instead of those that are, and
+/// `--whole` prints what plugins get.
 fn extract(arguments: &[String]) -> Result<(), String> {
-    let (plugins, arguments) = match arguments {
-        [flag, path, rest @ ..] if flag == "--plugin" => (vec![plugins::Plugin::load(Path::new(path))?], rest),
-        _ => (plugins::installed(), arguments),
+    let (plugins, whole, arguments) = match arguments {
+        [flag, path, rest @ ..] if flag == "--plugin" => (vec![plugins::Plugin::load(Path::new(path))?], false, rest),
+        [flag, rest @ ..] if flag == "--whole" => (Vec::new(), true, rest),
+        _ => (plugins::installed(), false, arguments),
     };
     let mut paths = Vec::new();
     for argument in arguments {
@@ -44,7 +46,8 @@ fn extract(arguments: &[String]) -> Result<(), String> {
     }
     let (mut documents, mut unreadable): (Vec<Value>, Vec<String>) = Default::default();
     for path in paths {
-        match pdf::read_with(&path, &plugins) {
+        let document = if whole { pdf::read_whole(&path) } else { pdf::read_with(&path, &plugins) };
+        match document {
             Some(document) => documents.push(document),
             None => unreadable.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned()),
         }

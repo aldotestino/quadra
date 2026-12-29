@@ -138,6 +138,7 @@ It runs alone: standard JavaScript, with no imports, files, network or timers, a
 ### Lines
 
 - `label` is how the app compares a line between months. Take out what changes, such as dates, hours and rates.
+- Keep the payslip's own words in the rest of `label`. The forecast tells some lines apart by them, whatever their category: a tax on the TFR has to say `TFR`, the extra 1% to INPS has to say `IVS agg`, the advance on the municipal surtax starts with `Acconto addiz`, and a 13th or 14th salary says `13ma` or `14ma`. Change a label to that when the payslip words it differently.
 - `employer.id` tells employers apart, so it has to be the same every month: the company's tax number, not the person's.
 
 ### Categories

@@ -136,6 +136,20 @@ fn a_plugin_reads_the_pdfs_that_it_knows() {
 }
 
 #[test]
+fn a_plugin_gets_what_the_app_leaves_out() {
+    let home = folder("plugin-whole");
+    let (pdf, js) = (home.join("a.pdf"), home.join("mine.js"));
+    let text = format!("Teamsystem {}", "0".repeat(66));
+    std::fs::write(&pdf, sample(&text)).unwrap();
+    std::fs::write(&js, "export default { matches: () => true, read: ({ rows }) => rows[0].tokens[0].text };").unwrap();
+    let document = pdf::read_with(&pdf, &[plugins::Plugin::load(&js).unwrap()]).unwrap();
+    assert_eq!(document["plugin"]["reading"], text);
+    assert_eq!(pdf::read_whole(&pdf).unwrap()["rows"][0]["tokens"][0]["text"], text);
+    // The app's own reader still has a part of it.
+    assert!(document["rows"][0]["tokens"][0]["text"].as_str().unwrap().len() < text.len());
+}
+
+#[test]
 fn a_broken_plugin_says_why() {
     let reading = plugged("plugin-throws", "export default { matches: () => true, read: () => { throw new Error('no net') } };");
     assert_eq!(reading["plugin"]["error"], "Error: no net");

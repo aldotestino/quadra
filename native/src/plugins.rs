@@ -104,12 +104,9 @@ pub fn stamp() -> u64 {
 }
 
 /// Adds what the first plugin that wants this PDF reads in it, as `plugin`. The ones that
-/// broke before saying whether they want it are in `pluginErrors`.
-pub fn apply(document: &mut Value, plugins: &[Plugin]) {
-    if plugins.is_empty() {
-        return;
-    }
-    let input = json!({ "pages": document["pages"], "text": document["text"], "rows": document["rows"] }).to_string();
+/// broke before saying whether they want it are in `pluginErrors`. `whole` is what they get.
+pub fn apply(document: &mut Value, whole: &Value, plugins: &[Plugin]) {
+    let input = json!({ "pages": whole["pages"], "text": whole["text"], "rows": whole["rows"] }).to_string();
     let mut errors = Vec::new();
     for plugin in plugins {
         match plugin.ask(&input) {

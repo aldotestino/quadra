@@ -55,6 +55,26 @@ pub fn read(path: &Path) -> Option<Value> {
 
 /// The same, with these plugins instead of the installed ones.
 pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
+    let mut document = lay_out(path, true)?;
+    if !plugins.is_empty() {
+        let is_cropped = document["text"].as_str().is_some_and(is_teamsystem);
+        let whole = if is_cropped { read_whole(path)? } else { document.clone() };
+        plugins::apply(&mut document, &whole, plugins);
+    }
+    Some(document)
+}
+
+/// The same without plugins, and with all of its rows: what plugins get.
+pub fn read_whole(path: &Path) -> Option<Value> {
+    lay_out(path, false)
+}
+
+fn is_teamsystem(text: &str) -> bool {
+    text.to_lowercase().contains(TEAMSYSTEM.0)
+}
+
+/// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
+fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
     let document = open(path)?;
 
@@ -66,7 +86,7 @@ pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
         .map(|page| unsafe { page.string() }.map(|text| text.to_string()).unwrap_or_default())
         .collect();
     let text = texts.join("\n");
-    let crop = if text.to_lowercase().contains(TEAMSYSTEM.0) { TEAMSYSTEM.1 } else { f64::INFINITY };
+    let crop = if crop && is_teamsystem(&text) { TEAMSYSTEM.1 } else { f64::INFINITY };
 
     let rows: Vec<Value> = pages
         .iter()
@@ -75,7 +95,7 @@ pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
         .flat_map(|(index, (page, text))| rows(index, page, text, crop))
         .collect();
 
-    let mut document = json!({
+    Some(json!({
         "file": path.file_name()?.to_string_lossy(),
         "path": path.to_string_lossy(),
         "hash": hash(&bytes),
@@ -85,9 +105,7 @@ pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
         }).collect::<Vec<_>>(),
         "text": text,
         "rows": rows,
-    });
-    plugins::apply(&mut document, plugins);
-    Some(document)
+    }))
 }
 
 fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {

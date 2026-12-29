@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import sapPlugin from "../plugins/sap.js";
 import timPlugin from "../plugins/tim.js";
-import { check } from "../src/cli/Plugins.ts";
+import { check, checkAll } from "../src/cli/Plugins.ts";
 import { read } from "../src/domain/Analysis.ts";
+import { forecast, profileOf } from "../src/domain/Forecast.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
 import type { Document } from "../src/domain/Pdf.ts";
@@ -120,6 +121,35 @@ describe("a plugin", () => {
   });
 });
 
+test("the forecast settles the year whatever a plugin calls the income tax", () => {
+  const december = (label: string) => {
+    const documents = Array.from({ length: 11 }, (_, i) =>
+      plug(
+        { ...unknown, hash: String(i) },
+        mine({
+          year: 2026,
+          month: i + 1,
+          ral: 39_000,
+          salaries: 13,
+          net: 2050,
+          lines: [
+            { ...line, label: "Retribuzione", amount: 3000 },
+            { ...line, label: "INPS", category: "social", amount: -300 },
+            { ...line, label, category: "irpef", amount: -650 },
+          ],
+        }),
+      ),
+    );
+    const { payslips } = read(documents, []);
+    const profile = profileOf(payslips);
+    if (profile === undefined) throw new Error("no salary");
+    return forecast(payslips, profile, 1)[0]?.items;
+  };
+  expect(december("Imposta del mese")).toEqual(december("Ritenute IRPEF"));
+  // The TFR's isn't part of it.
+  expect(december("Imposta sul TFR")).not.toEqual(december("Ritenute IRPEF"));
+});
+
 describe("trying a plugin", () => {
   test("tells what each PDF comes to", () => {
     const known = simple("Marzo 2027");
@@ -135,6 +165,25 @@ describe("trying a plugin", () => {
     expect(check({ ...unknown, pluginErrors: ["mine.js: no"] }).outcome).toBe("failed");
     expect(check(known).outcome).toBe("app");
     expect(check(unknown).outcome).toBe("unread");
+  });
+
+  test("wants the lines to add up to the cent", () => {
+    // The app lets a cent go.
+    expect(parse(plug(unknown, mine({ net: 1000.01 })))?.reconciles).toBe(true);
+    expect(check(plug(unknown, mine({ net: 1000.01 }))).outcome).toBe("incomplete");
+    const thirds = [333.33, 333.33, 333.34].map((amount) => ({ ...line, amount }));
+    expect(check(plug(unknown, mine({ lines: thirds }))).outcome).toBe("ok");
+  });
+
+  test("names the PDFs that it couldn't open", () => {
+    const checks = checkAll({
+      documents: [plug(unknown, mine({}))],
+      unreadable: ["mancante.pdf"],
+    });
+    expect(checks.map(({ file, outcome }) => [file, outcome])).toEqual([
+      ["cedolino.pdf", "ok"],
+      ["mancante.pdf", "unreadable"],
+    ]);
   });
 
   test("warns when it takes a payslip that the app reads by itself", () => {

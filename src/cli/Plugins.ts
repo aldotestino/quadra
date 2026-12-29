@@ -2,8 +2,8 @@ import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { netOf } from "../domain/Analysis.ts";
 import { euro, hours, monthTitle } from "../domain/Format.ts";
 import { parse } from "../domain/Parse.ts";
-import { Payslip } from "../domain/Payslip.ts";
-import type { Document } from "../domain/Pdf.ts";
+import { Payslip, round } from "../domain/Payslip.ts";
+import type { Document, Extraction } from "../domain/Pdf.ts";
 import { refusal } from "../domain/Plugin.ts";
 import { Native, NativeError } from "./Native.ts";
 import { table } from "./Output.ts";
@@ -22,6 +22,8 @@ export const Check = Schema.Struct({
     "app",
     /** Nobody reads it. */
     "unread",
+    /** It's missing, or not a PDF. */
+    "unreadable",
   ]),
   /** What to fix, if anything. */
   problems: Schema.Array(Schema.String),
@@ -43,10 +45,11 @@ export const check = (document: Document): Check => {
   if (payslip === undefined) {
     return { file, outcome: "failed", problems: [refusal(document)], payslip: null };
   }
-  const { computedNet, net, reconciles, unknown } = payslip;
+  const { computedNet, net, unknown } = payslip;
   const wrong = [
     ...(net === null ? ["il netto non è leggibile"] : []),
-    ...(net !== null && !reconciles
+    // To the cent, where the app itself lets one go.
+    ...(net !== null && round(computedNet - net) !== 0
       ? [`le voci fanno ${euro(computedNet)}, ma il netto è ${euro(net)}`]
       : []),
     ...unknown.map((line) => `voce senza categoria: ${line}`),
@@ -63,7 +66,19 @@ const OUTCOMES: Record<Check["outcome"], string> = {
   failed: "✗ errore",
   app: "– la legge l'app",
   unread: "– non letta",
+  unreadable: "✗ non è un PDF leggibile",
 };
+
+/** What a plugin does with some PDFs, the ones that can't be opened too. */
+export const checkAll = ({ documents, unreadable }: Extraction): ReadonlyArray<Check> => [
+  ...documents.map(check),
+  ...unreadable.map((file): Check => ({
+    file,
+    outcome: "unreadable",
+    problems: [],
+    payslip: null,
+  })),
+];
 
 export const report = (checks: ReadonlyArray<Check>) =>
   [
@@ -107,8 +122,7 @@ export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins"
     /** Tries a plugin on some PDFs, or on the whole payslip folder. */
     const test = Effect.fn("Plugins.test")(function* (plugin: string, pdfs: ReadonlyArray<string>) {
       const paths = pdfs.length === 0 ? [yield* native.folder] : pdfs;
-      const { documents } = yield* native.extract(paths, plugin);
-      return documents.map(check);
+      return checkAll(yield* native.extract(paths, plugin));
     });
 
     const add = Effect.fn("Plugins.add")(function* (plugin: string, pdfs: ReadonlyArray<string>) {
@@ -117,7 +131,10 @@ export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins"
         return yield* new NativeError({ message: `${name}: a plugin is a .js file` });
       }
       const checks = yield* test(plugin, pdfs);
-      const isBroken = checks.some(({ outcome }) => outcome === "failed");
+      // The folder can have other files, but the ones that were asked for have to be tried.
+      const isBroken = checks.some(
+        ({ outcome }) => outcome === "failed" || (outcome === "unreadable" && pdfs.length > 0),
+      );
       if (isBroken || checks.every(({ payslip }) => payslip === null)) {
         const why = isBroken ? "it fails on some PDFs" : "it doesn't read any of these PDFs";
         return yield* new NativeError({ message: `not installed: ${why}\n${report(checks)}` });
@@ -137,8 +154,7 @@ export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins"
     });
 
     const rowsOf = Effect.fn("Plugins.rows")(function* (pdf: string) {
-      const { documents } = yield* native.extract([pdf]);
-      const [document] = documents;
+      const [document] = (yield* native.whole(pdf)).documents;
       if (document === undefined) {
         return yield* new NativeError({ message: `${pdf}: not a readable PDF` });
       }

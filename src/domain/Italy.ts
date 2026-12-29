@@ -29,7 +29,7 @@ const RULES: Rules = [
   // L.207/24 pays a bonus or lowers the tax. L.21/2020 is the older one, of 100 € a month.
   [/L\.207|L\.21\/2020|DL 3\/20|Bonus 100|somma aggiunt|\bUlt\. ?detr/i, "bonus"],
   [/IRPEF (?:netta|su) TFR|Imposta (?:sost.*)?rivalut|Detraz\.\s?Tassazione\s?TFR/i, "irpef"],
-  [/IRPEF netta|Imposta sost.*cng/i, "yearEnd"],
+  [/IRPEF netta|Conguaglio IRPEF|Imposta sost.*cng/i, "yearEnd"],
   [/Ritenute (?:IRPEF|fiscali)|Imposta sostitutiva/i, "irpef"],
   [
     /Contributo|CONTRIBUTI (?:INPS|previdenziali)|\bContr c\/dip|CONTR\. EST|CIGS|\bE?FIS\b|Eson\.cont/i,
