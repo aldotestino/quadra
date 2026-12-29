@@ -57,14 +57,14 @@ pub fn emit(name: &str, payload: Value) {
 }
 
 /// Tells the app which payslip a clicked notification is about, as soon as it's ready.
-pub fn open_news(file: Value) {
+pub fn open_news(about: Value) {
     let mut state = state();
     if state.emit.is_none() {
-        state.clicked = Some(file);
+        state.clicked = Some(about);
         return;
     }
     drop(state);
-    emit("news", file);
+    emit("news", about);
 }
 
 /// `BUSTE_PAGA_DIR`, else the folder chosen in the settings, else
@@ -449,8 +449,8 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
     if connected {
         custom.emit.emit("settings", settings.json());
         let clicked = state().clicked.take();
-        if let Some(file) = clicked {
-            custom.emit.emit("news", file);
+        if let Some(about) = clicked {
+            custom.emit.emit("news", about);
         }
         request_scan(true);
     }

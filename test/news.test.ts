@@ -50,7 +50,7 @@ test("notifies about each new payslip, or about many at once", () => {
       id: "new-Dicembre 2026",
       title: "Busta paga di dicembre 2026",
       body: "Netto 900,00 €. +100,00 € su novembre.",
-      file: "cedolino.pdf",
+      about: { hash: "Dicembre 2026", month: "2026-12", country: "it", employer: null },
     },
   ]);
   const many = read(
@@ -58,7 +58,11 @@ test("notifies about each new payslip, or about many at once", () => {
     [],
   ).payslips;
   expect(arrived(many, many)).toMatchObject([
-    { title: "4 nuove buste paga", body: "Da marzo 2026 a giugno 2026.", file: "cedolino.pdf" },
+    {
+      title: "4 nuove buste paga",
+      body: "Da marzo 2026 a giugno 2026.",
+      about: { hash: "Giugno 2026" },
+    },
   ]);
   expect(arrived(payslips, [])).toEqual([]);
 });

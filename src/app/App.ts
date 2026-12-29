@@ -5,6 +5,7 @@ import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
 import { sum } from "../domain/Payslip.ts";
+import { Subject } from "../domain/News.ts";
 import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
@@ -42,7 +43,7 @@ const onClock = receive(Schema.Number, (now) => Message.ToldTime({ now }));
 const onLibrary = receive(LoadedLibrary, (library) => Message.LoadedLibrary(library));
 const onOffered = receive(Extraction, (files) => Message.OfferedFiles(files));
 const onDone = receive(FinishedAction, (result) => Message.FinishedAction(result));
-const onNews = receive(Schema.NullOr(Schema.String), (file) => Message.OpenedNews({ file }));
+const onNews = receive(Schema.NullOr(Subject), (about) => Message.OpenedNews({ about }));
 const onControl = receive(Controlled, (control) => Message.Controlled(control));
 
 /** Moves the window when dragged, unlike the library's own `dragRegion()`. */
@@ -445,8 +446,8 @@ export const App = Gpui.component({
       const next = $.set(State.controlled($.model, seq, request));
       return request.type === "show" ? next.run(Desktop.Visible.set(true)) : next;
     },
-    OpenedNews: ($, { file }) =>
-      $.set(State.openNews($.model, file)).run(Desktop.Visible.set(true)),
+    OpenedNews: ($, { about }) =>
+      $.set(State.openNews($.model, about)).run(Desktop.Visible.set(true)),
     FailedEvent: ($, { error }) => $.evolve({ notices: [{ tone: "bad" as const, text: error }] }),
 
     ChoseView: ($, { view }) => State.visit($.model, view),

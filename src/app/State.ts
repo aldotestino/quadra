@@ -14,7 +14,7 @@ import {
 } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
-import { arrived, differs, glance } from "../domain/News.ts";
+import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
@@ -443,9 +443,12 @@ export const deelImported = (model: Model, result: DeelImport): Model => {
     replacements: [...model.replacements, ...taken.replacements],
     notices: [...model.notices, ...taken.notices],
   };
-  const news = differs(
-    model.payslips.filter((slip) => planned.replacements.some(({ key }) => key === slip.key)),
-  );
+  const news = [
+    ...differs(
+      model.payslips.filter((slip) => planned.replacements.some(({ key }) => key === slip.key)),
+    ),
+    ...unreadable(fetched.unreadable.length),
+  ];
   return news.length === 0 ? kept : act(kept, { type: "notify", news });
 };
 
@@ -544,10 +547,10 @@ export const controlled = (model: Model, seq: number, request: Request): Model =
 
 /** Shows the payslip that a notification is about, once the payslips are read. The daily
  * check keeps no PDFs that need an answer, so this also looks for them on Deel again. */
-export const openNews = (before: Model, file: string | null): Model => {
+export const openNews = (before: Model, about: Subject | null): Model => {
   const model = { ...before, deel: { ...before.deel, next: 0 } };
-  if (!model.loaded) return { ...model, clicked: file };
-  const slip = model.payslips.find((known) => known.file === file);
+  if (!model.loaded) return { ...model, clicked: about };
+  const slip = about === null ? undefined : findSubject(model.payslips, about);
   return autoSync(slip === undefined ? model : select(model, slip.key));
 };
 

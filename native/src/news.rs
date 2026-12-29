@@ -16,7 +16,7 @@ use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest, UNNotificationResponse,
     UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::{library, settings::Settings};
 
@@ -39,8 +39,9 @@ define_class!(
     unsafe impl UNUserNotificationCenterDelegate for Listener {
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn clicked(&self, _: &UNUserNotificationCenter, response: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
-            let file = response.notification().request().content().targetContentIdentifier();
-            library::open_news(json!(file.map(|file| file.to_string())));
+            let about = response.notification().request().content().targetContentIdentifier();
+            let about = about.and_then(|about| serde_json::from_str(&about.to_string()).ok());
+            library::open_news(about.unwrap_or_default());
             done.call(());
         }
     }
@@ -107,7 +108,8 @@ pub fn send(news: &Value) -> Result<(), String> {
         content.setTitle(&NSString::from_str(text("title")));
         content.setBody(&NSString::from_str(text("body")));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
-        content.setTargetContentIdentifier(one["file"].as_str().map(NSString::from_str).as_deref());
+        // Only the app reads it, after a click.
+        content.setTargetContentIdentifier(Some(&NSString::from_str(&one["about"].to_string())));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(text("id")),
             &content,

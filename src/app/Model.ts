@@ -5,7 +5,7 @@ import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
 import { Copy } from "../domain/Import.ts";
-import { Glance, News } from "../domain/News.ts";
+import { Glance, News, Subject } from "../domain/News.ts";
 import { Regime } from "../domain/ForecastSpain.ts";
 import { Country, Payslip } from "../domain/Payslip.ts";
 
@@ -192,8 +192,8 @@ export const Model = Schema.Struct({
   connecting: Schema.NullOr(AgentId),
   /** A command-line request that came before the payslips were read. */
   waiting: Schema.NullOr(Controlled),
-  /** The payslip of a notification clicked before they were read, by its file's name. */
-  clicked: Schema.NullOr(Schema.String),
+  /** The payslip of a notification clicked before they were read. */
+  clicked: Schema.NullOr(Subject),
   /** The last command-line request handled, and why it failed. */
   answered: Schema.Number,
   controlError: Schema.NullOr(Schema.String),
@@ -286,7 +286,7 @@ export const Message = UiSchema.TaggedEnum({
   ToldTime: { now: Schema.Number },
   Controlled: Controlled.fields,
   /** Clicked a notification, about a payslip or not. */
-  OpenedNews: { file: Schema.NullOr(Schema.String) },
+  OpenedNews: { about: Schema.NullOr(Subject) },
   FailedEvent: { error: Schema.String },
   // From the person.
   ChoseView: { view: View },
