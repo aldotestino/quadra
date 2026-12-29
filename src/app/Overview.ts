@@ -16,6 +16,7 @@ import {
   yearsOf,
 } from "../domain/Analysis.ts";
 import { COUNTRIES, wordsOf } from "../domain/Countries.ts";
+import { upcoming } from "../domain/Forecast.ts";
 import {
   euro,
   euroRounded,
@@ -23,13 +24,14 @@ import {
   hours,
   monthName,
   monthOnly,
+  MONTHS,
   months,
   number,
   percent,
 } from "../domain/Format.ts";
 import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
 import { monthKey, monthsIn, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
-import { moments } from "../domain/Recap.ts";
+import { moments, type Recap, recap } from "../domain/Recap.ts";
 import { type Callout, columns, inShares, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
@@ -60,23 +62,130 @@ const latestOf = (h: H, theme: Theme, title: string, note: string, value: string
         ),
     );
 
-/** The latest month at a glance. */
-const glance = (h: H, theme: Theme, slip: Payslip, previous: Payslip | undefined) => {
+/** How a year so far compares with the one before, or with the same months of it while
+ * the year isn't over: `+1.200,00 € su gen–nov 2025`. Without them, how long the year has
+ * been. It has to fit under a figure, so it's short. */
+export const yearSoFar = ({ before: last, months: count, net, payslips, year }: Recap) => {
+  if (last === undefined) return { note: `in ${months(count)}`, effect: 0 };
+  const effect = round(net - last.net);
+  const latest = Math.max(...payslips.map((slip) => slip.month));
+  const short = (month: number) => (MONTHS[month - 1] ?? "").slice(0, 3);
+  const than =
+    count === 12
+      ? `sul ${year - 1}`
+      : count === 1
+        ? `su ${MONTHS[latest - 1]} ${year - 1}`
+        : // Every month from January, as in a year that is going on.
+          latest === count
+          ? `su ${short(1)}–${short(latest)} ${year - 1}`
+          : `su ${count} mesi del ${year - 1}`;
+  return { note: `${euroSigned(effect)} ${than}`, effect };
+};
+
+/** How the payslip that should come next differs from the latest. A forecast is to the
+ * euro, so the difference is too. */
+export const nextChange = (next: Payslip, latest: Payslip) => {
+  const effect = Math.round(netOf(next) - netOf(latest));
+  // Without the employer that tells a month's payslips apart: the latest is beside it.
+  const month = monthOnly({ year: latest.year, month: latest.month });
+  const note =
+    effect === 0
+      ? `come ${month.startsWith("a") ? "ad" : "a"} ${month}`
+      : `${effect > 0 ? "+" : ""}${euroRounded(effect)} su ${month}`;
+  return { note, effect };
+};
+
+/** As wide as a figure's note gets. Narrower than this, a figure goes to the next row. */
+const WIDE = 200;
+
+/** A figure that opens the page it sums up. */
+const opening = (
+  h: H,
+  theme: Theme,
+  name: string,
+  value: string,
+  { effect, note }: { readonly note: string; readonly effect: number },
+  message: Message,
+  opens: string,
+) =>
+  h.button
+    .key(name)
+    .label(`${name}: ${value}, ${note}. ${opens}`)
+    .tooltip(opens)
+    .on("click", message)
+    .hover({ bg: theme.hover })
+    .style({
+      flex: true,
+      flex_col: true,
+      flex_1: true,
+      items_start: true,
+      min_w: WIDE,
+      gap: 4,
+      // The hover goes around the figure, which stays in line with the others.
+      m: -8,
+      p: 8,
+      rounded: 8,
+      whitespace_nowrap: true,
+    })
+    .children(
+      h.row
+        .style({ gap: 2 })
+        .children(
+          h.div.style({ ...small, text_color: theme.muted }).children(name),
+          h.svg
+            .path("icons/chevron-right.svg")
+            .style({ size: 12, flex_none: true, text_color: theme.muted }),
+        ),
+      h.div.style({ text_size: 21, line_height: "28px", font_semibold: true }).children(value),
+      h.div.style({ ...small, text_color: toneOf(theme, effect) }).children(note),
+    );
+
+/** The latest payslip at a glance, with its year so far and the payslip that should come
+ * next. Those two open their pages. */
+const glance = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, slip: Payslip) => {
+  const previous = before(payslips, slip);
   const change = previous ? round(netOf(slip) - netOf(previous)) : 0;
-  const parts = [
-    figure(
-      h,
-      theme,
-      `Netto di ${monthOnly(slip)}`,
-      euro(netOf(slip)),
-      previous ? `${euroSigned(change)} su ${monthOnly(previous)}` : "",
-      toneOf(theme, change),
-    ),
-    figure(h, theme, "Lordo", euro(grossOf(slip)), `${euro(deductionsOf(slip))} trattenuti`),
-  ];
+  const year = recap(payslips, slip.year);
+  const next = upcoming(payslips);
   return card(h, theme)
     .style({ flex: true, flex_row: true, flex_wrap: true, gap: space.card })
-    .children(parts);
+    .children(
+      figure(
+        h,
+        theme,
+        `Netto di ${monthOnly(slip)}`,
+        euro(netOf(slip)),
+        previous ? `${euroSigned(change)} su ${monthOnly(previous)}` : "",
+        toneOf(theme, change),
+      ).style({ min_w: WIDE }),
+      figure(
+        h,
+        theme,
+        "Lordo",
+        euro(grossOf(slip)),
+        `${euro(deductionsOf(slip))} trattenuti`,
+      ).style({ min_w: WIDE }),
+      year !== undefined &&
+        opening(
+          h,
+          theme,
+          `Netto del ${year.year}`,
+          euro(year.net),
+          yearSoFar(year),
+          Message.ChoseYear({ year: year.year }),
+          `Apri il ${year.year}`,
+        ),
+      next !== undefined &&
+        opening(
+          h,
+          theme,
+          `Netto previsto per ${monthOnly({ year: next.year, month: next.month })}`,
+          euroRounded(netOf(next)),
+          nextChange(next, slip),
+          Message.ChoseView({ view: "forecast" }),
+          "Apri Previsione",
+        ),
+    );
 };
 
 const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Theme]> = [
@@ -474,7 +583,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   );
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
-    glance(h, theme, latest, before(payslips, latest)),
+    glance(h, theme, payslips, latest),
     money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(
       thisYear.length > 0 && fundCard(h, theme, thisYear, latest.year),

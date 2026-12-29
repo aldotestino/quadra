@@ -4,7 +4,14 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read, total } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { costTotal, forecast, netTotal, profileOf, salaryGiving } from "../src/domain/Forecast.ts";
+import {
+  costTotal,
+  forecast,
+  netTotal,
+  profileOf,
+  salaryGiving,
+  upcoming,
+} from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { type Category, type Payslip, round } from "../src/domain/Payslip.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
@@ -176,6 +183,18 @@ describe("forecast", () => {
     if (planned?.country !== "it") throw new Error("no profile");
     return { known, planned };
   };
+
+  test("gives the payslip that should come next, unless the job is over", () => {
+    const { known, planned } = paidTo();
+    const [last] = known as [Payslip];
+    // The first month of "Previsione", as long as nothing is changed there.
+    expect(upcoming(known)).toEqual(forecast(known, planned)[0]);
+    expect(upcoming(known)).toMatchObject({ year: 2027, month: 1 });
+    expect(upcoming([{ ...last, ended: true }])).toBeUndefined();
+    // Nothing tells the salary.
+    expect(upcoming([{ ...last, ral: null }])).toBeUndefined();
+    expect(upcoming([])).toBeUndefined();
+  });
 
   test("goes on with the payslip's own fund, and its employer's share", () => {
     const { known, planned } = paidTo(
