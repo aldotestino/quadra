@@ -104,3 +104,6 @@ export const csv = (table: Table, english = false) =>
   table
     .map((row) => row.map((cell) => written(cell, english)).join(english ? "," : ";"))
     .join("\n");
+
+/** What a CSV file has inside. Excel only reads accents in one that starts with this mark. */
+export const csvFile = (table: Table, english = false) => `\uFEFF${csv(table, english)}\n`;

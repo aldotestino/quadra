@@ -41,6 +41,7 @@ export const Action = Schema.Struct({
     "open",
     "theme",
     "copy",
+    "export",
     "deel-check",
     "deel-import",
     "auto-sync",
@@ -347,6 +348,7 @@ export const Message = UiSchema.TaggedEnum({
   ChoseLine: { key: Schema.String },
   /** A payslip's PDF, on one of its lines. */
   OpenedEntry: { key: Schema.String, index: Schema.Number },
+  ExportedLines: {},
   ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },
