@@ -1,69 +1,47 @@
 name: Windows
 
-# Tests the app on Windows and builds its installer: for a pull request that changes what
-# is particular to it, and for each release. See release.yml.
+# Tests the native side on Windows: for a pull request that changes it, and for each release.
+# windows-installer.yml builds what people download, which takes much longer.
 on:
   pull_request:
-    paths:
+    paths: &paths
       - "native/**"
       - "!native/widget/**"
-      - "scripts/installer*"
       - "scripts/pdfium.sh"
-      - "src/cli/Native.ts"
-      - "build.ts"
-      - "package.json"
-      - "assets/icon.*"
       - ".github/workflows/windows.yml"
+  # For its cache: a pull request can use the one of main, and not another pull request's.
+  push:
+    branches: [main]
+    paths: *paths
   workflow_call:
 
+# Only a pull request's older run is stopped. A release never waits for another run.
 concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  installer:
+  test:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
     steps:
-      # Its scripts and tests expect the line endings that they were written with.
+      # The tests expect the line endings that they were written with.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
           # Building it all takes most of the time, whatever happens to the tests.
           cache-on-failure: true
-      - run: bun install --frozen-lockfile
       - run: scripts/pdfium.sh
       - name: Test the native side
         working-directory: native
         run: |
           export BUSTE_PAGA_PDFIUM="$(cygpath -w "$PWD/target/pdfium/bin/pdfium.dll")"
           cargo test
-      - run: scripts/installer.sh
-      - name: Install, open, update and remove the app
-        run: scripts/installer-test.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: windows-screenshots
-          path: dist/screenshots
-          if-no-files-found: ignore
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows
-          path: dist/*-setup.exe
-          if-no-files-found: error
-          # It is compressed already.
-          compression-level: 0
-          retention-days: 7
