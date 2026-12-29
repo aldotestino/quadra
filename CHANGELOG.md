@@ -1,5 +1,36 @@
 # buste-paga
 
+## 1.3.0
+
+### Minor Changes
+
+- dbe0e95: The app reads the Certificazione Unica. A CU in the payslip folder, dropped on the window or added with `buste-paga add`, is on the page of the year of its income, beside the payslips of the same employer: the income, the IRPEF withheld, INPS's contributions, the pension fund, the TFR and the tax bonuses, each with what the certificate says, what the payslips add up to, and whether they agree. `buste-paga cu` and the MCP server have the same.
+
+  The Deel sync brings the certificates that Deel lists, with the payslips, and a notification says when one comes. The Raycast extension has a "Certificazioni Uniche" command.
+
+  Only Italy's certificate is read for now. Nothing about the person is kept from it.
+
+- ac99fa8: Buste Paga is on Windows too, for Windows 10 and 11 on x64. The installer is beside the disk image in each release. It reads the same payslips and plugins, with the command line, the assistants, the daily check on Deel and its notifications. The widgets and the Raycast extension stay on the Mac.
+
+### Patch Changes
+
+- a5fa328: A month with two payslips is written once in the sidebar, with what they add up to, and each payslip is under it by its employer. Before, the second one had only the employer's name, like a month of its own, and the first one's was cut short. "Cosa è cambiato" gives a long employer's name the room it needs.
+
+  While the figures are hidden, a notification about a new payslip says that it came, without its net.
+
+  Fixed:
+
+  - "Previsione" said "Infinity%" for a salary of zero, which a low "Costo per l'azienda" gives in Italy.
+  - One payslip is "1 busta paga su 1 torna al centesimo".
+  - `buste-paga open --with` no longer compares a payslip with itself.
+  - Over the overview's chart, the first amount is "In tutto", and it is what the amounts beside it add up to. It was "Lordo", the gross pay, which leaves out bonuses, refunds and TFR that the net has.
+
+- ba73c6c: Fixed:
+
+  - One hour of holiday left is "1 ora", and eight are "circa 1 giorno".
+  - Going to "Panoramica", "Previsione" or "Voci" from a month far down the sidebar brings the list back to its top, with all three in sight.
+  - `buste-paga add` says "il file non c'è" for a file that isn't there. It said "non è un PDF leggibile".
+
 ## 1.2.1
 
 ### Patch Changes
