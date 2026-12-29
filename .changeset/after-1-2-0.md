@@ -11,4 +11,4 @@ Fixed:
 - "Previsione" said "Infinity%" for a salary of zero, which a low "Costo per l'azienda" gives in Italy.
 - One payslip is "1 busta paga su 1 torna al centesimo".
 - `buste-paga open --with` no longer compares a payslip with itself.
-- Over the overview's chart, the first amount is "Netto e trattenute", and it is what the amounts beside it add up to. It was "Lordo", the gross pay, which leaves out bonuses, refunds and TFR that the net has.
+- Over the overview's chart, the first amount is "In tutto", and it is what the amounts beside it add up to. It was "Lordo", the gross pay, which leaves out bonuses, refunds and TFR that the net has.

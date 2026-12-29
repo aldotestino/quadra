@@ -40,7 +40,7 @@ export const nodeWorks = (version: string | null) => {
 
 /** What an import found, in Italian. */
 export const summary = (fetched: Fetched, plan: Plan) => {
-  // Deel has the year's certificate too, which isn't counted among the payslips.
+  // Deel has certificates too, which aren't counted among the payslips.
   const payslips = (copies: Plan["copies"]) =>
     copies.filter(({ key }) => !isCertificateKey(key)).length;
   const certificates = [...plan.copies, ...plan.replacements].filter(({ key }) =>
