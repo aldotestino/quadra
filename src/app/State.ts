@@ -383,9 +383,12 @@ const refreshed = (before: Model, library: Folder): Model => {
   const newest = added.at(-1);
   if (newest !== undefined) {
     const { arriving } = next.deel;
-    const news = arrived(
-      next.payslips,
-      added.filter((slip) => arriving.includes(slip.file)),
+    // A notification has no figures while the window hides its own.
+    const news = withHidden(next.hideAmounts, () =>
+      arrived(
+        next.payslips,
+        added.filter((slip) => arriving.includes(slip.file)),
+      ),
     );
     const shown: Model = {
       ...select(next, newest.key),
@@ -689,6 +692,13 @@ export const controlled = (model: Model, seq: number, request: Request): Model =
     return { ...answered, controlError: `Nessuna busta paga per ${missing}` };
   }
   const shown = request.month === undefined ? answered : select(answered, request.month);
+  // The arrows of the page skip it too: it would say that nothing changed.
+  if (request.compareWith !== undefined && request.compareWith === shown.month) {
+    return {
+      ...answered,
+      controlError: `Una busta paga non si confronta con se stessa: ${request.compareWith}`,
+    };
+  }
   // A recap is of the year that the month is in.
   const year = request.month === undefined ? undefined : selected(shown)?.year;
   const placed = request.view === "year" && year !== undefined ? { ...shown, year } : shown;

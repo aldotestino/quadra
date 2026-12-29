@@ -1,7 +1,15 @@
 import { Schema } from "effect";
 import { before, lastMonths, type Library, monthsOf, netOf, rowsOf } from "./Analysis.ts";
 import { nextChange, upcoming } from "./Forecast.ts";
-import { euro, euroRounded, euroSigned, monthName, monthOnly, monthTitle } from "./Format.ts";
+import {
+  euro,
+  euroRounded,
+  euroSigned,
+  hidden,
+  monthName,
+  monthOnly,
+  monthTitle,
+} from "./Format.ts";
 import { Country, monthKey, type Payslip, round, sum } from "./Payslip.ts";
 import { recap, yearSoFar } from "./Recap.ts";
 
@@ -209,7 +217,8 @@ export const glance = (payslips: ReadonlyArray<Payslip>): Glance | null => {
   };
 };
 
-/** Says that payslips have come. `payslips` has them too. */
+/** Says that payslips have come. `payslips` has them too. A notification is on screen for
+ * whoever is looking, so it has no figures while they are hidden. */
 export const arrived = (
   payslips: ReadonlyArray<Payslip>,
   added: ReadonlyArray<Payslip>,
@@ -229,10 +238,13 @@ export const arrived = (
   return added.map((slip) => {
     const change = changeOf(payslips, slip);
     const good = slip.reconciles && slip.unknown.length === 0;
+    const news = hidden()
+      ? "È arrivata."
+      : `Netto ${euro(netOf(slip))}${change === null ? "" : `. ${change.text}`}.`;
     return {
       id: `new-${slip.hash}`,
       title: `Busta paga di ${monthName(slip)}`,
-      body: `Netto ${euro(netOf(slip))}${change === null ? "" : `. ${change.text}`}.${good ? "" : " C'è qualcosa da controllare."}`,
+      body: `${news}${good ? "" : " C'è qualcosa da controllare."}`,
       about: subjectOf(slip),
     };
   });
