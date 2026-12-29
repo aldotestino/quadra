@@ -1,4 +1,11 @@
 import { Schema } from "effect";
+import {
+  type Certificate,
+  certificateKey,
+  certificateTitle,
+  parseCertificate,
+  sameCertificate,
+} from "./Certificate.ts";
 import { monthName, monthTitle } from "./Format.ts";
 import { parse } from "./Parse.ts";
 import { isSame, monthKey, type Payslip } from "./Payslip.ts";
@@ -7,7 +14,7 @@ import type { Extraction } from "./Pdf.ts";
 
 /** A PDF to copy into the folder. */
 export const Copy = Schema.Struct({
-  /** Its month, or the key of the payslip it replaces. */
+  /** Its month, or the key of the payslip it replaces. A certificate's is its own. */
   key: Schema.String,
   from: Schema.String,
   /** Its file name in the folder. */
@@ -23,12 +30,13 @@ export interface Plan {
   readonly notes: ReadonlyArray<{ readonly ok: boolean; readonly text: string }>;
 }
 
-/** Decides what to do with new PDFs, given the payslips already there and the names of the
- * folder's other PDFs. */
+/** Decides what to do with new PDFs, given the payslips and the certificates already there
+ * and the names of the folder's other PDFs. */
 export const plan = (
   payslips: ReadonlyArray<Payslip>,
   files: Extraction,
   ignored: ReadonlyArray<string> = [],
+  certificates: ReadonlyArray<Certificate> = [],
 ): Plan => {
   const copies: Array<Copy> = [];
   const replacements: Array<Copy> = [];
@@ -37,22 +45,45 @@ export const plan = (
     text: `${file}: non è un PDF leggibile.`,
   }));
   const seen: Array<Payslip> = [];
+  const certified: Array<Certificate> = [];
   /** `YYYY-MM.pdf`, or with a number after it when another PDF has that name. */
-  const freeName = (slip: Payslip) => {
+  const freeName = (wanted: string) => {
     const names = [
       ...payslips.map(({ file }) => file),
+      ...certificates.map(({ file }) => file),
       ...ignored,
       ...copies.map(({ name }) => name),
     ];
     // Macs don't tell capital letters apart in file names.
     const taken = new Set(names.map((name) => name.toLowerCase()));
-    let name = `${monthKey(slip)}.pdf`;
-    for (let i = 2; taken.has(name); i++) name = `${monthKey(slip)}-${i}.pdf`;
+    let name = `${wanted}.pdf`;
+    for (let i = 2; taken.has(name); i++) name = `${wanted}-${i}.pdf`;
     return name;
   };
 
   for (const document of files.documents) {
     const slip = parse(document);
+    const certificate = slip === undefined ? parseCertificate(document) : undefined;
+    if (certificate !== undefined) {
+      // One for each year and employer: another PDF of it is a newer version.
+      const known = certificates.find((other) => sameCertificate(other, certificate));
+      const twin = certified.find((other) => sameCertificate(other, certificate));
+      const key = certificateKey(certificate);
+      if (known?.hash === certificate.hash) {
+        notes.push({ ok: true, text: `La ${certificateTitle(certificate)} è già presente.` });
+      } else if (twin !== undefined) {
+        notes.push({
+          ok: false,
+          text: `${certificate.file}: stessa certificazione di ${twin.file}, quindi è stato ignorato.`,
+        });
+      } else if (known !== undefined) {
+        replacements.push({ key, from: certificate.path, name: known.file });
+      } else {
+        copies.push({ key, from: certificate.path, name: freeName(key) });
+      }
+      certified.push(certificate);
+      continue;
+    }
     if (slip === undefined) {
       notes.push({
         ok: false,
@@ -82,7 +113,7 @@ export const plan = (
       // Keep the old file's name, so the payslip doesn't end up there twice.
       replacements.push({ key: existing.key, from: slip.path, name: existing.file });
     } else {
-      copies.push({ key: slip.key, from: slip.path, name: freeName(slip) });
+      copies.push({ key: slip.key, from: slip.path, name: freeName(monthKey(slip)) });
     }
     seen.push(slip);
   }

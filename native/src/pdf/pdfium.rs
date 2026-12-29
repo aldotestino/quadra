@@ -11,7 +11,7 @@ use std::{
 
 use libloading::Library;
 
-use super::{Bitmap, Glyph, Page, lines};
+use super::{Bitmap, Glyph, Page, ROW_HEIGHT, SPACE_GAP, Word, lines};
 
 type Handle = *mut c_void;
 
@@ -126,6 +126,24 @@ pub fn pages(path: &Path) -> Option<Vec<Page>> {
         });
         Some(pages.collect())
     }
+}
+
+/// Each page's words. The file draws a word's characters one after the other.
+pub fn words(path: &Path) -> Option<Vec<Vec<Word>>> {
+    let words = |page: Page| {
+        let mut words: Vec<Word> = Vec::new();
+        for Glyph { c, x, w, y, spaced } in page.glyphs {
+            match words.last_mut() {
+                Some(word) if !spaced && (word.y - y).abs() < ROW_HEIGHT && (x - word.x1).abs() <= SPACE_GAP => {
+                    word.text.push(c);
+                    word.x1 = x + w;
+                }
+                _ => words.push(Word { text: c.to_string(), x0: x, x1: x + w, y }),
+            }
+        }
+        words
+    };
+    Some(pages(path)?.into_iter().map(words).collect())
 }
 
 /// What is written in a page, and where.

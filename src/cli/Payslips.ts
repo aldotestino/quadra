@@ -1,11 +1,19 @@
 import { Context, Effect, FileSystem, Layer, Path, Option, Schedule, Schema } from "effect";
 import { before, compare, fundYear, read, years } from "../domain/Analysis.ts";
 import type { Request } from "../domain/Control.ts";
+import { certificateKey, certificateTitle, checked } from "../domain/Certificate.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { summary } from "../domain/Deel.ts";
 import { monthTitle, withHidden } from "../domain/Format.ts";
 import { type Copy, plan } from "../domain/Import.ts";
-import { arrived, differs, glance, SIGNED_OUT, unreadable } from "../domain/News.ts";
+import {
+  arrived,
+  certificatesArrived,
+  differs,
+  glance,
+  SIGNED_OUT,
+  unreadable,
+} from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { Native, NativeError } from "./Native.ts";
 
@@ -88,6 +96,18 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       return fundYear(payslips, wanted);
     });
 
+    /** The certificates held against their payslips: every year's, or only the wanted
+     * one's. */
+    const certificates = Effect.fn("Payslips.certificates")(function* (
+      wanted: Option.Option<number>,
+    ) {
+      const { certificates, payslips } = yield* library;
+      // None is an answer too: the folder doesn't have to have one.
+      return certificates
+        .filter(({ year }) => Option.isNone(wanted) || year === wanted.value)
+        .map((certificate) => checked(certificate, payslips));
+    });
+
     /** Every year's totals, or only the wanted one's. */
     const yearTotals = Effect.fn("Payslips.years")(function* (wanted: Option.Option<number>) {
       const all = years((yield* library).payslips);
@@ -125,8 +145,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
 
     /** Copies PDFs into the folder and says what happened to each. */
     const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: Replace) {
-      const { ignored, payslips } = yield* library;
-      const { copies, notes, replacements } = plan(payslips, files, ignored);
+      const { certificates, ignored, payslips } = yield* library;
+      const { copies, notes, replacements } = plan(payslips, files, ignored, certificates);
       yield* Effect.forEach(copies, (copy) => native.copy(copy, false), { discard: true });
       const agreed = replacements.filter(({ key }) =>
         typeof replace === "boolean" ? replace : replace.includes(key),
@@ -146,7 +166,12 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       const keyOf = (copy: Copy) => placed(copy)?.key ?? copy.key;
       const describe = (copy: Copy) => {
         const slip = placed(copy);
-        return slip ? monthTitle(slip) : copy.key;
+        const certificate = after.certificates.find((known) => known.file === copy.name);
+        return slip
+          ? monthTitle(slip)
+          : certificate
+            ? `La ${certificateTitle(certificate)}`
+            : copy.key;
       };
       return {
         added: copies.map(keyOf),
@@ -189,8 +214,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     const sync = Effect.fn("Payslips.sync")(function* (replace: Replace) {
       const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
       const fetched = yield* native.fetchDeel(path.join(temporary, "deel"), false);
-      const { ignored, payslips } = yield* library;
-      const found = summary(fetched, plan(payslips, fetched, ignored));
+      const { certificates, ignored, payslips } = yield* library;
+      const found = summary(fetched, plan(payslips, fetched, ignored, certificates));
       const placed = yield* place(fetched, replace);
       return { ...placed, messages: [found, ...placed.messages] };
     }, Effect.scoped);
@@ -209,10 +234,11 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
         .pipe(Effect.retry(Schedule.spaced("5 minutes").pipe(Schedule.upTo({ times: 5 }))));
       if (fetched.documents.length + fetched.unreadable.length === 0) return;
 
-      const { ignored, payslips } = yield* library;
-      const { replacements } = plan(payslips, fetched, ignored);
+      const { certificates, ignored, payslips } = yield* library;
+      const { replacements } = plan(payslips, fetched, ignored, certificates);
       const { added } = yield* place(fetched, false);
-      const after = (yield* library).payslips;
+      const now = yield* library;
+      const after = now.payslips;
       // A notification has no figures while the app hides its own. Not knowing counts as
       // hiding them: one that says less is no harm.
       const hides = yield* native.hidden.pipe(Effect.catch(() => Effect.succeed(true)));
@@ -222,6 +248,10 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
             after,
             after.filter((slip) => added.includes(slip.key)),
           ),
+        ),
+        ...certificatesArrived(
+          now.certificates.filter((certificate) => added.includes(certificateKey(certificate))),
+          after,
         ),
         ...differs(payslips.filter((slip) => replacements.some(({ key }) => key === slip.key))),
         ...unreadable(fetched.unreadable.length),
@@ -257,6 +287,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       text,
       years: yearTotals,
       fund,
+      certificates,
       those,
       write,
       add,

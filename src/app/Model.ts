@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Check, Measure, Pace, Unit } from "../domain/Analysis.ts";
+import { Certificate } from "../domain/Certificate.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -157,6 +158,8 @@ export const Model = Schema.Struct({
   dismissed: Schema.Array(Schema.String),
   /** Names of the folder's PDFs that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
+  /** What the employers certify of each year: the folder's "Certificazione Unica" PDFs. */
+  certificates: Schema.Array(Certificate),
   /** Hashes of the folder's PDFs, payslips or not. */
   seen: Schema.Array(Schema.String),
   plugins: Schema.Struct({
@@ -257,6 +260,7 @@ export const initial: Model = {
   checks: [],
   dismissed: [],
   ignored: [],
+  certificates: [],
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",
@@ -401,6 +405,8 @@ export const Message = UiSchema.TaggedEnum({
   RestoredChecks: {},
   RevealedFile: {},
   OpenedFile: {},
+  /** A certificate's PDF, by its name in the folder. */
+  OpenedCertificate: { file: Schema.String },
   OpenedFolder: {},
   CheckedUpdate: {},
   ConfirmedUpdate: {},

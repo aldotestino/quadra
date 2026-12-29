@@ -26,6 +26,8 @@ const SPACE_GAP: f64 = 1.2;
 const ROW_HEIGHT: f64 = 4.;
 /// Teamsystem payslips print an attendance calendar right of the amounts.
 const TEAMSYSTEM: (&str, f64) = ("teamsystem", 445.);
+/// What every "Certificazione Unica" says of itself, whoever prints it: the law it is for.
+const CERTIFICATE: &str = "COMMI 6-ter e 6-quater";
 
 /// A character, with where it starts, its width and the height of its middle.
 #[derive(Clone)]
@@ -36,6 +38,14 @@ struct Glyph {
     y: f64,
     /// Whether the file has a space before it, however narrow.
     spaced: bool,
+}
+
+/// A word, with where it starts and ends and the height of its middle.
+struct Word {
+    text: String,
+    x0: f64,
+    x1: f64,
+    y: f64,
 }
 
 /// A page's size, in points, and what is written in it.
@@ -79,6 +89,11 @@ fn is_teamsystem(text: &str) -> bool {
     text.to_lowercase().contains(TEAMSYSTEM.0)
 }
 
+/// A line can break anywhere in those words.
+fn is_certificate(text: &str) -> bool {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").contains(CERTIFICATE)
+}
+
 /// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
 fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
@@ -87,8 +102,11 @@ fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let crop = if crop && is_teamsystem(&text) { TEAMSYSTEM.1 } else { f64::INFINITY };
     let sizes: Vec<Value> =
         pages.iter().map(|page| json!({ "width": page.width, "height": page.height })).collect();
-    let rows: Vec<Value> =
-        pages.into_iter().enumerate().flat_map(|(index, page)| rows(index, page.glyphs, crop)).collect();
+    let rows: Vec<Value> = if is_certificate(&text) {
+        engine::words(path)?.into_iter().enumerate().flat_map(|(index, words)| form_rows(index, words)).collect()
+    } else {
+        pages.into_iter().enumerate().flat_map(|(index, page)| rows(index, page.glyphs, crop)).collect()
+    };
 
     Some(json!({
         "file": path.file_name()?.to_string_lossy(),
@@ -148,6 +166,29 @@ fn rows(index: usize, glyphs: Vec<Glyph>, crop: f64) -> Vec<Value> {
     lines(glyphs, crop)
         .into_iter()
         .map(|Line { y, tokens }| json!({ "page": index, "y": y, "tokens": tokens.into_iter().map(token).collect::<Vec<_>>() }))
+        .collect()
+}
+
+/// A form's rows, with a token for each word. A form is read box by box, so its words aren't
+/// joined into longer tokens.
+fn form_rows(index: usize, mut words: Vec<Word>) -> Vec<Value> {
+    words.sort_by(|a, b| b.y.total_cmp(&a.y));
+
+    let mut lines: Vec<(f64, Vec<Word>)> = Vec::new();
+    for word in words {
+        match lines.last_mut() {
+            Some((y, line)) if (*y - word.y).abs() < ROW_HEIGHT => line.push(word),
+            _ => lines.push((word.y, vec![word])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(y, mut line)| {
+            line.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            let tokens: Vec<Value> =
+                line.into_iter().map(|Word { text, x0, x1, .. }| json!({ "text": text, "x0": x0, "x1": x1 })).collect();
+            json!({ "page": index, "y": y, "tokens": tokens })
+        })
         .collect()
 }
 

@@ -5,10 +5,10 @@ use std::{ffi::c_void, path::Path};
 use objc2::{AnyThread, rc::Retained};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSRange, NSString, NSURL};
 use objc2_pdf_kit::{PDFDisplayBox, PDFDocument, PDFPage};
 
-use super::{Bitmap, Glyph, Page};
+use super::{Bitmap, Glyph, Page, Word};
 
 fn open(path: &Path) -> Option<Retained<PDFDocument>> {
     let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
@@ -19,18 +19,62 @@ fn size(page: &PDFPage) -> CGRect {
     unsafe { page.boundsForBox(PDFDisplayBox::MediaBox) }
 }
 
-pub fn pages(path: &Path) -> Option<Vec<Page>> {
+/// What `read` finds in each page, with the page's text.
+fn each<A>(path: &Path, read: impl Fn(&PDFPage, String) -> A) -> Option<Vec<A>> {
     let document = open(path)?;
     let pages = (0..unsafe { document.pageCount() }).filter_map(|index| unsafe { document.pageAtIndex(index) });
     Some(
         pages
             .map(|page| {
                 let text = unsafe { page.string() }.map(|text| text.to_string()).unwrap_or_default();
-                let size = size(&page).size;
-                Page { width: size.width, height: size.height, glyphs: glyphs(&page, &text), text }
+                read(&page, text)
             })
             .collect(),
     )
+}
+
+pub fn pages(path: &Path) -> Option<Vec<Page>> {
+    each(path, |page, text| {
+        let size = size(page).size;
+        Page { width: size.width, height: size.height, glyphs: glyphs(page, &text), text }
+    })
+}
+
+/// Each page's words. PDFKit gives some characters of the tax office's forms the place of the
+/// words around them, so a figure loses its last digit to another row. The place of a whole
+/// word, as PDFKit selects it, is right.
+pub fn words(path: &Path) -> Option<Vec<Vec<Word>>> {
+    each(path, |page, text| {
+        // A selection counts in UTF-16, line breaks too.
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let is_space = |i: usize| {
+            units.get(i).is_none_or(|unit| char::from_u32(u32::from(*unit)).is_some_and(char::is_whitespace))
+        };
+        let mut words = Vec::new();
+        let mut start = None;
+        for i in 0..=units.len() {
+            match (start, is_space(i)) {
+                (None, false) => start = Some(i),
+                (Some(from), true) => {
+                    start = None;
+                    let Some(selection) = (unsafe { page.selectionForRange(NSRange::new(from, i - from)) }) else {
+                        continue;
+                    };
+                    let b = unsafe { selection.boundsForPage(page) };
+                    if b.size.width > 0. {
+                        words.push(Word {
+                            text: String::from_utf16_lossy(&units[from..i]),
+                            x0: b.origin.x,
+                            x1: b.origin.x + b.size.width,
+                            y: b.origin.y + b.size.height / 2.,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        words
+    })
 }
 
 fn glyphs(page: &PDFPage, text: &str) -> Vec<Glyph> {

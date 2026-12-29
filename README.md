@@ -191,6 +191,51 @@ it, by its employer. The month's own row opens the latest one too.
 "Totali per anno" can split a year with more than one employer: a column for each, with
 its country, and the total. That way Italian and Spanish taxes aren't mixed.
 
+## Certificazione Unica
+
+A CU in the payslip folder isn't a payslip, and isn't left out: the app reads it as what an
+Italian employer certifies about a year. Drop it on the window, or add it with
+`buste-paga add`, and it is copied as `cu-2026-01234567890.pdf`: the year of the form, as
+everybody calls it, and the employer's tax number. Another PDF of the same year and employer
+is a newer version, which replaces the old one after a yes.
+
+The page of the year of the income, which is the one before the form's, has each
+certificate beside the payslips of the same employer: the income, the IRPEF withheld, INPS's
+contributions, what went to the pension fund, the TFR paid out or moved to the fund, and the
+tax bonuses. An amount that the certificate and the payslips both have either agrees, within
+five cents, or says by how much it doesn't. What only one of them has is left without a
+mark: Deel's payslips, for one, don't print the income since January. A year with two jobs
+has their certificates in the order of the jobs. `buste-paga cu` and the MCP server have the
+same.
+
+What is known about the two not saying things the same way:
+
+- A certificate that counts another employer's income too, as the second employer of a year
+  does, is compared for what is its own.
+- The tax on the TFR is among the IRPEF's lines on a payslip, and apart on the certificate.
+  The card says how much it is.
+- INPS's contributions are the payslips' lines with INPS, IVS, CIGS or FIS in their name,
+  before any discount on them. A payslip that calls them something else has nothing to
+  compare.
+- The surtaxes are certified for the year and withheld the year after, or all at once when
+  a job ends, so they are told and not compared.
+- A bonus is compared when the employer certifies it. One that wasn't due isn't on the
+  certificate, and comes back in the payslips of the year after.
+- A line that no payslip has isn't a zero: the amount is left without a mark. So is the
+  pension fund's when the payslips print only your share, or only the employer's, and that
+  alone isn't what the certificate says.
+
+The form is one for everybody, drawn by whoever prints it, with a number in each box
+(`src/domain/Certificate.ts`). The app reads it by those numbers and by where things are on
+the page. For these PDFs the native side gives a token for each word
+(`native/src/pdf.rs`): PDFKit puts some of their characters in the place of the words
+around them, and a figure would lose a digit. Nothing about the person is kept: no tax code,
+no date of birth. Only Italy's certificate is read for now.
+
+Every year the form changes a few numbers. `FORMS` in `src/domain/Certificate.ts` has the
+boxes that moved, by the form's year: a form that isn't there is read for what never moves,
+and says so.
+
 ## Deel
 
 The settings can download payslips from Deel. This needs an employee (EOR)
@@ -202,9 +247,10 @@ deel auth login --read-only
 ```
 
 "Importa buste paga" downloads all the payslips and keeps those whose exact PDF
-isn't in the folder. A payslip with a different PDF is only replaced after a yes. The app
-runs the `deel` command (`native/src/deel.rs`) and never sees the login, which
-that command keeps in the Keychain.
+isn't in the folder. A payslip with a different PDF is only replaced after a yes. It also
+brings the year's [Certificazione Unica](#certificazione-unica), which Deel lists among the
+tax documents, in the same way. The app runs the `deel` command (`native/src/deel.rs`) and
+never sees the login, which that command keeps in the Keychain.
 
 With "Sincronizzazione automatica" on, the app also looks for new payslips when it
 opens and then once a day. It only downloads the ones it never saw: their IDs are in
@@ -213,10 +259,11 @@ the folder, or a replacement turned down, only comes back with "Importa buste pa
 
 It also works while the app is closed or covered by other windows: every day at 10, or when
 the Mac wakes up after that, macOS runs `buste-paga background` (`native/src/daily.rs`). It
-adds what is new and sends a notification, which opens the payslip. "Notifiche", under the
-automatic sync, turns them off. A payslip with a different PDF waits for a yes in the app.
-macOS asks once to allow notifications, and lists the check in System Settings → General →
-Login Items. Before deleting the app, turn the automatic sync off, or that check stays there.
+adds what is new and sends a notification, which opens the payslip. A certificate that comes
+has one too. "Notifiche", under the automatic sync, turns them off. A payslip with a
+different PDF waits for a yes in the app. macOS asks once to allow notifications, and lists
+the check in System Settings → General → Login Items. Before deleting the app, turn the
+automatic sync off, or that check stays there.
 
 ## Widgets
 
@@ -242,8 +289,10 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
 
 - "Cerca buste paga": every payslip with its lines, its PDF and why the net changed.
 - "Cerca voci": a line in all the payslips, found with the same words as on "Voci".
-- "Aggiungi buste paga": adds the PDFs selected in Finder, or others. A payslip with a
-  different PDF is only replaced after a yes.
+- "Certificazioni Uniche": each [certificate](#certificazione-unica) beside the payslips of
+  its year, with what agrees and what doesn't.
+- "Aggiungi buste paga": adds the PDFs selected in Finder, or others, certificates too. A
+  payslip with a different PDF is only replaced after a yes.
 - "Sincronizza con Deel": the same as `buste-paga sync`.
 - "Buste Paga nella barra dei menu": the latest net, the year's, the next one and what to check.
   It starts the first time it's run. The menu bar only has an icon, because a shared screen
@@ -278,8 +327,9 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 where the gross salary goes. Advances and their recoveries cancel out.
 
 A click on a year in the sidebar opens the year on one page: its net, gross and taxes, the
-same diagram for all its payslips, what happened and the months side by side
-(`src/domain/Recap.ts`). The arrow beside the year shows and hides its months.
+same diagram for all its payslips, its [Certificazione Unica](#certificazione-unica) when
+the folder has it, what happened and the months side by side (`src/domain/Recap.ts`). The
+arrow beside the year shows and hides its months.
 
 "Panoramica" starts with the latest payslip's net, against the one before it. Beside it are
 its gross and what was taken from it, the year's net so far, and the net of the payslip that
@@ -339,6 +389,8 @@ that was already there the month before is said not to be new.
 
 Every year, update:
 
+- `FORMS` in `src/domain/Certificate.ts`, with the boxes of the new Certificazione Unica
+  that changed number. The tax office publishes the form in January.
 - `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and
   which ones are final.
 - `src/domain/ForecastItaly.ts`, which has 2026's and 2027's rules. In 2027 alone the 33%
@@ -366,11 +418,12 @@ buste-paga lines irpef                   # a line in all the payslips, searched 
 buste-paga years                         # every year's totals
 buste-paga years 2026                    # one year, by employer
 buste-paga fund                          # pension fund against the deductible limit
+buste-paga cu 2025                       # that year's Certificazione Unica against its payslips
 buste-paga export                        # every line of every payslip, as CSV
 buste-paga export 2026 --summary         # one row for each payslip of a year
 buste-paga export --out ~/buste.csv      # a new file, which Excel opens with its accents
-buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
-buste-paga sync                          # download new payslips from Deel
+buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF. A CU is added too
+buste-paga sync                          # download new payslips from Deel, and the year's CU
 buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga open 2026-12 --view year      # that month's year on one page

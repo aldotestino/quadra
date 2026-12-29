@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Gpui } from "effect-gpui";
 import * as Desktop from "effect-gpui/desktop";
 import { DeelStatus } from "../domain/Deel.ts";
+import { certificateTitle } from "../domain/Certificate.ts";
 import { hide, monthTitle, withHidden } from "../domain/Format.ts";
 import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
@@ -67,7 +68,12 @@ const banners = (h: H, theme: Theme, model: Model) => {
     });
   const months = model.replacements.flatMap(({ name }) => {
     const slip = model.payslips.find((known) => known.file === name);
-    return slip === undefined ? [] : monthTitle(slip);
+    const certificate = model.certificates.find((known) => known.file === name);
+    return slip !== undefined
+      ? monthTitle(slip)
+      : certificate !== undefined
+        ? certificateTitle(certificate)
+        : [];
   });
   const bad = model.notices.some((notice) => notice.tone === "bad");
   const { busy, found } = model.update;
@@ -392,6 +398,10 @@ export const App = Gpui.component({
     OpenedFile: ($) => {
       const slip = State.selected($.model);
       return slip ? State.act($.model, { type: "open", path: slip.path }) : $.model;
+    },
+    OpenedCertificate: ($, { file }) => {
+      const found = $.model.certificates.find((certificate) => certificate.file === file);
+      return found ? State.act($.model, { type: "open", path: found.path }) : $.model;
     },
   },
 

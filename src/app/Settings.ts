@@ -235,7 +235,7 @@ const autoSync = (h: H, theme: Theme, model: Model) => {
 const notifications = (h: H, theme: Theme, model: Model) =>
   toggle(h, theme, {
     name: "Notifiche",
-    note: "Ti avvisa quando arriva una busta paga, con il netto, e quando devi accedere di nuovo a Deel.",
+    note: "Ti avvisa quando arriva una busta paga, con il netto, o una Certificazione Unica, e quando devi accedere di nuovo a Deel.",
     on: model.deel.notifications,
     change: (on) => Message.ChoseNotifications({ on }),
   });
@@ -255,7 +255,12 @@ const deel = (h: H, theme: Theme, model: Model) => {
     .key("deel")
     .children(
       h.row.style({ justify_between: true, gap: 16 }).children(
-        heading(h, theme, "Deel", `${connected}Scarica le buste paga che non hai ancora.`),
+        heading(
+          h,
+          theme,
+          "Deel",
+          `${connected}Scarica le buste paga che non hai ancora, e la Certificazione Unica dell'anno.`,
+        ),
         h.row.style({ gap: space.controls, flex_none: true }).children(
           button(h, theme, "Controlla di nuovo", Message.CheckedDeel(), {
             disabled: checking || importing,

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { isCertificateKey } from "./Certificate.ts";
 import type { Plan } from "./Import.ts";
 import { Extraction } from "./Pdf.ts";
 
@@ -42,15 +43,30 @@ export const nodeWorks = (version: string | null) => {
 
 /** What an import found, in Italian. */
 export const summary = (fetched: Fetched, plan: Plan) => {
-  if (fetched.total === 0) return "Su Deel non ci sono ancora buste paga.";
+  // Deel has the year's certificate too, which isn't counted among the payslips.
+  const payslips = (copies: Plan["copies"]) =>
+    copies.filter(({ key }) => !isCertificateKey(key)).length;
+  const certificates = [...plan.copies, ...plan.replacements].filter(({ key }) =>
+    isCertificateKey(key),
+  ).length;
+  const also =
+    certificates === 0
+      ? ""
+      : certificates === 1
+        ? " C'è anche una Certificazione Unica."
+        : ` Ci sono anche ${certificates} Certificazioni Uniche.`;
+  if (fetched.total === 0) return `Su Deel non ci sono ancora buste paga.${also}`;
+  const [copies, replacements] = [payslips(plan.copies), payslips(plan.replacements)];
   const parts = [
-    plan.copies.length > 0 && `${plan.copies.length} nuove`,
-    plan.replacements.length > 0 && `${plan.replacements.length} con un PDF diverso dal tuo`,
+    copies > 0 && `${copies} nuove`,
+    replacements > 0 && `${replacements} con un PDF diverso dal tuo`,
     fetched.same > 0 && `${fetched.same} già presenti`,
     fetched.failed.length > 0 &&
       `${fetched.failed.length} non scaricate (${fetched.failed.join(", ")})`,
   ].filter((part) => part !== false);
-  return fetched.same === fetched.total
-    ? `Su Deel ci sono ${fetched.total} buste paga: le hai già tutte.`
-    : `Buste paga su Deel: ${fetched.total}. ${parts.join(", ")}.`;
+  return (
+    (fetched.same === fetched.total
+      ? `Su Deel ci sono ${fetched.total} buste paga: le hai già tutte.`
+      : `Buste paga su Deel: ${fetched.total}. ${parts.join(", ")}.`) + also
+  );
 };

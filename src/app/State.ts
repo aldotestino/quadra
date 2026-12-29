@@ -12,11 +12,20 @@ import {
   salaryGiving,
   sameProfile,
 } from "../domain/Forecast.ts";
+import { certificateTitle, whereabouts } from "../domain/Certificate.ts";
 import { csvFile, lineRows } from "../domain/Export.ts";
 import { euro, monthName, monthTitle, number, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { find } from "../domain/Lines.ts";
-import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
+import {
+  arrived,
+  certificatesArrived,
+  differs,
+  findSubject,
+  glance,
+  type Subject,
+  unreadable,
+} from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
@@ -337,6 +346,7 @@ const moved = (model: Model, folder: string): Model =>
         // The first folder comes after the settings, which have what was put away.
         dismissed: model.loaded ? [] : model.dismissed,
         ignored: [],
+        certificates: [],
         lines: NO_LINES,
         year: null,
         month: null,
@@ -368,50 +378,71 @@ const refreshed = (before: Model, library: Folder): Model => {
   // One that went away and is back shows again, next time too.
   const dismissed = model.dismissed.filter((text) => found.problems.includes(text));
   const kept = dismissed.length === before.dismissed.length ? model : putAway(model, dismissed);
+  const known = new Set(model.seen);
+  // A certificate that comes isn't on the page that is open, so it says where it is.
+  const certified = model.loaded
+    ? found.certificates.filter((certificate) => !known.has(certificate.hash))
+    : [];
   const next: Model = {
     ...kept,
     ...found,
+    notices: [
+      ...kept.notices,
+      ...certified.map((certificate) => ({
+        tone: "good" as const,
+        text: `La ${certificateTitle(certificate)} ${whereabouts(certificate, found.payslips)}.`,
+      })),
+    ],
     dismissed,
     seen: documents.map((document) => document.hash),
     loaded: true,
     folder: library.folder,
     folderError: null,
   };
-  const known = new Set(model.seen);
   // The first load isn't news, nor is a PDF that was there and a plugin now reads.
   const added = model.loaded ? next.payslips.filter((slip) => !known.has(slip.hash)) : [];
   const newest = added.at(-1);
-  if (newest !== undefined) {
-    const { arriving } = next.deel;
+  const { arriving } = next.deel;
+  // What automatic sync brought is told by a notification too: nobody was asking for it.
+  const sent = certified.filter((certificate) => arriving.includes(certificate.file));
+  const news = [
     // A notification has no figures while the window hides its own.
-    const news = withHidden(next.hideAmounts, () =>
+    ...withHidden(next.hideAmounts, () =>
       arrived(
         next.payslips,
         added.filter((slip) => arriving.includes(slip.file)),
       ),
-    );
-    const shown: Model = {
+    ),
+    ...certificatesArrived(sent, next.payslips),
+  ];
+  const placed = (model: Model): Model => {
+    const here = [...added, ...sent].map(({ file }) => file);
+    const told: Model = {
+      ...model,
+      deel: { ...model.deel, arriving: arriving.filter((file) => !here.includes(file)) },
+    };
+    return news.length === 0 ? told : act(told, { type: "notify", news });
+  };
+  if (newest !== undefined) {
+    return placed({
       ...select(next, newest.key),
       notices: [...next.notices, ...announce(added)],
-      deel: {
-        ...next.deel,
-        arriving: arriving.filter((file) => !added.some((slip) => slip.file === file)),
-      },
-    };
-    return news.length === 0 ? shown : act(shown, { type: "notify", news });
+    });
   }
   if (selected(next) !== undefined && (compared(next) !== undefined || next.compareWith === null)) {
-    return next;
+    return placed(next);
   }
   const last = next.payslips.at(-1);
-  return last === undefined
-    ? {
-        ...next,
-        month: null,
-        compareWith: null,
-        view: next.view === "settings" ? "settings" : "overview",
-      }
-    : { ...select(next, last.key), view: next.view };
+  return placed(
+    last === undefined
+      ? {
+          ...next,
+          month: null,
+          compareWith: null,
+          view: next.view === "settings" ? "settings" : "overview",
+        }
+      : { ...select(next, last.key), view: next.view },
+  );
 };
 
 /** Takes in the folder's contents, then answers a request that waited for them. */
@@ -441,7 +472,12 @@ export const loaded = (model: Model, library: Folder): Model => {
 
 /** Copies PDFs dropped on the window or chosen in the dialog into the folder. */
 export const offered = (model: Model, files: Extraction): Model => {
-  const { copies, notes, replacements } = plan(model.payslips, files, model.ignored);
+  const { copies, notes, replacements } = plan(
+    model.payslips,
+    files,
+    model.ignored,
+    model.certificates,
+  );
   return act(
     {
       ...model,
@@ -572,7 +608,7 @@ export const deelImported = (model: Model, result: DeelImport): Model => {
   const { at, auto, fetched } = result;
   if (fetched === null) return importFailed(model, result);
   const complete = fetched.failed.length === 0;
-  const planned = plan(model.payslips, fetched, model.ignored);
+  const planned = plan(model.payslips, fetched, model.ignored, model.certificates);
   const next: Model = {
     ...model,
     deel: {
