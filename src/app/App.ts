@@ -92,11 +92,13 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
   /** A payslip of a month that has more than one. The month is written once, on the first,
    * and each has its employer. */
   const shared = (slip: Payslip, first: boolean, selected: boolean) => {
-    const month = `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}`;
+    const month = monthShort(slip);
     const who = slip.tag ?? "";
+    // On its own, so that it's on every row whose lines don't add up, whatever is cut.
+    const warning = slip.reconciles ? "" : "⚠︎";
     return h.button
       .key(slip.key)
-      .label(`${month}, ${who} ${euro(netOf(slip))}`)
+      .label(`${month}, ${who} ${warning} ${euro(netOf(slip))}`)
       .tooltip(who)
       .on("click", Message.ChoseMonth({ key: slip.key }))
       .hover({ bg: selected ? theme.selected : theme.hover })
@@ -125,6 +127,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
               text_color: selected ? theme.ink : theme.muted,
             })
             .children(who),
+          warning !== "" && h.div.style({ flex_none: true, pl: 4 }).children(warning),
         ),
         h.div
           .style({ ...small, flex_none: true, pl: 6, text_color: theme.muted })
