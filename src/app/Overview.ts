@@ -84,9 +84,11 @@ export const yearSoFar = ({ before: last, months: count, net, payslips, year }: 
 };
 
 /** How the payslip that should come next differs from the latest. A forecast is to the
- * euro, so the difference is too. */
+ * euro, so the difference is too, and less than a euro is none. */
 export const nextChange = (next: Payslip, latest: Payslip) => {
-  const effect = Math.round(netOf(next) - netOf(latest));
+  const by = netOf(next) - netOf(latest);
+  // Not rounded before it is weighed: 75 cents aren't a euro more.
+  const effect = Math.abs(by) < 1 ? 0 : Math.round(by);
   // Without the employer that tells a month's payslips apart: the latest is beside it.
   const month = monthOnly({ year: latest.year, month: latest.month });
   const note =

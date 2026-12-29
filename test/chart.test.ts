@@ -110,8 +110,12 @@ describe("the first figures of the overview", () => {
     const next = (net: number) => at("2026-12", { net });
     expect(nextChange(next(1850.4), latest)).toEqual({ note: "+850 € su novembre", effect: 850 });
     expect(nextChange(next(982.6), latest)).toEqual({ note: "−17 € su novembre", effect: -17 });
-    // Less than a euro is no difference.
-    expect(nextChange(next(1000.4), latest)).toEqual({ note: "come a novembre", effect: 0 });
+    // Less than a euro is no difference, on either side, even when it rounds to one.
+    for (const net of [1000.4, 1000.75, 999.25, 1000.99]) {
+      expect(nextChange(next(net), latest)).toEqual({ note: "come a novembre", effect: 0 });
+    }
+    expect(nextChange(next(1001), latest).note).toBe("+1 € su novembre");
+    expect(nextChange(next(999), latest).note).toBe("−1 € su novembre");
     expect(nextChange(at("2026-09"), at("2026-08")).note).toBe("come ad agosto");
     // The latest payslip is beside it, so its employer isn't said again.
     expect(nextChange(next(1100), { ...latest, tag: "Seconda" }).note).toBe("+100 € su novembre");
