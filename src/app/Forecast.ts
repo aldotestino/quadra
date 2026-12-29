@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { fundYear, lastMonths, netOf } from "../domain/Analysis.ts";
 import { bonusBackEnds } from "../domain/BonusBack.ts";
 import { brief } from "../domain/Brief.ts";
@@ -23,28 +24,12 @@ import { Country, monthsIn, type Payslip } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
-import { type Planned, planned } from "./State.ts";
+import { receive } from "./Receive.ts";
+import { planner, setting } from "./Planner.ts";
+import { MOST, type Planned, planned } from "./State.ts";
 import { flowCard } from "./Summary.ts";
-import type { Color, Theme } from "./Theme.ts";
-import { button, card, type H, heading, segments, small, space, toneOf } from "./Widgets.ts";
-
-/** A name over what can be changed, and a note under it. */
-const labelled = (
-  h: H,
-  theme: Theme,
-  name: string,
-  note: string,
-  control: ReturnType<typeof segments>,
-  wrong = false,
-) =>
-  h.column
-    .key(name)
-    .style({ flex_1: true, min_w: 180, gap: 6 })
-    .children(
-      h.div.style({ text_size: 13, font_medium: true }).children(name),
-      control,
-      h.div.style({ ...small, text_color: wrong ? theme.down : theme.muted }).children(note),
-    );
+import type { Theme } from "./Theme.ts";
+import { button, card, controlStyle, type H, heading, picker, space, toneOf } from "./Widgets.ts";
 
 const field = (
   h: H,
@@ -57,38 +42,101 @@ const field = (
     readonly note: string;
     readonly wrong?: boolean;
     readonly change: (text: string) => Message;
+    /** For a number: how far the arrows take it, and from where. */
+    readonly step?: {
+      readonly field: keyof typeof MOST;
+      readonly value: number;
+      readonly by: number;
+    };
   },
 ) => {
-  const { change, name, note, placeholder, unit, value, wrong } = options;
-  return labelled(
+  const { change, name, note, placeholder, step, unit, value, wrong } = options;
+  // A figure isn't shown while figures are hidden, nor changed.
+  const steps = hidden() ? undefined : step;
+  const go = (field: keyof typeof MOST, by: number) => Message.SteppedPlan({ field, by });
+  const around =
+    steps === undefined
+      ? h.el("div")
+      : h
+          .el("stepper")
+          .prop("label", name)
+          .prop("value", steps.value)
+          .prop("step", steps.by)
+          .prop("min", 0)
+          .prop("max", MOST[steps.field])
+          .on(
+            "step",
+            receive(Schema.Number, (times) => go(steps.field, times * steps.by)),
+          );
+  const arrow = (
+    { by, field }: NonNullable<typeof steps>,
+    verb: string,
+    glyph: string,
+    sign: number,
+  ) =>
+    h.button
+      .key(glyph)
+      .label(`${verb} ${name} di ${number(by)}${unit ?? ""}`)
+      // The arrows on the keyboard do the same.
+      .tabStop(false)
+      .on("click", go(field, sign * by))
+      .hover({ bg: theme.selected })
+      .style({
+        flex: true,
+        items_center: true,
+        justify_center: true,
+        w: 18,
+        h: 12,
+        rounded: 3,
+      })
+      .children(
+        h.svg
+          .path(`icons/${glyph}.svg`)
+          .style({ size: 11, flex_none: true, text_color: theme.muted }),
+      );
+  return setting(
     h,
     theme,
     name,
     note,
-    h.row
-      .style({
-        h: 34,
-        px: 10,
-        gap: 6,
-        rounded: 8,
-        border: 1,
-        border_color: wrong ? theme.down : theme.line,
-        bg: theme.background,
+    around
+      .prop("style", {
+        flex: true,
+        items_center: true,
+        ...controlStyle(theme),
+        ...(wrong && { border_color: theme.down }),
       })
       .children(
         // A figure isn't shown while figures are hidden, nor typed.
         unit !== undefined && hidden()
           ? h.div
-              .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.muted })
+              .style({
+                flex_1: true,
+                min_w: 0,
+                text_size: 13,
+                text_color: theme.muted,
+              })
               .children(HIDDEN)
           : h.input
               .label(name)
               .value(value)
               .placeholder(placeholder ?? "")
               .on("change", change)
-              .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
+              .style({
+                flex_1: true,
+                min_w: 0,
+                text_size: 13,
+                text_color: theme.ink,
+              }),
         unit !== undefined &&
           h.div.style({ text_size: 13, text_color: theme.muted }).children(unit),
+        steps !== undefined &&
+          h.column
+            .style({ flex_none: true, mr: -5 })
+            .children(
+              arrow(steps, "Aumenta", "chevron-up", 1),
+              arrow(steps, "Riduci", "chevron-down", -1),
+            ),
       ),
     wrong,
   );
@@ -99,16 +147,9 @@ const choice = (
   theme: Theme,
   name: string,
   note: string,
-  choices: Parameters<typeof segments>[2],
-) =>
-  labelled(
-    h,
-    theme,
-    name,
-    note,
-    // As tall as a field, and only as wide as its choices.
-    h.row.style({ h: 34 }).children(segments(h, theme, choices)),
-  );
+  choices: Parameters<typeof picker>[3],
+  otherwise?: string,
+) => setting(h, theme, name, note, picker(h, theme, name, choices, otherwise));
 
 /** The lowest and highest, or that they are the same as far as anyone can see. */
 export const rangeOf = (amounts: ReadonlyArray<number>) => {
@@ -184,7 +225,7 @@ const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
 
 /** Where the salary of the job in the other country comes from. A salary found for a net
  * gives at least that, and what is typed only counts when it makes sense. */
-export const salaryNote = ({ keeps, net, ral }: Model["plan"], wrong: Planned["wrong"]) => {
+export const salaryNote = ({ cost, keeps, net, ral }: Model["plan"], wrong: Planned["wrong"]) => {
   if (keeps === "cost") return "L'azienda spende come oggi, la RAL cambia";
   if (keeps === "net") {
     return wrong.reach
@@ -194,6 +235,7 @@ export const salaryNote = ({ keeps, net, ral }: Model["plan"], wrong: Planned["w
   if (net !== null && !wrong.net && !wrong.reach) {
     return "La RAL è quella che dà almeno il netto che hai scritto";
   }
+  if (cost !== null && !wrong.cost) return "La RAL è quella che costa quanto hai scritto";
   return ral !== null && !wrong.ral
     ? "La RAL è quella che hai scritto"
     : "La RAL resta quella di oggi";
@@ -201,24 +243,31 @@ export const salaryNote = ({ keeps, net, ral }: Model["plan"], wrong: Planned["w
 
 /** What makes the job in the other country comparable with today's. */
 const keepsChoice = (h: H, theme: Theme, plan: Model["plan"], wrong: Planned["wrong"]) => {
-  const { keeps, net, ral } = plan;
-  return choice(h, theme, "A parità di", salaryNote(plan, wrong), [
-    {
-      name: "RAL",
-      selected: keeps === null && ral === null && net === null,
-      message: Message.ChoseKeeps({ keeps: null }),
-    },
-    {
-      name: "Netto",
-      selected: keeps === "net",
-      message: Message.ChoseKeeps({ keeps: "net" }),
-    },
-    {
-      name: "Costo per l'azienda",
-      selected: keeps === "cost",
-      message: Message.ChoseKeeps({ keeps: "cost" }),
-    },
-  ]);
+  const { cost, keeps, net, ral } = plan;
+  return choice(
+    h,
+    theme,
+    "A parità di",
+    salaryNote(plan, wrong),
+    [
+      {
+        name: "RAL",
+        selected: keeps === null && ral === null && net === null && cost === null,
+        message: Message.ChoseKeeps({ keeps: null }),
+      },
+      {
+        name: "Netto",
+        selected: keeps === "net",
+        message: Message.ChoseKeeps({ keeps: "net" }),
+      },
+      {
+        name: "Costo per l'azienda",
+        selected: keeps === "cost",
+        message: Message.ChoseKeeps({ keeps: "cost" }),
+      },
+    ],
+    "Importo scritto da te",
+  );
 };
 
 /** What a share comes to: who else pays, or how close it is to the deductible limit. */
@@ -277,6 +326,7 @@ const italianFields = (
           : fundNote(fund, limit, overSlip, elsewhere),
         wrong: wrong.fundRate,
         change: (text) => Message.EditedFundRate({ text }),
+        step: { field: "fundRate", value: fund.rate, by: 1 },
       }),
       field(h, theme, {
         name: "Dove abiti",
@@ -323,7 +373,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   const plan = planned(model);
   const [first, last] = [plan?.months[0], plan?.months.at(-1)];
   if (plan === undefined || first === undefined || last === undefined) {
-    return card(h, theme).children(
+    return card(h).children(
       heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
     );
   }
@@ -344,16 +394,6 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
   // A salary found for a net gives it to the euro, not to the cent.
   const same = changed && Math.abs(gain) < 1;
 
-  const tile = (name: string, value: string, note: string, color: Color = theme.muted) =>
-    h.column
-      .key(name)
-      .style({ flex_1: true, min_w: 170, gap: 4, whitespace_nowrap: true })
-      .children(
-        h.div.style({ ...small, text_color: theme.muted }).children(name),
-        h.div.style({ text_size: 21, line_height: "28px", font_semibold: true }).children(value),
-        h.div.style({ ...small, text_color: color }).children(note),
-      );
-
   const { fields, towns } =
     profile.country === "it"
       ? italianFields(h, theme, model, plan, profile)
@@ -368,7 +408,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
     ...NOTES[profile.country],
     COST,
   ];
-  // Each of the two follows the other, until it's typed.
+  // Each of them follows the others, until it's typed.
   const asked = model.plan.net !== null;
   const salary = [
     field(h, theme, {
@@ -378,6 +418,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       note: wrong.ral ? "Scrivi un importo, come 45.000." : payNote(profile),
       wrong: wrong.ral,
       change: (text) => Message.EditedSalary({ text }),
+      step: { field: "ral", value: profile.ral, by: 1000 },
     }),
     field(h, theme, {
       name: "Netto al mese",
@@ -389,95 +430,79 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
           ? `Nessuna RAL fino a ${euroRounded(MOST_SALARY)} lo dà.`
           : asked
             ? `Serve una RAL di ${euroRounded(profile.ral)}`
-            : "In media. Cambialo per trovare la RAL che serve.",
+            : "In media. Scrivilo per trovare la RAL.",
       wrong: wrong.net || (asked && wrong.reach),
       change: (text) => Message.EditedNet({ text }),
+      step: { field: "net", value: Math.round(net / months.length), by: 100 },
+    }),
+    field(h, theme, {
+      name: "Costo per l'azienda",
+      value: model.plan.cost ?? number(cost, 0),
+      unit: "€",
+      note: wrong.cost
+        ? "Scrivi un importo, come 60.000."
+        : model.plan.cost !== null
+          ? `Dà una RAL di ${euroRounded(profile.ral)}`
+          : profile.country === "it"
+            ? "In 12 mesi, con contributi e TFR."
+            : "In 12 mesi, con i contributi.",
+      wrong: wrong.cost,
+      change: (text) => Message.EditedCost({ text }),
+      step: { field: "cost", value: Math.round(cost), by: 1000 },
     }),
   ];
-  const row = (children: typeof fields) =>
-    h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(children);
+  // Even a value that makes no difference stays when new payslips come.
+  const reset =
+    Object.values(model.plan).some((value) => value !== null) &&
+    button(h, theme, "Torna ai miei dati", Message.ClearedPlan()).children("Torna ai miei dati");
+  const outcomes = {
+    average: {
+      name: "Netto medio al mese",
+      value: euroRounded(net / months.length),
+      note: same
+        ? "come oggi"
+        : changed
+          ? `${euroRoundedSigned(gain / months.length)} ${reference.text}`
+          : rangeOf(nets),
+      color: changed && !same ? toneOf(theme, gain) : theme.muted,
+    },
+    year: {
+      name: "Netto in 12 mesi",
+      value: euroRounded(net),
+      note: same ? "come oggi" : comparable ? `${euroRoundedSigned(gain)} ${reference.text}` : "",
+      color: same ? theme.muted : toneOf(theme, gain),
+    },
+    cost: {
+      name: "Costo per l'azienda in 12 mesi",
+      value: euroRounded(cost),
+      note: !changed
+        ? `Il ${percent(Math.round((net / cost) * 100))} è il tuo netto`
+        : Math.abs(extraCost) < 1
+          ? "come oggi"
+          : `${euroRoundedSigned(extraCost)} rispetto a oggi`,
+      color: theme.muted,
+    },
+    raise: {
+      name: `Di ${euroRounded(raise.by)} di RAL in più`,
+      value: euroRounded(raise.net),
+      note:
+        raise.fund >= 1 ? `netti, più ${euroRounded(raise.fund)} al tuo fondo` : "netti in 12 mesi",
+      color: theme.muted,
+    },
+  };
   return h.column.style({ gap: space.cards, flex_none: true }).children(
-    card(h, theme).children(
-      h.div.style({ flex: true, items_start: true, justify_between: true, gap: 16 }).children(
-        heading(
-          h,
-          theme,
-          "E se cambiasse qualcosa?",
-          "Parte dalle tue buste paga. Cambia un valore per vedere l'effetto sul netto.",
-        ),
-        // Even a value that makes no difference stays when new payslips come.
-        Object.values(model.plan).some((value) => value !== null) &&
-          button(h, theme, "Torna ai miei dati", Message.ClearedPlan()).children(
-            "Torna ai miei dati",
-          ),
-      ),
-      // At most four side by side.
-      ...(elsewhere
-        ? [
-            row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan, wrong)]),
-            row([...salary, ...fields]),
-          ]
-        : fields.length > 1
-          ? [row([countryChoice(h, theme, plan), ...salary]), row(fields)]
-          : [row([countryChoice(h, theme, plan), ...salary, ...fields])]),
-      towns.length > 0 &&
-        h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(
-          towns.map((town) =>
-            button(
-              h,
-              theme,
-              `${placeName(town)}, ${town.region}`,
-              Message.ChoseTown({ id: town.id }),
-            )
-              .key(town.id)
-              .children(`${placeName(town)}, ${town.region}`),
-          ),
-        ),
-      h.div
-        .style({
-          flex: true,
-          flex_wrap: true,
-          gap: space.card,
-          pt: space.parts,
-          border_t: 1,
-          border_color: theme.line,
-        })
-        .children(
-          tile(
-            "Netto medio al mese",
-            euroRounded(net / months.length),
-            same
-              ? "come oggi"
-              : changed
-                ? `${euroRoundedSigned(gain / months.length)} ${reference.text}`
-                : rangeOf(nets),
-            changed && !same ? toneOf(theme, gain) : theme.muted,
-          ),
-          tile(
-            "Netto in 12 mesi",
-            euroRounded(net),
-            same ? "come oggi" : comparable ? `${euroRoundedSigned(gain)} ${reference.text}` : "",
-            same ? theme.muted : toneOf(theme, gain),
-          ),
-          tile(
-            "Costo per l'azienda in 12 mesi",
-            euroRounded(cost),
-            !changed
-              ? `Il ${percent(Math.round((net / cost) * 100))} è il tuo netto`
-              : Math.abs(extraCost) < 1
-                ? "come oggi"
-                : `${euroRoundedSigned(extraCost)} rispetto a oggi`,
-          ),
-          tile(
-            `Di ${euroRounded(raise.by)} di RAL in più`,
-            euroRounded(raise.net),
-            raise.fund >= 1
-              ? `netti, più ${euroRounded(raise.fund)} al tuo fondo`
-              : "netti in 12 mesi",
-          ),
-        ),
-    ),
-    card(h, theme).children(
+    planner(h, theme, {
+      settings: [
+        countryChoice(h, theme, plan),
+        ...(elsewhere ? [keepsChoice(h, theme, model.plan, wrong)] : []),
+        ...salary,
+        ...fields,
+      ],
+      towns,
+      reset,
+      outcomes: [outcomes.average, outcomes.year, outcomes.cost, outcomes.raise],
+    }),
+    card(h).children(
       heading(
         h,
         theme,
@@ -493,7 +518,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       "Una stima: la busta paga vera può avere altre voci. Passa su una voce per sapere cos'è.",
       brief(chosen),
     ),
-    card(h, theme).children(
+    card(h).children(
       heading(h, theme, "Cosa tenere presente", ""),
       h.column
         .style({ gap: 6, text_size: 13, text_color: theme.muted })

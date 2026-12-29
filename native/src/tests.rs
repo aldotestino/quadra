@@ -8,12 +8,12 @@ use std::{
 };
 
 use effect_gpui::{Registry, runtime::Message, view::EffectView};
-use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+use gpui_kit::{component::{Theme as Widgets, ThemeMode}, Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, daily, deel, dropzone, hint, library, pdf, plugins, scroller, settings::{Settings, Theme}, titlebar, update,
-    viewer, widget};
+    agents, area, daily, deel, dropzone, field, hint, library, pdf, plugins, scroller, select, settings::{Settings, Theme}, stepper,
+    titlebar, update, viewer, widget};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -776,4 +776,104 @@ fn finds_the_latest_version() {
         echo 'Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.' >&2; exit 4";
     assert!(gh("gh-out", signed_out).unwrap_err().contains("«gh auth login»"));
     assert!(gh("gh-hidden", "echo 'release not found' >&2; exit 1").unwrap_err().contains("non può vedere"));
+}
+
+/// Selected text was there, in a gray that couldn't be told from the field.
+#[gpui_kit::test]
+fn selected_text_is_colored(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            Widgets::change(mode, None, cx);
+            field::color_selection(cx);
+            let tokens = gpui_kit::base::Theme::global(cx).tokens;
+            let selection = gpui_kit::base::input::InputEditorStyle::default().resolved(&tokens).selection;
+            assert!(selection.s > 0.5 && selection.a > 0.3, "{selection:?}");
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn a_menu_sends_the_choice_made_with_the_keyboard(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("select", select::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [{ "id": 1, "tag": "select", "style": { "w": 200, "h": 32 }, "events": ["choose"], "props": {
+            "label": "Dove lavori",
+            "options": [{ "name": "Italia", "selected": true }, { "name": "Spagna", "selected": false }],
+        } }],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.run_until_parked();
+    cx.simulate_click(point(px(50.), px(16.)), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    assert_eq!(events.next("choose"), 1);
+}
+
+#[gpui_kit::test]
+fn a_menu_can_be_pressed_by_voiceover_and_says_what_is_chosen(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, _receiver) = channel();
+    let mut registry = Registry::default();
+    registry.insert("select", select::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [{ "id": 1, "tag": "select", "style": { "w": 200, "h": 32 }, "events": ["choose"], "props": {
+            "label": "Dove lavori",
+            "options": [{ "name": "Italia", "selected": true }, { "name": "Spagna", "selected": false }],
+        } }],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json()).unwrap();
+    let tree: Value = serde_json::from_str(&tree).unwrap();
+    let button = tree["nodes"].as_object().unwrap().values().find(|node| node["aria"]["role"] == "Button").unwrap();
+    assert_eq!(button["aria"]["label"], "Dove lavori, Italia");
+    let actions = button["aria"]["on_action"].as_array().unwrap();
+    assert!(actions.contains(&json!("Click")), "{actions:?}");
+}
+
+#[gpui_kit::test]
+fn the_arrows_change_a_number_and_not_its_field(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("stepper", stepper::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [
+            { "id": 1, "tag": "div", "children": [2], "events": ["key_down"], "props": { "key_filter": { "keys": ["up", "down"] } } },
+            { "id": 2, "tag": "stepper", "children": [3], "style": { "w": 200, "h": 32 }, "events": ["step"],
+              "props": { "label": "RAL", "value": 34020, "step": 1000, "min": 0, "max": 1000000 } },
+            { "id": 3, "tag": "input", "style": { "w": 200, "h": 32 }, "events": ["change"], "props": { "value": "34.020" } },
+        ],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.run_until_parked();
+    cx.simulate_click(point(px(50.), px(16.)), Modifiers::default());
+    cx.run_until_parked();
+    for (keys, by) in [("up", 1.), ("down", -1.), ("alt-up", 0.1), ("alt-down", -0.1)] {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        assert_eq!(events.next("step"), by, "{keys}");
+    }
+    // The page around it doesn't get them, and typing still works.
+    cx.simulate_keystrokes("cmd-a 5");
+    cx.run_until_parked();
+    assert_eq!(events.next("change"), "5");
+    assert!(!events.skipped.iter().any(|(name, _)| name == "key_down"), "{:?}", events.skipped);
 }

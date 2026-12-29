@@ -104,6 +104,8 @@ export const Plan = Schema.Struct({
   ral: Schema.NullOr(Schema.String),
   /** The net of an average month that the salary should give. */
   net: Schema.NullOr(Schema.String),
+  /** What the salary should cost the company in 12 months. */
+  cost: Schema.NullOr(Schema.String),
   /** What the other country's job has in common with today's. Null is the salary. */
   keeps: Schema.NullOr(Schema.Literals(["net", "cost"])),
   /** What the employee pays to the pension fund, in percent. */
@@ -120,6 +122,7 @@ export const NO_PLAN: Plan = {
   country: null,
   ral: null,
   net: null,
+  cost: null,
   keeps: null,
   fundRate: null,
   town: null,
@@ -344,8 +347,10 @@ export const Message = UiSchema.TaggedEnum({
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },
   EditedNet: { text: Schema.String },
+  EditedCost: { text: Schema.String },
   ChoseKeeps: { keeps: Plan.fields.keeps },
   EditedFundRate: { text: Schema.String },
+  SteppedPlan: { field: Schema.Literals(["ral", "net", "cost", "fundRate"]), by: Schema.Number },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },
   ChoseRegime: { regime: Regime },

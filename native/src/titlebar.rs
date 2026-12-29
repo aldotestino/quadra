@@ -6,14 +6,29 @@
 use effect_gpui::{
     Custom,
     gpui_kit::{
-        AnyElement, App, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Window, div,
+        AnyElement, App, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Window, div, point,
+        px,
     },
 };
+use serde_json::Value;
 
 pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElement {
     // Whether the next movement starts a move.
     let pressed = window.use_keyed_state(custom.id.clone(), cx, |_, _| false);
     let (moved, released) = (pressed.clone(), pressed.clone());
+
+    // The one with the window's own buttons says how far from the corner they go. Without
+    // it they are as close as in a window with a thin title bar.
+    if let Some([x, y]) = custom.record.prop("buttons").and_then(Value::as_array).map(Vec::as_slice)
+        && let (Some(x), Some(y)) = (x.as_f64(), y.as_f64())
+    {
+        let place = (x as f32, y as f32);
+        let placed = window.use_keyed_state((custom.id.clone(), "buttons"), cx, |_, _| None);
+        if *placed.read(cx) != Some(place) {
+            placed.write(cx, Some(place));
+            window.defer(cx, move |window, _| window.set_traffic_light_position(point(px(place.0), px(place.1))));
+        }
+    }
 
     custom
         .style(div())

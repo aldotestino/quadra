@@ -131,7 +131,7 @@ const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   const { changes, effect, netAfter, netBefore, notes, rest } = found;
   const nets = `Previsto ${euro(netBefore)}, arrivato ${euro(netAfter)}`;
   if (changes.length === 0) {
-    return card(h, theme).children(
+    return card(h).children(
       passage(h, theme, "Come previsto", nets, effect === 0 ? null : effect),
       h.div
         .style({ text_size: 13, line_height: "19px" })
@@ -140,7 +140,7 @@ const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
         ),
     );
   }
-  return card(h, theme).children(
+  return card(h).children(
     passage(h, theme, "Rispetto alla previsione", nets, effect),
     h.column.style({ text_size: 13 }).children(
       titles(h, theme, ["Voce", "Previsto", "In busta", "Differenza"]),
@@ -173,7 +173,7 @@ const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
 export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   const from = compared(model);
   if (from === undefined) {
-    return card(h, theme).children(
+    return card(h).children(
       heading(h, theme, "Prima busta paga", "Non c'è un mese precedente con cui confrontarla."),
     );
   }
@@ -188,7 +188,7 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
   const here = indexOf(model, slip.key);
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
-    card(h, theme).children(
+    card(h).children(
       h.div.style({ flex: true, justify_between: true, items_start: true, gap: 16 }).children(
         passage(
           h,
@@ -228,7 +228,7 @@ export const changes = (h: H, theme: Theme, model: Model, slip: Payslip) => {
       causes.length > 0 && reasons(h, theme, causes),
     ),
     againstForecast(h, theme, model, slip),
-    card(h, theme).children(
+    card(h).children(
       h.div
         .style({ flex: true, items_center: true, justify_between: true, gap: 16 })
         .children(

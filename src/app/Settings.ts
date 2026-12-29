@@ -16,14 +16,14 @@ import {
   space,
 } from "./Widgets.ts";
 
-const CHOICES: ReadonlyArray<readonly [ThemeChoice, string]> = [
-  ["system", "Sistema"],
-  ["light", "Chiaro"],
-  ["dark", "Scuro"],
+const CHOICES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
+  ["system", "Sistema", "monitor"],
+  ["light", "Chiaro", "sun"],
+  ["dark", "Scuro", "moon"],
 ];
 
 const appearance = (h: H, theme: Theme, model: Model) =>
-  card(h, theme)
+  card(h)
     .key("theme")
     .children(
       h.row.style({ justify_between: true, gap: 16 }).children(
@@ -31,8 +31,9 @@ const appearance = (h: H, theme: Theme, model: Model) =>
         segments(
           h,
           theme,
-          CHOICES.map(([choice, name]) => ({
+          CHOICES.map(([choice, name, glyph]) => ({
             name,
+            glyph,
             selected: model.theme === choice,
             message: Message.ChoseTheme({ theme: choice }),
           })),
@@ -41,7 +42,7 @@ const appearance = (h: H, theme: Theme, model: Model) =>
     );
 
 const folder = (h: H, theme: Theme, model: Model) =>
-  card(h, theme)
+  card(h)
     .key("folder")
     .children(
       h.row.style({ justify_between: true, gap: 16 }).children(
@@ -239,7 +240,7 @@ const deel = (h: H, theme: Theme, model: Model) => {
       : "";
   const said = notice ?? (problem === null ? null : { tone: "bad" as const, text: problem });
 
-  return card(h, theme)
+  return card(h)
     .key("deel")
     .children(
       h.row.style({ justify_between: true, gap: 16 }).children(
@@ -282,7 +283,7 @@ const pluginNote = (model: Model, file: string, on: boolean) => {
 
 const plugins = (h: H, theme: Theme, model: Model) => {
   const { installed } = model.plugins;
-  return card(h, theme)
+  return card(h)
     .key("plugins")
     .children(
       heading(

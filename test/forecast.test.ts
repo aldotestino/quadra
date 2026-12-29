@@ -13,6 +13,8 @@ import {
   upcoming,
 } from "../src/domain/Forecast.ts";
 import type { ItalianProfile } from "../src/domain/ForecastItaly.ts";
+import { number } from "../src/domain/Format.ts";
+import { stepsOf } from "./drawn.ts";
 import { type Category, type Payslip, round } from "../src/domain/Payslip.ts";
 import { placeById, placeNamed, searchPlaces } from "../src/domain/Places.ts";
 import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
@@ -364,6 +366,42 @@ describe("the plan on screen", () => {
       profile: { ral: 14_000, fund: { rate: 2 } },
     });
     expect(plan({ town: "ROMA;RM" })).toMatchObject({ changed: true });
+  });
+
+  test("steps its numbers from what the fields show", () => {
+    const step = (field: "ral" | "net" | "fundRate", ...by: ReadonlyArray<number>) =>
+      by.reduce((now, one) => State.stepPlan(now, field, one), model).plan;
+    expect(step("ral", 1000, 1000).ral).toBe("16.000");
+    expect(step("ral", 1000, -100).ral).toBe("14.900");
+    expect(step("fundRate", 1, 0.1).fundRate).toBe("3,1");
+    // Never out of what the field takes.
+    expect(step("fundRate", -1, -1, -1).fundRate).toBe("0");
+    expect(step("fundRate", 49, 1).fundRate).toBe("50");
+    // The net follows the salary, and the other way round.
+    const shown = Math.round(netTotal(plan({})?.months ?? []) / 12);
+    expect(step("net", 1000)).toMatchObject({ net: number(shown + 1000, 0), ral: null });
+  });
+
+  test("goes by an amount that suits each field, and by none while figures are hidden", () => {
+    const page = { ...model, view: "forecast" as const };
+    expect(stepsOf(page)).toEqual({
+      RAL: 1000,
+      "Netto al mese": 100,
+      "Costo per l'azienda": 1000,
+      "La tua quota a Fon.Te.": 1,
+    });
+    expect(stepsOf({ ...page, hideAmounts: true })).toEqual({});
+  });
+
+  test("finds the salary that costs the company what is typed", () => {
+    const found = plan({ cost: "60.000" });
+    expect(found).toMatchObject({ changed: true, profile: { country: "it" } });
+    expect(costTotal(found?.months ?? [])).toBeCloseTo(60_000, -1);
+    expect(plan({ cost: "tanto" })).toMatchObject({ changed: false, wrong: { cost: true } });
+    // Any other way to say the salary takes its place.
+    const typed = State.salaryFrom(model, { cost: "60.000" });
+    expect(State.salaryFrom(typed, { ral: "50.000" }).plan.cost).toBeNull();
+    expect(State.stepPlan(typed, "cost", 1000).plan).toMatchObject({ cost: "61.000", ral: null });
   });
 
   test("finds the salary for the net that is asked for", () => {

@@ -1,48 +1,48 @@
 export type Color = `#${string}`;
 
+/** Cool neutrals. */
 const light = {
-  background: "#F6F6F3",
-  sidebar: "#EEEEE9",
+  background: "#FFFFFF",
+  sidebar: "#F4F4F6",
   card: "#FFFFFF",
-  ink: "#1C1C1A",
-  muted: "#63635E",
-  line: "#E7E7E2",
-  hover: "#E7E7E1",
-  selected: "#DDDDD6",
-  /** The chosen one of several choices. */
-  raised: "#FFFFFF",
-  net: "#2A6FC9",
-  social: "#1D9A84",
-  fund: "#7A5CC4",
-  irpef: "#DD7A2B",
-  local: "#C9A21A",
-  tax730: "#CF4545",
-  one: "#8A8A84",
-  up: "#16805F",
-  down: "#C23F3F",
+  ink: "#1B1C20",
+  muted: "#6A6D76",
+  line: "#EAEAEE",
+  hover: "#1B1C200A",
+  selected: "#1B1C2012",
+  /** The one strong color. What is taken from the gross only hints at one. */
+  net: "#4F72DB",
+  social: "#8DB8AE",
+  fund: "#ADA3D6",
+  irpef: "#E0B594",
+  local: "#D8C894",
+  tax730: "#DBA3A9",
+  one: "#A3A6AF",
+  up: "#23805F",
+  down: "#C04A50",
 } satisfies Record<string, Color>;
 
-export type Theme = { readonly [K in keyof typeof light]: Color };
+export type Colors = { readonly [K in keyof typeof light]: Color };
+export type Theme = Colors;
 
 const dark: Theme = {
-  background: "#161615",
-  sidebar: "#1C1C1A",
-  card: "#20201E",
-  ink: "#F0F0EA",
-  muted: "#A6A69E",
-  line: "#2E2E2B",
-  hover: "#292926",
-  selected: "#343430",
-  raised: "#41413C",
-  net: "#4A8BE0",
-  social: "#35B89F",
-  fund: "#A08AE6",
-  irpef: "#EC9550",
-  local: "#DCB93C",
-  tax730: "#E76D6D",
-  one: "#8F8F88",
-  up: "#45C199",
-  down: "#F08080",
+  background: "#141517",
+  sidebar: "#0B0C0D",
+  card: "#1A1B1E",
+  ink: "#EDEEF0",
+  muted: "#8F939C",
+  line: "#24262A",
+  hover: "#FFFFFF0B",
+  selected: "#FFFFFF14",
+  net: "#6C8CEB",
+  social: "#4F7F78",
+  fund: "#756C9F",
+  irpef: "#A67C5B",
+  local: "#93855A",
+  tax730: "#99656D",
+  one: "#6E727B",
+  up: "#5DBB93",
+  down: "#E27D80",
 };
 
-export const themeOf = (isDark: boolean) => (isDark ? dark : light);
+export const themeOf = (isDark: boolean): Theme => (isDark ? dark : light);

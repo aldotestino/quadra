@@ -15,7 +15,7 @@ export const flowCard = (
   note: string,
   short: Brief,
   counted?: string,
-) => card(h, theme).children(heading(h, theme, title, note), flow(h, theme, short, counted));
+) => card(h).children(heading(h, theme, title, note), flow(h, theme, short, counted));
 
 /** Payslips as a diagram, and in words only what the diagram can't show. */
 export const summaryOf = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) => {

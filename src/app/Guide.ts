@@ -32,7 +32,7 @@ export const assistants = (h: H, theme: Theme, model: Model) => {
     h.row.style({ gap: 6 }).children(icon(h, glyph, color), h.div.children(name));
   const copied = model.copied === CONFIGURATION;
 
-  return card(h, theme)
+  return card(h)
     .key("assistants")
     .children(
       heading(
@@ -78,7 +78,7 @@ export const assistants = (h: H, theme: Theme, model: Model) => {
 };
 
 export const terminal = (h: H, theme: Theme, model: Model) =>
-  card(h, theme)
+  card(h)
     .key("terminal")
     .children(
       h.row

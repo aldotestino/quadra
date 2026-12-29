@@ -13,6 +13,7 @@ const icons = [
   "move-horizontal",
   "trending-up",
   "trash",
+  "monitor",
 ];
 const assets = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;

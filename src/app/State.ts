@@ -13,7 +13,7 @@ import {
   sameProfile,
 } from "../domain/Forecast.ts";
 import { csvFile, lineRows } from "../domain/Export.ts";
-import { euro, monthName, monthTitle, withHidden } from "../domain/Format.ts";
+import { euro, monthName, monthTitle, number, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { find } from "../domain/Lines.ts";
 import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
@@ -138,13 +138,14 @@ const RAISE = 1000;
  * number counts as no change. */
 export const planned = (model: Model) => {
   const { payslips } = model;
-  const { country, fundRate, keeps, net, ral, regime, town } = model.plan;
+  const { cost, country, fundRate, keeps, net, ral, regime, town } = model.plan;
   const own = profileOf(payslips);
   /** What the payslips say, in the chosen country. */
   const start = profileOf(payslips, country ?? own?.country);
   if (own === undefined || start === undefined) return undefined;
   const salary = typed(ral, MOST_SALARY, false);
   const wanted = typed(net, MOST_SALARY, false);
+  const spent = typed(cost, MOST_SALARY, false);
   const rate = typed(fundRate, 50, true);
   const chosen: Profile =
     start.country === "it"
@@ -165,11 +166,13 @@ export const planned = (model: Model) => {
         ? netTotal(unchanged)
         : undefined;
   const giving = target === undefined ? undefined : salaryGiving(target, payslips, chosen);
+  // And the cost, in the same way.
+  const costing = spent ?? (keeps === "cost" && elsewhere ? costTotal(unchanged) : undefined);
   const profile =
     giving !== undefined
       ? { ...chosen, ral: giving }
-      : keeps === "cost" && elsewhere
-        ? { ...chosen, ral: salaryCosting(costTotal(unchanged), payslips, chosen) }
+      : costing !== undefined
+        ? { ...chosen, ral: salaryCosting(costing, payslips, chosen) }
         : chosen;
   const months = forecast(payslips, profile);
   const more = forecast(payslips, { ...profile, ral: profile.ral + RAISE });
@@ -181,6 +184,7 @@ export const planned = (model: Model) => {
     wrong: {
       ral: ral !== null && salary === undefined,
       net: net !== null && wanted === undefined,
+      cost: cost !== null && spent === undefined,
       /** No salary gives the net asked for. */
       reach: target !== undefined && giving === undefined,
       fundRate: profile.country === "it" && fundRate !== null && rate === undefined,
@@ -202,8 +206,39 @@ export type Planned = NonNullable<ReturnType<typeof planned>>;
  * what the job in the other country has in common with today's. */
 export const salaryFrom = (
   model: Model,
-  from: Partial<Pick<Model["plan"], "ral" | "net" | "keeps">>,
-): Model => ({ ...model, plan: { ...model.plan, ral: null, net: null, keeps: null, ...from } });
+  from: Partial<Pick<Model["plan"], "ral" | "net" | "cost" | "keeps">>,
+): Model => ({
+  ...model,
+  plan: { ...model.plan, ral: null, net: null, cost: null, keeps: null, ...from },
+});
+
+/** The most a number of the plan can be. */
+export const MOST = {
+  ral: MOST_SALARY,
+  net: MOST_SALARY,
+  cost: MOST_SALARY,
+  fundRate: 50,
+} as const;
+
+/** Adds to a number of the plan, from what its field shows. */
+export const stepPlan = (model: Model, field: keyof typeof MOST, by: number): Model => {
+  const plan = planned(model);
+  if (plan === undefined) return model;
+  const { months, profile } = plan;
+  const shown = {
+    ral: profile.ral,
+    net: typed(model.plan.net, MOST.net, false) ?? netTotal(months) / months.length,
+    cost: typed(model.plan.cost, MOST.cost, false) ?? costTotal(months),
+    fundRate: profile.country === "it" ? profile.fund.rate : 0,
+  }[field];
+  const decimals = field === "fundRate" ? 2 : 0;
+  // From the number as it's written: the average net has cents that its field leaves out.
+  const from = Number(shown.toFixed(decimals));
+  const text = number(Math.min(MOST[field], Math.max(0, from + by)), decimals);
+  return field === "fundRate"
+    ? { ...model, plan: { ...model.plan, fundRate: text } }
+    : salaryFrom(model, { [field]: text });
+};
 
 /** Changes the plan's country. Going back to the payslips' own follows them again. */
 export const chooseCountry = (model: Model, country: Country): Model => ({

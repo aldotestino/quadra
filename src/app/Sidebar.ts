@@ -1,0 +1,231 @@
+import { netOf, yearsOf } from "../domain/Analysis.ts";
+import { euroRounded, monthOnly } from "../domain/Format.ts";
+import { monthKey, type Payslip, sum } from "../domain/Payslip.ts";
+import { checkCount } from "./Checks.ts";
+import { Message, type Model } from "./Model.ts";
+import * as State from "./State.ts";
+import type { Theme } from "./Theme.ts";
+import { button, type H, icon, small } from "./Widgets.ts";
+import { capital, HEADER, titlebar } from "./Header.ts";
+
+/** Where the window's own buttons go, from its corner: as far from the left as from the top. */
+const BUTTONS = [19, 19] as const;
+
+/** The keys that do the same. */
+const keys = (h: H, theme: Theme, text: string) =>
+  h.row
+    .style({
+      h: 18,
+      px: 5,
+      flex_none: true,
+      rounded: 4,
+      bg: theme.hover,
+      text_size: 11,
+      line_height: "14px",
+      text_color: theme.muted,
+    })
+    .children(text);
+
+/** The pages and the payslips, by year. PDFs can be dropped on it. */
+export const sidebar = (h: H, theme: Theme, model: Model) => {
+  const row = (
+    key: string,
+    name: string,
+    selected: boolean,
+    message: Message,
+    options: {
+      readonly glyph?: string;
+      readonly value?: string;
+      readonly shortcut?: string;
+      readonly warning?: string;
+    } = {},
+  ) => {
+    const { glyph, shortcut, value = "", warning } = options;
+    const made = h.button
+      .key(key)
+      .label([name, warning ?? value].filter(Boolean).join(", "))
+      .on("click", message)
+      .hover({ bg: selected ? theme.selected : theme.hover })
+      .style({
+        flex: true,
+        flex_none: true,
+        items_center: true,
+        justify_between: true,
+        gap: 9,
+        h: 28,
+        pl: glyph === undefined ? 34 : 10,
+        pr: 10,
+        rounded: 6,
+        text_size: 13,
+        line_height: "18px",
+        ...(selected && { bg: theme.selected, font_medium: true }),
+      })
+      .children(
+        glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
+        h.row
+          .style({ flex_1: true, min_w: 0 })
+          .children(h.div.style({ min_w: 0, truncate: true }).children(name)),
+        warning !== undefined && icon(h, "triangle-alert", theme.down),
+        value !== "" &&
+          h.div.style({ ...small, flex_none: true, text_color: theme.muted }).children(value),
+        shortcut !== undefined && keys(h, theme, shortcut),
+      );
+    return warning === undefined ? made : made.tooltip(warning);
+  };
+  const toCheck = State.toCheck(model).rows.length;
+  const page = (
+    view: "overview" | "forecast" | "lines" | "settings",
+    name: string,
+    glyph: string,
+  ) =>
+    row(view, name, model.view === view, Message.ChoseView({ view }), {
+      glyph,
+      ...(view === "overview" &&
+        toCheck > 0 && {
+          value: `${toCheck}`,
+          warning: checkCount(toCheck),
+        }),
+    });
+  const shown = State.isMonthly(model.view) ? model.month : null;
+  const recap = model.view === "year" ? State.shownYear(model) : undefined;
+  const hides = model.hideAmounts ? "Mostra gli importi" : "Nascondi gli importi";
+
+  const month = (slip: Payslip, before: Payslip | undefined) => {
+    const again = before !== undefined && monthKey(before) === monthKey(slip);
+    const name = capital(monthOnly({ year: slip.year, month: slip.month }));
+    return row(
+      slip.key,
+      // Two employers in a month: the month once, and each with its name.
+      slip.tag === null ? name : again ? slip.tag : `${name} · ${slip.tag}`,
+      slip.key === shown,
+      Message.ChoseMonth({ key: slip.key }),
+      {
+        value: euroRounded(netOf(slip)),
+        ...(!slip.reconciles && { warning: "Le voci non tornano con il netto" }),
+      },
+    );
+  };
+  /** A row of the list, and what it is called to find it. */
+  const listed = <Element>(key: string, element: Element) => ({ key, element });
+  /** A year that opens its page, and its months under it. */
+  const year = (at: number) => {
+    const slips = model.payslips.filter((slip) => slip.year === at).toReversed();
+    const open = model.openYears.includes(at);
+    const here = recap === at || (!open && slips.some((slip) => slip.key === shown));
+    // One row to the eye: it lights up whole, and the arrow is a small button inside it.
+    const header = h.row
+      .key(`year-${at}`)
+      .hover({ bg: recap === at ? theme.selected : theme.hover })
+      .style({
+        flex_none: true,
+        mt: 14,
+        h: 28,
+        pl: 7,
+        rounded: 6,
+        ...(recap === at && { bg: theme.selected }),
+      })
+      .children(
+        h.button
+          .key("months")
+          .label(`${at}, ${open ? "nascondi i mesi" : "mostra i mesi"}`)
+          .on("click", Message.ToggledYear({ year: at }))
+          .hover({ bg: theme.selected })
+          .style({
+            flex: true,
+            flex_none: true,
+            items_center: true,
+            justify_center: true,
+            size: 21,
+            rounded: 5,
+          })
+          .children(icon(h, open ? "chevron-down" : "chevron-right", theme.muted)),
+        h.button
+          .key("page")
+          .label(`Il ${at}, ${euroRounded(sum(slips.map(netOf)))} netti`)
+          .on("click", Message.ChoseYear({ year: at }))
+          .style({
+            flex: true,
+            flex_1: true,
+            min_w: 0,
+            items_center: true,
+            justify_between: true,
+            pl: 6,
+            pr: 10,
+            h: 28,
+            ...small,
+            text_color: theme.muted,
+          })
+          .children(
+            h.div
+              .style({ text_size: 13, font_medium: true, ...(here && { text_color: theme.ink }) })
+              .children(String(at)),
+            h.div.children(euroRounded(sum(slips.map(netOf)))),
+          ),
+      );
+    return [
+      listed(`year-${at}`, header),
+      ...(open ? slips.map((slip, i) => listed(slip.key, month(slip, slips[i - 1]))) : []),
+    ];
+  };
+
+  const rows = [
+    listed("overview", page("overview", "Panoramica", "layout-dashboard")),
+    listed("forecast", page("forecast", "Previsione", "trending-up")),
+    listed("lines", page("lines", "Voci", "search")),
+    ...yearsOf(model.payslips).toReversed().flatMap(year),
+  ];
+  // The row to keep in sight: the payslip on screen, or its year while its months are
+  // hidden, or the page.
+  const find = (key: string) => rows.findIndex((known) => known.key === key);
+  const slip = model.payslips.find((known) => known.key === shown);
+  const at =
+    recap !== undefined
+      ? find(`year-${recap}`)
+      : slip === undefined
+        ? find(model.view)
+        : Math.max(find(slip.key), find(`year-${slip.year}`));
+
+  return h
+    .el("dropzone")
+    .prop("title", "Rilascia qui i PDF")
+    .prop("note", "Ogni busta paga va da sola nel suo mese")
+    .prop("accent", theme.net)
+    .prop("background", theme.sidebar)
+    .prop("muted", theme.muted)
+    .prop("style", { w: 232, flex: true, flex_col: true, flex_none: true, h_full: true })
+    .children(
+      // Level with the title of the page.
+      titlebar(h, { h: HEADER + 12, flex_none: true }).prop("buttons", BUTTONS),
+      // Its rows are its own children, so that it can bring into sight the one that the
+      // arrows, a chart or the command line choose.
+      h
+        .el("scroller")
+        .key("mesi")
+        .prop("shown", at < 0 ? null : { index: at, key: rows[at]?.key })
+        .prop("style", {
+          flex: true,
+          flex_col: true,
+          flex_1: true,
+          min_h: 0,
+          px: 8,
+          pb: 12,
+          gap: 1,
+        })
+        .children(rows.map(({ element }) => element)),
+      h.column.style({ px: 8, pt: 8, pb: 10, gap: 1, flex_none: true }).children(
+        row("add", "Aggiungi PDF…", false, Message.RequestedFiles(), {
+          glyph: "plus",
+          shortcut: "⌘ O",
+        }),
+        h.row.style({ gap: 2 }).children(
+          h.column
+            .style({ flex_1: true, min_w: 0 })
+            .children(page("settings", "Impostazioni", "settings")),
+          button(h, theme, hides, Message.ToggledAmounts(), { quiet: true })
+            .tooltip(hides)
+            .style({ w: 32, px: 0, rounded: 6, ...(model.hideAmounts && { bg: theme.selected }) })
+            .children(icon(h, model.hideAmounts ? "eye-off" : "eye", theme.muted)),
+        ),
+      ),
+    );
+};

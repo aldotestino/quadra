@@ -1,5 +1,7 @@
+import { Schema } from "effect";
 import type { Gpui } from "effect-gpui";
 import { Message } from "./Model.ts";
+import { receive } from "./Receive.ts";
 import type { Color, Theme } from "./Theme.ts";
 
 export type H = Gpui.H<Message>;
@@ -7,24 +9,16 @@ export type H = Gpui.H<Message>;
 export const small = { text_size: 12, line_height: "17px" } as const;
 
 /** The gaps between things, from the page's edge to the parts of a card. */
-export const space = { page: 28, cards: 20, card: 20, parts: 16, controls: 8 } as const;
+export const space = { page: 32, cards: 20, card: 20, parts: 16, controls: 8 } as const;
 
-export const card = (h: H, theme: Theme) =>
-  h.column.style({
-    bg: theme.card,
-    border: 1,
-    border_color: theme.line,
-    rounded: 12,
-    p: space.card,
-    gap: space.parts,
-    flex_none: true,
-  });
+/** A part of a page. The panel it is on is the only box. */
+export const card = (h: H) => h.column.style({ pb: 24, gap: space.parts, flex_none: true });
 
 export const heading = (h: H, theme: Theme, title: string, note: string) =>
   h.column
     .style({ gap: 3, min_w: 0 })
     .children(
-      h.div.style({ text_size: 15, line_height: "20px", font_semibold: true }).children(title),
+      h.div.style({ text_size: 14, line_height: "20px", font_semibold: true }).children(title),
       note !== "" && h.div.style({ ...small, text_color: theme.muted }).children(note),
     );
 
@@ -42,7 +36,7 @@ export const figure = (
     .style({ flex_1: true, min_w: 150, gap: 4, whitespace_nowrap: true })
     .children(
       h.div.style({ ...small, text_color: theme.muted }).children(name),
-      h.div.style({ text_size: 21, line_height: "28px", font_semibold: true }).children(value),
+      h.div.style({ text_size: 20, line_height: "28px", font_semibold: true }).children(value),
       h.div.style({ ...small, text_color: color }).children(note),
     );
 
@@ -64,13 +58,13 @@ export const button = (
     .on("click", message)
     .hover(options.primary ? { opacity: 0.88 } : { bg: theme.hover })
     .style({
-      h: 30,
+      h: 28,
       px: options.quiet ? 8 : 12,
       flex: true,
       flex_none: true,
       items_center: true,
       justify_center: true,
-      rounded: 8,
+      rounded: 7,
       ...(!options.quiet && {
         border: 1,
         border_color: options.primary ? theme.net : theme.line,
@@ -90,43 +84,117 @@ export const divider = (h: H, theme: Theme) =>
 export const icon = (h: H, name: string, color: Color) =>
   h.svg.path(`icons/${name}.svg`).style({ size: 15, flex_none: true, text_color: color });
 
-/** A row of choices, one of them selected. An icon takes the name's place. */
+/** The controls of a form are this wide, so that they make a column. */
+export const CONTROL = 200;
+
+/** What a control in a form looks like, whatever it is. */
+export const controlStyle = (theme: Theme) =>
+  ({
+    h: 32,
+    px: 10,
+    gap: 6,
+    rounded: 7,
+    border: 1,
+    border_color: theme.line,
+    bg: theme.hover,
+  }) as const;
+
+/** One choice of several, in a menu. */
+export const picker = (
+  h: H,
+  theme: Theme,
+  name: string,
+  choices: ReadonlyArray<{
+    readonly name: string;
+    readonly selected: boolean;
+    readonly message: Message;
+  }>,
+  /** What it says when none of them is the one. */
+  otherwise = "",
+  /** In a page's toolbar it is lower, and only as wide as it needs. */
+  size: { readonly w: number; readonly h: number } = { w: CONTROL, h: 32 },
+) =>
+  h
+    .el("select")
+    .prop("label", name)
+    .prop(
+      "options",
+      choices.map((choice) => ({ name: choice.name, selected: choice.selected })),
+    )
+    .prop("background", theme.hover)
+    .prop("hover", theme.selected)
+    .prop("color", theme.ink)
+    .prop("style", { ...controlStyle(theme), ...size })
+    .on(
+      "choose",
+      receive(
+        Schema.Number,
+        (index) =>
+          choices[index]?.message ?? Message.FailedEvent({ error: `Scelta ${index} sconosciuta` }),
+      ),
+    )
+    .children(
+      h.row
+        .style({ flex_1: true, min_w: 0, justify_between: true, gap: 8, text_size: 13 })
+        .children(
+          h.div
+            .style({ min_w: 0, truncate: true })
+            .children(choices.find((choice) => choice.selected)?.name ?? otherwise),
+          icon(h, "chevrons-up-down", theme.muted),
+        ),
+    );
+
+/** A row of choices, one of them selected. An icon takes the name's place, a glyph goes
+ * before it. */
 export const segments = (
   h: H,
   theme: Theme,
   choices: ReadonlyArray<{
     readonly name: string;
     readonly icon?: string;
+    readonly glyph?: string;
     readonly tooltip?: string;
     readonly selected: boolean;
     readonly message: Message;
   }>,
 ) =>
-  h.row.style({ bg: theme.hover, rounded: 8, p: 2, gap: 2, flex_none: true }).children(
-    choices.map((choice) => {
-      const segment = h.button
-        .key(choice.name)
-        .label(choice.name)
-        .on("click", choice.message)
-        .style({
-          px: choice.icon === undefined ? 12 : 8,
-          h: 26,
-          flex: true,
-          items_center: true,
-          rounded: 6,
-          text_size: 13,
-          whitespace_nowrap: true,
-          text_color: choice.selected ? theme.ink : theme.muted,
-          ...(choice.selected && { bg: theme.raised, font_medium: true }),
-        })
-        .children(
-          choice.icon === undefined
-            ? choice.name
-            : icon(h, choice.icon, choice.selected ? theme.ink : theme.muted),
-        );
-      return choice.tooltip === undefined ? segment : segment.tooltip(choice.tooltip);
-    }),
-  );
+  h.row
+    .style({
+      rounded: 8,
+      gap: 2,
+      flex_none: true,
+    })
+    .children(
+      choices.map((choice) => {
+        const segment = h.button
+          .key(choice.name)
+          .label(choice.name)
+          .on("click", choice.message)
+          .style({
+            px: choice.icon === undefined ? 10 : 8,
+            h: 26,
+            flex: true,
+            items_center: true,
+            gap: 6,
+            rounded: 6,
+            text_size: 13,
+            whitespace_nowrap: true,
+            text_color: choice.selected ? theme.ink : theme.muted,
+            ...(choice.selected && {
+              bg: theme.selected,
+              font_medium: true,
+            }),
+          })
+          .children(
+            choice.glyph !== undefined &&
+              icon(h, choice.glyph, choice.selected ? theme.ink : theme.muted),
+            choice.icon === undefined
+              ? choice.name
+              : icon(h, choice.icon, choice.selected ? theme.ink : theme.muted),
+          );
+        return choice.tooltip === undefined ? segment : segment.tooltip(choice.tooltip);
+      }),
+    );
 
 export const swatch = (h: H, color: Color) =>
   h.div.style({ size: 8, rounded_full: true, bg: color, flex_none: true });

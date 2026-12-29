@@ -244,13 +244,14 @@ A click on a year in the sidebar opens the year on one page: its net, gross and 
 same diagram for all its payslips, what happened and the months side by side
 (`src/domain/Recap.ts`). The arrow beside the year shows and hides its months.
 
-"Panoramica" starts with four figures: the latest payslip's net and gross, the year's net
-so far against the same months of the year before, and the net of the payslip that should
-come next, as "Previsione" works it out from the payslips. The last two open the year's
-page and "Previsione". There is no next payslip after a job's last one.
+"Panoramica" starts with the latest payslip's net, against the one before it. Beside it are
+its gross and what was taken from it, the year's net so far, and the net of the payslip that
+should come next, as "Previsione" works it out from the payslips. The last two open the
+year's page and "Previsione". There is no next payslip after a job's last one.
 
 The main chart of "Panoramica" is in euros or, with "%", in shares of what each payslip is
-made of. Above it are the changes that the year's page tells: a new job, a raise, the
+made of. The amounts above it are its legend, and a click on one draws it alone. A menu
+chooses the months: all of them, the last 12, or a year. Above the columns are the changes that the year's page tells: a new job, a raise, the
 pension fund. A job that ends as another one starts is one change, with the new job's name.
 
 - The figures are compared with the same months of the year before, when it has them all.
@@ -268,7 +269,11 @@ someone who has long worked there, with the same salary, the same net or at the 
 for the company. Holidays, refunds and the tax return aren't in it.
 
 It works the other way too. Type the net of an average month, and the yearly salary becomes
-the lowest one that gives it, to the euro (`salaryGiving` in `src/domain/Forecast.ts`). The
+the lowest one that gives it, to the euro. Type what the company spends in 12 months, and it
+becomes the one that costs as much (`salaryGiving` and `salaryCosting` in
+`src/domain/Forecast.ts`). In a field with a number `↑` and `↓` change it: the salary and the
+cost by 1.000 €, the net by 100 €, the pension fund's share by 1%, and with `⌥` by a tenth of
+that (`native/src/stepper.rs`). The
 app also says how much of 1.000 € more a year is left as net, and how much of it goes to the
 pension fund.
 
