@@ -86,7 +86,13 @@ const list = (h: H, theme: Theme, model: Model) => {
     h
       .el("scroller")
       .key("voci-di-tutte")
-      .prop("shown", chosen === undefined || at < 0 ? null : { index: at, key: chosen.key })
+      // A search can leave the same line somewhere else, which is worth going to.
+      .prop(
+        "shown",
+        chosen === undefined || at < 0
+          ? null
+          : { index: at, key: [chosen.key, model.lines.search] },
+      )
       .prop("style", {
         flex: true,
         flex_col: true,

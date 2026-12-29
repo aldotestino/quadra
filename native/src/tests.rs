@@ -544,7 +544,12 @@ fn a_list_brings_the_chosen_row_into_sight(cx: &mut TestAppContext) {
     cx.simulate_click(bottom, Modifiers::default());
     events.next("click");
 
-    // Scrolled away by hand, it stays away while the same row is asked for.
+    // The same thing at another place, as when rows are added above it, moves nothing.
+    apply(cx, json!({ "index": 0, "key": "a" }));
+    cx.simulate_click(bottom, Modifiers::default());
+    events.next("click");
+
+    // Scrolled away by hand, it stays away while the same thing is asked for.
     let delta = ScrollDelta::Pixels(point(px(0.), px(400.)));
     cx.simulate_event(ScrollEvent { position: top, delta, ..Default::default() });
     cx.run_until_parked();
@@ -552,7 +557,7 @@ fn a_list_brings_the_chosen_row_into_sight(cx: &mut TestAppContext) {
     cx.simulate_click(top, Modifiers::default());
     events.next("mouse_down");
 
-    // The same place for another row is worth going to again.
+    // Something else at the same place is worth going to.
     apply(cx, json!({ "index": 8, "key": "b" }));
     cx.simulate_click(bottom, Modifiers::default());
     events.next("click");
