@@ -1,8 +1,8 @@
 import { grossOf, measure, monthsOf, netOf, total } from "./Analysis.ts";
 import { COUNTRIES } from "./Countries.ts";
-import { euro, euroRounded, fromTo, percent } from "./Format.ts";
+import { euro, euroRounded, euroSigned, fromTo, MONTHS, months, percent } from "./Format.ts";
 import { toFund } from "./Funds.ts";
-import { monthsIn, type Payslip, sameEmployer, sum } from "./Payslip.ts";
+import { monthsIn, type Payslip, round, sameEmployer, sum } from "./Payslip.ts";
 
 // A year on one page: what came in and where it went, against the year before, and what
 // happened along the way.
@@ -169,4 +169,24 @@ export const recap = (all: ReadonlyArray<Payslip>, year: number): Recap | undefi
     range: rangeOf(payslips),
     moments: moments(all).filter(({ slip }) => slip.year === year),
   };
+};
+
+/** How a year so far compares with the one before, or with the same months of it while
+ * the year isn't over: `+1.200,00 € su gen–nov 2025`. Without them, how long the year has
+ * been. It has to fit under a figure, so it's short. */
+export const yearSoFar = ({ before: last, months: count, net, payslips, year }: Recap) => {
+  if (last === undefined) return { note: `in ${months(count)}`, effect: 0 };
+  const effect = round(net - last.net);
+  const latest = Math.max(...payslips.map((slip) => slip.month));
+  const short = (month: number) => (MONTHS[month - 1] ?? "").slice(0, 3);
+  const than =
+    count === 12
+      ? `sul ${year - 1}`
+      : count === 1
+        ? `su ${MONTHS[latest - 1]} ${year - 1}`
+        : // Every month from January, as in a year that is going on.
+          latest === count
+          ? `su ${short(1)}–${short(latest)} ${year - 1}`
+          : `su ${count} mesi del ${year - 1}`;
+  return { note: `${euroSigned(effect)} ${than}`, effect };
 };

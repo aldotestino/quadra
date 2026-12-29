@@ -18,10 +18,20 @@ struct Glance: Decodable {
             return names.indices.contains(number - 1) ? String(names[number - 1]) : ""
         }
     }
+    struct Figure: Decodable {
+        let title: String
+        let net: String
+        let note: String
+        /// Null when there's nothing to compare it with, or no difference.
+        let up: Bool?
+    }
     let month: String
     let net: String
     let change: Change?
     let bars: [Bar]
+    /// Missing until an app that knows them writes the file again.
+    let year: Figure?
+    let next: Figure?
 
     /// For the widget gallery, before there are payslips.
     static let sample = Glance(
@@ -30,7 +40,9 @@ struct Glance: Decodable {
         change: Change(text: "+45,00 € su novembre", up: true),
         bars: (1...12).map { month in
             Bar(month: String(format: "2026-%02d", month), net: [1720, 1720, 1745, 1745, 1760, 1905, 2090, 1760, 1780, 1805, 1805, 1850][month - 1])
-        }
+        },
+        year: Figure(title: "Netto del 2026", net: "21.970,00 €", note: "+840,00 € sul 2025", up: true),
+        next: Figure(title: "Previsto: gennaio 2027", net: "1.870 €", note: "+20 € su dicembre", up: true)
     )
 }
 
@@ -85,6 +97,75 @@ struct Bars: View {
     }
 }
 
+struct Empty: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(text).font(.system(size: 11)).foregroundStyle(Palette.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A figure, with what it is above and how it compares below.
+struct FigureView: View {
+    let figure: Glance.Figure
+    let size: CGFloat
+
+    private var tone: Color {
+        figure.up.map { $0 ? Palette.up : Palette.down } ?? Palette.muted
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(figure.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
+            Text(figure.net)
+                .font(.system(size: size, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Palette.ink)
+                .privacySensitive()
+            Text(figure.note).font(.system(size: 11, weight: .medium)).foregroundStyle(tone).privacySensitive()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The year so far, and the payslip that should come next.
+struct YearView: View {
+    let glance: Glance?
+    let wide: Bool
+
+    var body: some View {
+        if let glance, let year = glance.year {
+            if wide {
+                HStack(alignment: .top, spacing: 20) {
+                    FigureView(figure: year, size: 24)
+                    if let next = glance.next {
+                        FigureView(figure: next, size: 24)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    FigureView(figure: year, size: 22)
+                    Spacer(minLength: 8)
+                    if let next = glance.next {
+                        FigureView(figure: next, size: 17)
+                    }
+                }
+            }
+        } else if glance != nil {
+            Empty(title: "Manca l'anno", text: "Apri Buste Paga per aggiornare il widget.")
+        } else {
+            Empty(title: "Nessuna busta paga", text: "Apri Buste Paga per aggiungerne una.")
+        }
+    }
+}
+
 struct GlanceView: View {
     let glance: Glance?
     let wide: Bool
@@ -109,11 +190,7 @@ struct GlanceView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Nessuna busta paga").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("Apri Buste Paga per aggiungerne una.").font(.system(size: 11)).foregroundStyle(Palette.muted)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            Empty(title: "Nessuna busta paga", text: "Apri Buste Paga per aggiungerne una.")
         }
     }
 

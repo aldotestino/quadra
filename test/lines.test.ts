@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read } from "../src/domain/Analysis.ts";
-import { byMonth, folded, kindsOf, linesOf, search } from "../src/domain/Lines.ts";
+import { linesFound } from "../src/cli/Output.ts";
+import { byMonth, kindsOf, linesOf } from "../src/domain/Lines.ts";
+import { folded, search } from "../src/domain/Search.ts";
 import type { Category, Item, Payslip } from "../src/domain/Payslip.ts";
 import { simple } from "./fixtures.ts";
 
@@ -65,6 +67,26 @@ describe("the lines of all the payslips", () => {
       ["2026-02", 1, -92],
       ["2026-03", 1, -91],
     ]);
+  });
+
+  test("come out of the command as the app lists them, by kind", () => {
+    expect(linesFound(all, "arrotond")).toEqual([
+      {
+        label: "Arrotondamento",
+        category: "other",
+        kind: "Altro",
+        codes: [],
+        total: 0.3,
+        // Two in the same payslip.
+        payslips: [{ month: "2026-02", amount: 0.3 }],
+      },
+    ]);
+    expect(linesFound(all, "conguaglio").map(({ category }) => category)).toEqual([
+      "yearEnd",
+      "local",
+    ]);
+    expect(linesFound(all, "").length).toBe(lines.length);
+    expect(linesFound(all, "nessuna")).toEqual([]);
   });
 
   test("count a payslip once when it has a line twice", () => {

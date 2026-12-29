@@ -1,6 +1,8 @@
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
+  // Plain React, without Effect. Its own type check covers it.
+  ignorePatterns: ["raycast/**"],
   plugins: [
     "effecttsgo",
     "react",

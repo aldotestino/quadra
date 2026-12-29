@@ -174,14 +174,43 @@ automatic sync, turns them off. A payslip with a different PDF waits for a yes i
 macOS asks once to allow notifications, and lists the check in System Settings → General →
 Login Items. Before deleting the app, turn the automatic sync off, or that check stays there.
 
-## Widget
+## Widgets
 
-"Ultima busta paga" shows the latest net, how it changed and the last months, in a small and
-a medium size. It needs macOS 14: right-click the desktop, choose Edit Widgets and look for
-Buste Paga. The app and the command write what it shows in
-`~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved in Finder while the app
-is closed only counts once it's opened. While the app [hides the figures](#hiding-the-figures)
-the widget has dots too, and its columns.
+"Ultima busta paga" shows the latest net, how it changed and the last months. "Quest'anno" shows
+the net of the latest payslip's year so far, against the same months of the year before, and
+the net that "Previsione" expects next. Both have a small and a medium size, and need macOS 14:
+right-click the desktop, choose Edit Widgets and look for Buste Paga. The app and the command
+write what they show in `~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved
+in Finder while the app is closed only counts once it's opened. While the app
+[hides the figures](#hiding-the-figures) both widgets have dots too, and the first one its
+columns.
+
+## Raycast
+
+`raycast` is an extension for [Raycast](https://www.raycast.com), which isn't in its store. It
+needs the app in Applications, from the same version or later. To install it:
+
+```bash
+cd raycast
+bun install
+bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay there
+```
+
+- "Cerca buste paga": every payslip with its lines, its PDF and why the net changed.
+- "Cerca voci": a line in all the payslips, found with the same words as on "Voci".
+- "Aggiungi buste paga": adds the PDFs selected in Finder, or others. A payslip with a
+  different PDF is only replaced after a yes.
+- "Sincronizza con Deel": the same as `buste-paga sync`.
+- "Buste Paga nella barra dei menu": the latest net, the year's, the next one and what to check.
+  It starts the first time it's run. The menu bar only has an icon, because a shared screen
+  shows it: the amounts are in its menu.
+- Two widgets, which Raycast's "Manage Widgets" adds: "Buste Paga" has the same three figures,
+  and "Netto degli ultimi mesi" draws the last 12 months, with a dashed line for their average.
+  Their amounts are there each time Raycast opens.
+
+All of it runs the `buste-paga` command, whose place can change in the extension's settings.
+macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to
+show it at once the next time.
 
 ## Keys
 
@@ -273,10 +302,12 @@ Every year, update:
 ## Command line and MCP
 
 ```bash
+buste-paga overview                      # latest net, year so far, next payslip, what to check
 buste-paga list                          # every month
 buste-paga show 2026-12                  # every line of a payslip
 buste-paga show 2026-12-2                # the month's second payslip
 buste-paga compare 2026-12 --with 2025-12
+buste-paga lines irpef                   # a line in all the payslips, searched as on "Voci"
 buste-paga years                         # every year's totals
 buste-paga years 2026                    # one year, by employer
 buste-paga fund                          # pension fund against the deductible limit
@@ -299,7 +330,8 @@ part of the net, such as what the employer gives to a pension fund, says so in i
 column. Text that a spreadsheet would run as a formula gets a `'` in front. `--out` never
 writes over a file that is already there.
 
-Most commands take `--json`. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
+Most commands take `--json`. With it, `add` and `sync` say in `waiting` which months have a
+different PDF, that only `--replace` changes. `--only 2026-12` keeps it to that month. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
 (`native/src/agents.rs`). An assistant connected to it sees the
 payslips it asks for, so they reach that assistant's provider.
 
@@ -308,8 +340,10 @@ payslips it asks for, so they reach that assistant's provider.
 - `src/domain`: the parser and every calculation. The app and the command share it.
 - `src/app`: the window. `State.ts` holds the logic, the rest draws it.
 - `src/cli`: the command and the MCP server.
-- `src/domain/News.ts`: what the widget and the notifications say.
-- `native/widget`: the widget, in Swift. `scripts/bundle.sh` builds it, so it isn't there with
+- `src/domain/News.ts`: what the widgets, the notifications and `overview` say.
+- `raycast`: the Raycast extension, with its own packages. It takes types from the app's code,
+  and the few files that import nothing else, such as `src/domain/Search.ts`.
+- `native/widget`: the widgets, in Swift. `scripts/bundle.sh` builds them, so they aren't there with
   `bun run dev`, like the notifications.
 - `plugins`: readers for other payslips, tested in `test/italy.test.ts`.
 - `skills`: what an AI assistant needs to make a plugin.

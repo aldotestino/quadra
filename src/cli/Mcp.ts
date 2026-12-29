@@ -2,13 +2,17 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
+import { Overview, overview } from "../domain/News.ts";
 import { Category } from "../domain/Payslip.ts";
-import { summarize, Summary } from "./Output.ts";
+import { Line, linesFound, Placed, summarize, Summary } from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
 
 const Month = Schema.String.annotate({
   description:
     "A month, written YYYY-MM. When it has payslips from more than one employer, the others are YYYY-MM-2 and so on, as list_payslips says",
+});
+const Only = Schema.Array(Schema.String).annotate({
+  description: "With `replace`, the months whose PDF can be replaced, as `waiting` has them",
 });
 const Failure = Schema.Struct({ message: Schema.String });
 
@@ -39,6 +43,19 @@ const tools = Toolkit.make(
       payslips: Schema.Array(Summary),
       problems: Schema.Array(Schema.String),
     }),
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("get_overview", {
+    description:
+      "Returns the latest payslip's net, the year's net so far against the same months of the year before, the net that the forecast expects of the next payslip, and what needs attention. `next` is null after a job's last payslip, or when the payslips don't tell the salary. Notes are in Italian.",
+    success: Overview,
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("search_lines", {
+    description:
+      "Looks for a line in all the payslips, such as a tax, a bonus or a refund. Returns what each one comes to in all of them and its amount in each payslip that has it. Every word has to be in the line's name, at the start of its code or in what its kind is called in Italian, without capitals or accents. Lines are named in the payslips' language. Without words, returns every line, which is long.",
+    parameters: Schema.Struct({ words: Schema.optionalKey(Schema.String) }),
+    success: Schema.Struct({ lines: Schema.Array(Line) }),
     failure: Failure,
   }).annotateMerge(reads),
   Tool.make("get_payslip", {
@@ -77,29 +94,23 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("add_payslips", {
     description:
-      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash.",
+      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
     parameters: Schema.Struct({
       paths: Schema.NonEmptyArray(Schema.String).annotate({ description: "Absolute paths" }),
       replace: Schema.optionalKey(Schema.Boolean),
+      only: Schema.optionalKey(Only),
     }),
-    success: Schema.Struct({
-      added: Schema.Array(Schema.String),
-      replaced: Schema.Array(Schema.String),
-      messages: Schema.Array(Schema.String),
-      problems: Schema.Array(Schema.String),
-    }),
+    success: Placed,
     failure: Failure,
   }).annotate(Tool.OpenWorld, false),
   Tool.make("sync_from_deel", {
     description:
-      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash.",
-    parameters: Schema.Struct({ replace: Schema.optionalKey(Schema.Boolean) }),
-    success: Schema.Struct({
-      added: Schema.Array(Schema.String),
-      replaced: Schema.Array(Schema.String),
-      messages: Schema.Array(Schema.String),
-      problems: Schema.Array(Schema.String),
+      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
+    parameters: Schema.Struct({
+      replace: Schema.optionalKey(Schema.Boolean),
+      only: Schema.optionalKey(Only),
     }),
+    success: Placed,
     failure: Failure,
   }),
   Tool.make("show_in_app", {
@@ -136,6 +147,12 @@ const handlers = tools.toLayer(
           Effect.map((library) => ({ ...library, payslips: library.payslips.map(summarize) })),
           failure,
         ),
+      get_overview: () => payslips.library.pipe(Effect.map(overview), failure),
+      search_lines: ({ words }) =>
+        payslips.library.pipe(
+          Effect.map((library) => ({ lines: linesFound(library.payslips, words ?? "") })),
+          failure,
+        ),
       get_payslip: ({ month }) =>
         payslips.month(optional(month)).pipe(
           Effect.map((slip) => ({
@@ -159,8 +176,10 @@ const handlers = tools.toLayer(
           failure,
         ),
       get_fund_status: ({ year }) => payslips.fund(optional(year)).pipe(failure),
-      add_payslips: ({ paths, replace }) => payslips.add(paths, replace ?? false).pipe(failure),
-      sync_from_deel: ({ replace }) => payslips.sync(replace ?? false).pipe(failure),
+      add_payslips: ({ only, paths, replace }) =>
+        payslips.add(paths, replace === true && only ? only : (replace ?? false)).pipe(failure),
+      sync_from_deel: ({ only, replace }) =>
+        payslips.sync(replace === true && only ? only : (replace ?? false)).pipe(failure),
       show_in_app: (request) => payslips.control({ type: "show", ...request }, true).pipe(failure),
       get_app_status: () => payslips.control({ type: "status" }, false).pipe(failure),
     };

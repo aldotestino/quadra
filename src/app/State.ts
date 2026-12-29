@@ -15,7 +15,7 @@ import {
 import { csvFile, lineRows } from "../domain/Export.ts";
 import { euro, monthName, monthTitle, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
-import { kindsOf, linesOf, search } from "../domain/Lines.ts";
+import { find } from "../domain/Lines.ts";
 import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
@@ -92,10 +92,7 @@ export const select = (model: Model, key: string): Model => {
  * list has them, and the one whose story is told. That is the chosen one while the search
  * leaves it, else the first. */
 export const shownLines = (model: Model) => {
-  const kinds = kindsOf(model.payslips);
-  const all = linesOf(model.payslips);
-  const found = search(all, model.lines.search, Object.fromEntries(kinds));
-  const listed = kinds.flatMap(([category]) => found.filter((line) => line.category === category));
+  const { all, kinds, listed } = find(model.payslips, model.lines.search);
   const chosen = listed.find((line) => line.key === model.lines.chosen) ?? listed[0];
   return { kinds, all, listed, chosen };
 };
