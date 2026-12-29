@@ -118,6 +118,9 @@ code and in what its kind is called, without capitals or accents: "irpef", "z00"
 many payslips, the first and the last time, and its amount month by month. A click on a
 month, or on a payslip under it, opens that payslip's PDF on the line.
 
+`↑` and `↓` go through the list, which scrolls to keep the chosen line in sight
+(`native/src/scroller.rs`). So does a search that leaves the line in another place.
+
 "Esporta CSV…" saves every line of every payslip for a spreadsheet, whatever the field
 leaves in the list. It's the file that `buste-paga export --out` writes.
 

@@ -51,7 +51,7 @@ const row = (h: H, theme: Theme, line: Line, selected: boolean) =>
 
 /** What to look for, and the lines that have it, by kind. */
 const list = (h: H, theme: Theme, model: Model) => {
-  const { all, chosen, kinds, listed } = State.shownLines(model);
+  const { all, at, chosen, listed, rows } = State.shownLines(model);
   const found =
     listed.length === 0
       ? "Nessuna voce con queste parole."
@@ -81,42 +81,42 @@ const list = (h: H, theme: Theme, model: Model) => {
         ),
       h.div.style({ ...small, px: 2, text_color: theme.muted }).children(found),
     ),
-    h.column
-      .id("voci-di-tutte")
-      .style({
+    // One list with the kinds' names among the lines, so that it can bring the chosen
+    // line into sight when the arrows, or a search, take it out of it.
+    h
+      .el("scroller")
+      .key("voci-di-tutte")
+      .prop("shown", chosen === undefined || at < 0 ? null : { index: at, key: chosen.key })
+      .prop("style", {
+        flex: true,
+        flex_col: true,
         flex_1: true,
         min_h: 0,
-        overflow_y_scroll: true,
         px: space.page - 12,
         pb: space.parts,
-        gap: space.parts,
       })
       .children(
-        kinds.map(([category, name]) => {
-          const lines = listed.filter((line) => line.category === category);
-          return (
-            lines.length > 0 &&
-            h.column
-              .key(category)
-              .style({ flex_none: true })
-              .children(
-                h.row
-                  .style({
-                    px: 12,
-                    pb: 4,
-                    gap: 8,
-                    ...small,
-                    text_color: theme.muted,
-                    font_medium: true,
-                  })
-                  .children(
-                    groupDot(h, theme, category),
-                    h.div.style({ flex_1: true, min_w: 0 }).children(name),
-                  ),
-                ...lines.map((line) => row(h, theme, line, line === chosen)),
-              )
-          );
-        }),
+        rows.map((line, i) =>
+          "kind" in line
+            ? h.row
+                .key(`kind ${line.kind}`)
+                .style({
+                  flex_none: true,
+                  px: 12,
+                  pb: 4,
+                  // The room between a kind and the one before it.
+                  mt: i === 0 ? 0 : space.parts,
+                  gap: 8,
+                  ...small,
+                  text_color: theme.muted,
+                  font_medium: true,
+                })
+                .children(
+                  groupDot(h, theme, line.kind),
+                  h.div.style({ flex_1: true, min_w: 0 }).children(line.name),
+                )
+            : row(h, theme, line, line === chosen),
+        ),
       ),
   );
 };
