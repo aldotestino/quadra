@@ -23,6 +23,8 @@ export class Exists extends Schema.TaggedError<Exists, { readonly brand: unique 
   },
 ) {}
 
+const NO_FILES: Extraction = { documents: [], unreadable: [] };
+
 /** Which PDFs may be replaced: none, all, or only the ones of these months. */
 export type Replace = boolean | ReadonlyArray<string>;
 
@@ -168,7 +170,19 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       paths: ReadonlyArray<string>,
       replace: Replace,
     ) {
-      return yield* place(yield* native.extract(paths), replace);
+      // A path that leads nowhere isn't a PDF that can't be read, and says so.
+      const there = yield* Effect.forEach(paths, (file) => fs.exists(file));
+      const found = paths.filter((_, i) => there[i] === true);
+      const gone = paths
+        .filter((_, i) => there[i] !== true)
+        .map((file) => `${path.basename(file)}: il file non c'è.`);
+      const files = found.length === 0 ? NO_FILES : yield* native.extract(found);
+      const placed = yield* place(files, replace);
+      return {
+        ...placed,
+        notes: [...gone, ...placed.notes],
+        messages: [...placed.messages, ...gone],
+      };
     });
 
     /** Downloads what is new or different on Deel and adds it. */

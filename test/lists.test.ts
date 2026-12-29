@@ -15,10 +15,16 @@ const loaded = State.loaded(initial, {
 describe("the sidebar's list", () => {
   const months = (model: Model) => listOf(model, "mesi");
 
-  test("keeps the page that is on screen in sight", () => {
+  test("goes to its top for any of the pages, which are seen together", () => {
     expect(months(loaded).shown).toEqual({ index: 0, key: "overview" });
-    expect(months(State.visit(loaded, "forecast")).shown).toEqual({ index: 1, key: "forecast" });
-    expect(months(State.visit(loaded, "lines")).shown).toEqual({ index: 2, key: "lines" });
+    // The first row, or "Panoramica" would stay just out of sight after a month far down.
+    // The name still tells one page from another, so the list goes there each time.
+    expect(months(State.visit(loaded, "forecast")).shown).toEqual({ index: 0, key: "forecast" });
+    expect(months(State.visit(loaded, "lines")).shown).toEqual({ index: 0, key: "lines" });
+    expect(months(State.visit(State.select(loaded, "2025-10"), "lines")).shown).toEqual({
+      index: 0,
+      key: "lines",
+    });
     // The settings are under the list, not in it.
     expect(months(State.visit(loaded, "settings")).shown).toBeNull();
   });
