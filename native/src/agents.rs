@@ -1,4 +1,4 @@
-//! Connects AI assistants on this Mac to the MCP server, each through its own
+//! Connects AI assistants on this computer to the MCP server, each through its own
 //! command, so that its settings stay in the shape it expects.
 
 use std::{
@@ -9,7 +9,10 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::deel::{find, run, search_path};
+use crate::{
+    deel::{find, run, search_path},
+    system,
+};
 
 const NAME: &str = "buste-paga";
 
@@ -20,6 +23,11 @@ struct Agent {
     files: &'static [&'static str],
 }
 
+#[cfg(target_os = "macos")]
+const VS_CODE: &str = "Library/Application Support/Code/User/mcp.json";
+#[cfg(windows)]
+const VS_CODE: &str = "AppData/Roaming/Code/User/mcp.json";
+
 const AGENTS: [Agent; 4] = [
     Agent { id: "claude", program: "claude", files: &[".claude.json"] },
     Agent { id: "codex", program: "codex", files: &[".codex/config.toml"] },
@@ -28,7 +36,7 @@ const AGENTS: [Agent; 4] = [
         program: "opencode",
         files: &[".config/opencode/opencode.json", ".config/opencode/opencode.jsonc"],
     },
-    Agent { id: "vscode", program: "code", files: &["Library/Application Support/Code/User/mcp.json"] },
+    Agent { id: "vscode", program: "code", files: &[VS_CODE] },
 ];
 
 impl Agent {
@@ -56,12 +64,23 @@ impl Agent {
 }
 
 /// The command inside the app. Assistants may not search `~/.local/bin`.
-fn server() -> PathBuf {
+pub fn server() -> PathBuf {
     std::env::current_exe()
         .ok()
-        .map(|program| program.with_file_name(NAME))
+        .map(|program| program.with_file_name(system::program(NAME)))
         .filter(|program| program.is_file())
-        .unwrap_or_else(|| "/Applications/Buste Paga.app/Contents/MacOS/buste-paga".into())
+        .unwrap_or_else(installed)
+}
+
+/// Where it is once the app is installed, for a build that doesn't have it.
+#[cfg(target_os = "macos")]
+fn installed() -> PathBuf {
+    "/Applications/Buste Paga.app/Contents/MacOS/buste-paga".into()
+}
+#[cfg(windows)]
+fn installed() -> PathBuf {
+    // `data` is the folder with the settings, and programs are in the one beside it.
+    system::data().with_file_name("Programs").join("Buste Paga").join(system::program(NAME))
 }
 
 /// Which of `installed` are connected, given their settings in `home`.
@@ -73,7 +92,7 @@ pub fn connections(home: &Path, installed: impl Fn(&str) -> bool) -> Value {
         .collect()
 }
 
-/// The assistants installed on this Mac, and whether they are connected.
+/// The assistants installed on this computer, and whether they are connected.
 pub fn status() -> Value {
     let path = search_path();
     connections(&std::env::home_dir().unwrap_or_default(), |program| find(&path, program).is_some())

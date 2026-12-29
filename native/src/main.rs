@@ -1,9 +1,13 @@
 //! Buste Paga's native side: the effect-gpui host with a payslip folder, a
 //! PDF page and a title bar added to it, plus the commands the `buste-paga` CLI runs.
 
+// No console opens with the window. A build for development keeps it, for its messages.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agents;
 mod area;
 mod control;
+#[cfg_attr(windows, path = "windows/daily.rs")]
 mod daily;
 mod dashes;
 mod deel;
@@ -12,6 +16,7 @@ mod field;
 mod hint;
 mod library;
 mod menu;
+#[cfg_attr(windows, path = "windows/news.rs")]
 mod news;
 mod pdf;
 mod plugins;
@@ -20,6 +25,7 @@ mod scroller;
 mod select;
 mod settings;
 mod stepper;
+mod system;
 #[cfg(test)]
 mod tests;
 mod titlebar;
@@ -29,8 +35,6 @@ mod widget;
 
 use std::path::{Path, PathBuf};
 
-use objc2::msg_send;
-use objc2_foundation::{NSBundle, ns_string};
 use serde_json::{Value, json};
 
 /// `extract [--plugin <js> | --whole] <pdf or folder>...`: prints what each PDF contains, as
@@ -154,12 +158,23 @@ fn widget(arguments: &[String]) -> Result<(), String> {
 /// PDFKit makes macOS treat this process as the app, with its icon in the Dock.
 /// Says it's a background process instead, which only works before PDFKit starts.
 /// `LSUIElement` in Info.plist would do it too, but then the window opens behind the others.
+#[cfg(target_os = "macos")]
 fn stay_out_of_the_dock() {
+    use objc2::msg_send;
+    use objc2_foundation::{NSBundle, ns_string};
+
     let Some(info) = NSBundle::mainBundle().infoDictionary() else { return };
     // The bundle's own dictionary, which is mutable whatever its type says.
     unsafe {
         let _: () = msg_send![&*info, setObject: ns_string!("1"), forKey: ns_string!("LSBackgroundOnly")];
     }
+}
+
+/// `launch`: opens the window. It doesn't get this command's output, so whoever reads that
+/// doesn't wait for the window to close.
+#[cfg(windows)]
+fn launch() -> Result<(), String> {
+    system::open(&std::env::current_exe().map_err(|error| error.to_string())?.to_string_lossy())
 }
 
 fn main() {
@@ -176,16 +191,29 @@ fn main() {
         Some("notify") => Some(|arguments| news::send(&parse(arguments)?)),
         Some("widget") => Some(widget),
         Some("background") => Some(|_| daily::check()),
+        // Mac's `open` finds the app by its ID.
+        #[cfg(windows)]
+        Some("launch") => Some(|_| launch()),
         _ => None,
     };
     let result = match command {
         Some(command) => {
+            #[cfg(target_os = "macos")]
             stay_out_of_the_dock();
             command(&arguments[1..])
         }
         None => {
             // Before the app starts, or it would miss the click that opened it.
+            #[cfg(target_os = "macos")]
             news::listen();
+            #[cfg(windows)]
+            let arguments = {
+                if news::answer(&arguments) {
+                    return;
+                }
+                // The host doesn't know about a notification's link.
+                if arguments.first().is_some_and(|link| news::about(link).is_some()) { Vec::new() } else { arguments }
+            };
             effect_gpui::Host::new()
                 .element("library", library::element)
                 .element("pdf", viewer::element)

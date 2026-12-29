@@ -5,7 +5,6 @@ use std::{
     collections::BTreeSet,
     ffi::{OsStr, OsString},
     io::{Read, Write},
-    os::unix::{fs::DirBuilderExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -18,7 +17,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::{library, pdf, settings};
+use crate::{library, pdf, settings, system};
 
 /// Deel allows 5 requests a second, shared by the whole organization.
 const AT_ONCE: usize = 3;
@@ -81,12 +80,10 @@ impl Failure {
 /// Runs a command to its end and returns what it printed, or how it failed.
 pub fn run(command: &mut Command, input: &str, patience: Duration) -> Result<Vec<u8>, Failure> {
     let broken = |error: std::io::Error| Failure::new("io", error.to_string());
-    let mut child = command
+    let mut child = system::apart(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // Its own group, so that stopping it also stops what it started.
-        .process_group(0)
         .spawn()
         .map_err(broken)?;
     if let Some(mut stdin) = child.stdin.take() {
@@ -111,7 +108,7 @@ pub fn run(command: &mut Command, input: &str, patience: Duration) -> Result<Vec
         match child.try_wait().map_err(broken)? {
             Some(status) => break status,
             None if Instant::now() > deadline => {
-                let _ = Command::new("/bin/kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+                system::stop(&child);
                 let _ = child.wait();
                 return Err(Failure::new("timeout", ""));
             }
@@ -123,11 +120,15 @@ pub fn run(command: &mut Command, input: &str, patience: Duration) -> Result<Vec
 }
 
 pub fn find(path: &OsStr, name: &str) -> Option<PathBuf> {
-    std::env::split_paths(path).map(|folder| folder.join(name)).find(|file| file.is_file())
+    let names = system::commands(name);
+    std::env::split_paths(path)
+        .flat_map(|folder| names.iter().map(move |name| folder.join(name)).collect::<Vec<_>>())
+        .find(|file| file.is_file())
 }
 
 /// Where commands are. Apps opened from the Finder don't get the terminal's
 /// `PATH`, so this asks the person's shell, which also knows about nvm and such.
+#[cfg(unix)]
 pub fn search_path() -> OsString {
     let own = std::env::var_os("PATH").unwrap_or_default();
     if find(&own, "deel").is_some() {
@@ -146,6 +147,23 @@ pub fn search_path() -> OsString {
     let home = std::env::home_dir().unwrap_or_default();
     let usual = [home.join(".local/bin"), "/opt/homebrew/bin".into(), "/usr/local/bin".into()];
     std::env::join_paths(std::env::split_paths(theirs).chain(std::env::split_paths(&own)).chain(usual)).unwrap_or(own)
+}
+
+/// Where commands are. Apps on Windows get the same `PATH` as the terminal, except for what was
+/// installed since the person signed in.
+#[cfg(windows)]
+pub fn search_path() -> OsString {
+    let own = std::env::var_os("PATH").unwrap_or_default();
+    let folder = |variable: &str, inside: &str| std::env::var_os(variable).map(|base| Path::new(&base).join(inside));
+    let usual = [
+        folder("APPDATA", "npm"),
+        folder("ProgramFiles", "nodejs"),
+        folder("ProgramFiles", "GitHub CLI"),
+        folder("LOCALAPPDATA", r"Microsoft\WinGet\Links"),
+        folder("LOCALAPPDATA", r"Programs\Microsoft VS Code\bin"),
+        folder("USERPROFILE", r".local\bin"),
+    ];
+    std::env::join_paths(std::env::split_paths(&own).chain(usual.into_iter().flatten())).unwrap_or(own)
 }
 
 /// An ID from Deel that is safe to use as an argument.
@@ -227,7 +245,10 @@ impl Cli {
         }
         // The link opens the payslip for anyone, so it goes through standard
         // input: other programs can see a command's arguments.
+        #[cfg(unix)]
         let mut curl = Command::new("/usr/bin/curl");
+        #[cfg(windows)]
+        let mut curl = Command::new(system::tool("curl.exe"));
         curl.args(["-q", "--silent", "--show-error", "--fail", "--location", "--proto", "=https"])
             .args(["--max-filesize", "50000000", "--config", "-", "--output"])
             .arg(to);
@@ -320,11 +341,7 @@ pub fn fetch_with(cli: &Cli, to: &Path, only_new: bool) -> Result<Value, Failure
     }
 
     let _ = std::fs::remove_dir_all(to);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(to)
-        .map_err(|error| Failure::new("io", error.to_string()))?;
+    system::private_folder(to).map_err(|error| Failure::new("io", error.to_string()))?;
 
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());

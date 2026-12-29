@@ -3,7 +3,7 @@ name: Release
 # Every push to main:
 #   - with changesets: opens or updates the "chore: version packages" pull request.
 #   - without (that pull request was just merged): builds the disk image and
-#     releases it as v<version>, unless that version is out already.
+#     the installer for Windows, and releases them as v<version>, unless that version is out already.
 on:
   push:
     branches: [main]
@@ -82,9 +82,14 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # Last, so that a release never lacks its disk image.
+  windows:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/windows.yml
+
+  # Last, so that a release never lacks one of the two.
   publish:
-    needs: [version, dmg]
+    needs: [version, dmg, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,11 +100,15 @@ jobs:
         with:
           name: dmg
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: dist
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" dist/*.dmg --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" dist/*.dmg dist/*-setup.exe --target "$GITHUB_SHA" \
             --title "Buste Paga $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

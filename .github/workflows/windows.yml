@@ -1,0 +1,67 @@
+name: Windows
+
+# Tests the app on Windows and builds its installer: for a pull request that changes what
+# is particular to it, and for each release. See release.yml.
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - "!native/widget/**"
+      - "scripts/installer*"
+      - "scripts/pdfium.sh"
+      - "src/cli/Native.ts"
+      - "build.ts"
+      - "package.json"
+      - "assets/icon.*"
+      - ".github/workflows/windows.yml"
+  workflow_call:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Its scripts and tests expect the line endings that they were written with.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: bun install --frozen-lockfile
+      - run: scripts/pdfium.sh
+      - name: Test the native side
+        working-directory: native
+        run: |
+          export BUSTE_PAGA_PDFIUM="$(cygpath -w "$PWD/target/pdfium/bin/pdfium.dll")"
+          cargo test
+      - run: scripts/installer.sh
+      - name: Install, open, update and remove the app
+        run: scripts/installer-test.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screenshots
+          path: dist/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          # It is compressed already.
+          compression-level: 0
+          retention-days: 7

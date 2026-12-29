@@ -2,17 +2,24 @@
 //!
 //! effect-gpui's own `dragRegion()` only marks an area, which does nothing on
 //! macOS: the host opens windows whose app starts the move itself.
+//!
+//! On Windows the window has the system's own title bar, and this is only an area below it.
 
 use effect_gpui::{
     Custom,
-    gpui_kit::{
-        AnyElement, App, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Window, div, point,
-        px,
-    },
+    gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window, div},
 };
-use serde_json::Value;
 
+#[cfg(windows)]
+pub fn element(custom: Custom<'_>, _: &mut Window, _: &mut App) -> AnyElement {
+    custom.style(div()).children(custom.children).into_any_element()
+}
+
+#[cfg(target_os = "macos")]
 pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElement {
+    use effect_gpui::gpui_kit::{InteractiveElement, MouseButton, MouseMoveEvent, point, px};
+    use serde_json::Value;
+
     // Whether the next movement starts a move.
     let pressed = window.use_keyed_state(custom.id.clone(), cx, |_, _| false);
     let (moved, released) = (pressed.clone(), pressed.clone());

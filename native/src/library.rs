@@ -19,13 +19,12 @@ use effect_gpui::{
     },
 };
 use notify::{RecursiveMode, Watcher};
-use objc2_foundation::{NSFileManager, NSFileManagerItemReplacementOptions, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
     agents, control, daily, deel, field, menu, news, pdf, plugins,
     settings::{Settings, Theme},
-    update, widget,
+    system, update, widget,
 };
 
 /// A file's date and size, and the plugins that it was read with.
@@ -76,7 +75,7 @@ pub fn folder() -> PathBuf {
     std::env::var_os("BUSTE_PAGA_DIR")
         .map(PathBuf::from)
         .or_else(|| Settings::load().folder)
-        .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join("Documents/payslips"))
+        .unwrap_or_else(|| system::documents().join("payslips"))
 }
 
 /// Reads the payslips from another folder from now on. No file is moved.
@@ -207,53 +206,9 @@ pub fn offer(paths: Vec<PathBuf>) {
     });
 }
 
-pub fn trash(path: &Path) -> Result<(), String> {
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-    NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|error| error.localizedDescription().to_string())
-}
-
-/// Writes a file whole or not at all: one that was there stays as it is if this fails, and
-/// passes on who can read it if it doesn't.
-fn save(to: &Path, contents: &str) -> Result<(), String> {
-    let url_of = |path: &Path| NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-    let manager = NSFileManager::defaultManager();
-    let url = url_of(to);
-    // macOS makes a new folder for this, on the same disk. A file beside `to` could need a
-    // permission that the save dialog didn't give.
-    let staging = manager
-        .URLForDirectory_inDomain_appropriateForURL_create_error(
-            NSSearchPathDirectory::ItemReplacementDirectory,
-            NSSearchPathDomainMask::UserDomainMask,
-            Some(&url),
-            true,
-        )
-        .map_err(|error| error.localizedDescription().to_string())?;
-    let staging = PathBuf::from(staging.path().ok_or("nessuna cartella temporanea")?.to_string());
-    let staged = staging.join("export");
-    let result = std::fs::write(&staged, contents).map_err(|error| error.to_string()).and_then(|()| {
-        if !to.exists() {
-            return std::fs::rename(&staged, to).map_err(|error| error.to_string());
-        }
-        // Unlike a rename, this keeps the old file's permissions.
-        manager
-            .replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error(
-                &url,
-                &url_of(&staged),
-                None,
-                NSFileManagerItemReplacementOptions::empty(),
-                None,
-            )
-            .map_err(|error| error.localizedDescription().to_string())
-    });
-    let _ = std::fs::remove_dir_all(&staging);
-    result
-}
-
 /// Copies `from` into the folder as `name`. A replaced file goes to the Trash.
 pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
-    if name.contains('/') {
+    if name.contains(['/', '\\']) {
         return Err("nome non valido".into());
     }
     let to = folder().join(name);
@@ -265,7 +220,7 @@ pub fn import(from: &Path, name: &str, replace: bool) -> Result<(), String> {
             if !replace {
                 return Err(format!("{name} esiste già"));
             }
-            trash(&to)?;
+            system::trash(&to)?;
         }
         std::fs::rename(&staged, &to).map_err(|error| error.to_string())
     })();
@@ -349,21 +304,20 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             done(Ok(()));
         }
         Some("open") => {
-            let opened = std::process::Command::new("/usr/bin/open").arg(text("path")).spawn();
-            done(opened.map(|_| ()).map_err(|error| error.to_string()));
+            let target = text("path");
+            std::thread::spawn(move || done(system::open(&target)));
         }
         Some("copy") => {
             cx.write_to_clipboard(ClipboardItem::new_string(text("text")));
             done(Ok(()));
         }
         Some("export") => {
-            let documents = std::env::home_dir().unwrap_or_default().join("Documents");
-            let chosen = cx.prompt_for_new_path(&documents, Some(&text("name")));
+            let chosen = cx.prompt_for_new_path(&system::documents(), Some(&text("name")));
             let contents = text("text");
             cx.background_spawn(async move {
                 done(match chosen.await {
                     // The dialog has already asked before replacing a file.
-                    Ok(Ok(Some(path))) => save(&path, &contents),
+                    Ok(Ok(Some(path))) => system::save(&path, &contents),
                     Ok(Err(error)) => Err(error.to_string()),
                     _ => Ok(()),
                 });
@@ -444,7 +398,7 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             request_scan(true);
         }
         Some("plugin-remove") => {
-            done(plugins::remove(&text("name"), trash));
+            done(plugins::remove(&text("name"), system::trash));
             request_scan(true);
         }
         Some("agents-check") => {
@@ -470,7 +424,7 @@ fn act(id: u64, action: &Value, cx: &mut App) {
         Some("update-install") => {
             let installed = cx.background_spawn(async { update::install() });
             cx.spawn(async move |cx| match installed.await {
-                Ok(()) => cx.update(|cx| cx.restart()),
+                Ok(()) => cx.update(update::restart),
                 Err(error) => {
                     emit("update", json!({ "current": update::current(), "found": null, "error": error }));
                     done(Ok(()));
@@ -506,13 +460,26 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         (first, connected, recolored, dark, settings)
     };
     if first {
-        window.observe_window_appearance(|window, _| window.refresh()).detach();
+        window
+            .observe_window_appearance(|window, _| {
+                // Windows has just made the title bar follow the system.
+                #[cfg(windows)]
+                if let Some(dark) = state().dark {
+                    system::color_title_bar(window, dark);
+                }
+                window.refresh();
+            })
+            .detach();
         settings.theme.apply(cx);
         // Left by an import that was never confirmed.
         let _ = std::fs::remove_dir_all(deel::downloads());
         menu::install(cx);
         control::listen();
         tick();
+        // So that the window, its shortcut and its notifications are one app to Windows.
+        #[cfg(windows)]
+        cx.set_app_identity(news::ID, "Buste Paga");
+        #[cfg(target_os = "macos")]
         std::thread::spawn(|| {
             if let Err(error) = widget::renew() {
                 eprintln!("widget: {error}");
@@ -533,12 +500,16 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
     if recolored {
         Widgets::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, Some(window), cx);
         field::color_selection(cx);
+        #[cfg(windows)]
+        system::color_title_bar(window, dark);
     }
     if connected || recolored {
         custom.emit.emit("appearance", json!(dark));
     }
     if connected {
-        custom.emit.emit("settings", settings.json());
+        let mut settings = settings.json();
+        settings["system"] = json!({ "name": system::NAME, "command": agents::server() });
+        custom.emit.emit("settings", settings);
         let clicked = state().clicked.take();
         if let Some(about) = clicked {
             custom.emit.emit("news", about);

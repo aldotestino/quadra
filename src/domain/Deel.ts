@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import type { Plan } from "./Import.ts";
 import { Extraction } from "./Pdf.ts";
 
-/** What Deel's command needs, and what this Mac has. */
+/** What Deel's command needs, and what this computer has. */
 export const DeelStatus = Schema.Struct({
   /** Node.js's version, or null when it isn't installed. */
   node: Schema.NullOr(Schema.String),
@@ -28,6 +28,9 @@ export type Fetched = typeof Fetched.Type;
 export const NODE = "22.18";
 export const INSTALL = "npm install -g @deel-org/cli";
 export const LOGIN = "deel auth login --read-only";
+/** How to sign in on Windows, where Deel's command can't do it with the browser yet. */
+export const TOKEN =
+  "Su Windows la CLI di Deel non può ancora accedere dal browser. Crea su Deel un token personale in sola lettura e salvalo nella variabile DEEL_TOKEN del tuo account: cerca «variabili di ambiente» nel menu Start. Poi chiudi e riapri Buste Paga.";
 
 /** Whether Node.js is recent enough for Deel's command. */
 export const nodeWorks = (version: string | null) => {

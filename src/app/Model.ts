@@ -13,9 +13,16 @@ import { Country, Payslip } from "../domain/Payslip.ts";
 /** How the PDF page fills its pane. "custom" keeps the chosen scale. */
 export const Fit = Schema.Literals(["page", "width", "custom"]);
 
-/** "system" follows the Mac. */
+/** "system" follows the computer. */
 export const ThemeChoice = Schema.Literals(["system", "light", "dark"]);
 export type ThemeChoice = typeof ThemeChoice.Type;
+
+/** Where the app is running. */
+export const System = Schema.Struct({
+  name: Schema.Literals(["mac", "windows"]),
+  /** The full path of the `buste-paga` command. */
+  command: Schema.String,
+});
 
 export const Settings = Schema.Struct({
   theme: ThemeChoice,
@@ -25,13 +32,15 @@ export const Settings = Schema.Struct({
    * from before these two doesn't send them. */
   hideAmounts: Schema.optional(Schema.Boolean),
   dismissed: Schema.optional(Schema.Array(Schema.String)),
+  /** Neither does it send this one. */
+  system: Schema.optional(System),
 });
 export type Settings = typeof Settings.Type;
 
 /** AI assistants that the app can connect to its MCP server. */
 export const AgentId = Schema.Literals(["claude", "codex", "opencode", "vscode"]);
 export type AgentId = typeof AgentId.Type;
-/** The ones installed on this Mac. */
+/** The ones installed on this computer. */
 export const Agents = Schema.Array(Schema.Struct({ id: AgentId, connected: Schema.Boolean }));
 
 /** A request to the native side, which runs each `id` once. */
@@ -135,6 +144,7 @@ export const NO_LINES = { search: "", chosen: null } as const;
 export const Model = Schema.Struct({
   /** Null until the native side says, so the wrong colours never flash. */
   dark: Schema.NullOr(Schema.Boolean),
+  system: System,
   theme: ThemeChoice,
   loaded: Schema.Boolean,
   folder: Schema.String,
@@ -237,6 +247,7 @@ export type Model = typeof Model.Type;
 
 export const initial: Model = {
   dark: null,
+  system: { name: "mac", command: "/Applications/Buste Paga.app/Contents/MacOS/buste-paga" },
   theme: "system",
   loaded: false,
   folder: "",

@@ -8,12 +8,12 @@ use std::{
 };
 
 use effect_gpui::{Registry, runtime::Message, view::EffectView};
-use gpui_kit::{component::{Theme as Widgets, ThemeMode}, Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+use gpui_kit::{component::{Theme as Widgets, ThemeMode}, Bounds, ExternalPaths, FileDropEvent, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 use serde_json::{Value, json};
 
 use crate::{
     agents, area, daily, deel, dropzone, field, hint, library, pdf, plugins, scroller, select, settings::{Settings, Theme}, stepper,
-    titlebar, update, viewer, widget};
+    update, viewer, widget};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -49,6 +49,9 @@ fn folder(name: &str) -> PathBuf {
     path
 }
 
+/// The key that shortcuts have, as `secondary` in `menu.rs`.
+const COMMAND: &str = if cfg!(windows) { "ctrl" } else { "cmd" };
+
 /// Events from the window, in order, keeping the ones a test hasn't asked for.
 struct Events {
     receiver: Receiver<Message>,
@@ -76,6 +79,41 @@ impl Events {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn gives_the_daily_check_to_windows() {
+    let name = format!("Buste Paga test {}", std::process::id());
+    assert!(!daily::is_scheduled(&name));
+    let task = daily::task(Path::new(r"C:\Users\Nicolò\A & B\Buste Paga.exe"));
+    // Twice, as after an update that moved the app.
+    daily::schedule(&name, &task).unwrap();
+    daily::schedule(&name, &task).unwrap();
+    let query = std::process::Command::new(crate::system::tool("schtasks.exe")).args(["/Query", "/XML", "/TN", &name]).output();
+    let kept = String::from_utf8_lossy(&query.unwrap().stdout).replace('\0', "");
+    let scheduled = daily::is_scheduled(&name);
+    daily::forget(&name).unwrap();
+    assert!(scheduled && !daily::is_scheduled(&name));
+    assert!(kept.contains(r"A &amp; B\Buste Paga.exe") && kept.contains("<Arguments>background</Arguments>"), "{kept}");
+    assert!(kept.contains("T10:00:00"), "{kept}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_notification_is_a_link_to_its_payslip() {
+    use crate::news;
+    let about = json!({ "type": "payslip", "month": "2026-12 & «è»" });
+    let link = news::link(&about);
+    assert_eq!(news::about(&link), Some(about.clone()));
+    // Windows can add a slash to it, and any page can have one that says nothing.
+    assert_eq!(news::about(&format!("{link}/")), Some(about));
+    assert_eq!(news::about("buste-paga:è"), Some(Value::Null));
+    assert_eq!(news::about("run"), None);
+
+    let toast = news::toast("Netto <1.234 €>", "\"Dicembre\" & altro", &link).unwrap();
+    assert_eq!(toast.InnerText().unwrap().to_string(), "Netto <1.234 €>\"Dicembre\" & altro");
+}
+
+#[cfg(target_os = "macos")]
 #[test]
 fn describes_the_daily_check_to_macos() {
     let file = folder("daily").join("agent.plist");
@@ -203,7 +241,8 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     // SAFETY: no other thread of this test reads the environment yet.
     unsafe {
         std::env::remove_var("BUSTE_PAGA_DIR");
-        std::env::set_var("HOME", &home);
+        std::env::set_var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &home);
+        std::env::set_var("LOCALAPPDATA", home.join("AppData/Local"));
         std::env::set_var("BUSTE_PAGA_SOCKET", home.join("control.sock"));
     }
 
@@ -305,8 +344,8 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
 
     // The menu's shortcuts reach the app by the names that `Menu.ts` knows.
-    for (keys, item) in [("cmd-6", "lines"), ("cmd-shift-h", "hide"), ("cmd-5", "forecast")] {
-        cx.simulate_keystrokes(keys);
+    for (keys, item) in [("6", "lines"), ("shift-h", "hide"), ("5", "forecast")] {
+        cx.simulate_keystrokes(&format!("{COMMAND}-{keys}"));
         assert_eq!(events.next("menu"), json!(item));
     }
 
@@ -377,15 +416,19 @@ esac"#,
     let old = exported.with_file_name("old.csv");
     std::fs::hard_link(&exported, &old).unwrap();
     // Who can read it: its mode, and a list of who else.
+    #[cfg(target_os = "macos")]
     let access = || {
         let listed = std::process::Command::new("/bin/ls").arg("-le").arg(&exported).output().unwrap();
         let listed = String::from_utf8(listed.stdout).unwrap();
         (listed[..10].to_string(), listed.lines().skip(1).map(str::to_string).collect::<Vec<_>>())
     };
+    #[cfg(target_os = "macos")]
     for change in [["600"].as_slice(), &["+a", "group:staff allow read"]] {
         assert!(std::process::Command::new("/bin/chmod").args(change).arg(&exported).status().unwrap().success());
     }
+    #[cfg(target_os = "macos")]
     let private = access();
+    #[cfg(target_os = "macos")]
     assert_eq!((private.0.as_str(), private.1.len()), ("-rw-------", 1));
     let export = |id: u64| json!([{ "id": id, "type": "export", "name": "buste-paga.csv", "text": "Voce;Importo\n" }]);
     view.update_in(cx, |view, window, cx| view.apply(show(export(9)), window, cx));
@@ -405,6 +448,7 @@ esac"#,
     assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
     assert_eq!(std::fs::read_dir(exported.parent().unwrap()).unwrap().count(), 2);
     // And whoever couldn't read the old one can't read this one.
+    #[cfg(target_os = "macos")]
     assert_eq!(access(), private);
     view.update_in(cx, |view, window, cx| view.apply(show(export(11)), window, cx));
     cx.simulate_new_path_selection(|_| Some(home.join("missing/voci.csv")));
@@ -424,8 +468,10 @@ esac"#,
 
     // Another folder can have the same file, down to its date, and is watched too.
     let other = folder("other");
-    let copied = std::process::Command::new("/bin/cp").arg("-p").arg(library.join("2026-12.pdf")).arg(&other).status();
-    assert!(copied.unwrap().success());
+    let (from, copy) = (library.join("2026-12.pdf"), other.join("2026-12.pdf"));
+    std::fs::copy(&from, &copy).unwrap();
+    let date = std::fs::metadata(&from).unwrap().modified().unwrap();
+    std::fs::File::options().write(true).open(&copy).unwrap().set_modified(date).unwrap();
     library::move_to(other.clone()).unwrap();
     assert_eq!(library::folder(), other);
     let moved = events.next("library");
@@ -447,6 +493,7 @@ fn the_widget_has_no_figures_while_the_app_hides_them() {
     assert_eq!(widget::pick(plain.clone(), None, false), Some(plain));
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn the_widgets_are_renewed_once_for_each_version() {
     let path = folder("widget-version").join("widget-version.json");
@@ -586,12 +633,25 @@ fn lays_pages_out_in_the_middle() {
 }
 
 /// A stand-in for Deel's command that answers with `body`, a shell script.
+#[cfg(unix)]
 fn fake_deel(name: &str, body: &str) -> deel::Cli {
     use std::os::unix::fs::PermissionsExt;
     let program = folder(name).join("deel");
     std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     deel::Cli { program, path: "/usr/bin:/bin".into() }
+}
+
+/// The same script, run by Git's shell from a `.cmd`, which is what npm makes of a command.
+#[cfg(windows)]
+fn fake_deel(name: &str, body: &str) -> deel::Cli {
+    let folder = folder(name);
+    std::fs::write(folder.join("deel"), format!("{body}\n")).unwrap();
+    let shell = Path::new(&std::env::var_os("ProgramFiles").unwrap()).join(r"Git\bin\sh.exe");
+    std::fs::write(folder.join("deel.cmd"), format!("@\"{}\" \"%~dp0deel\" %*\r\n", shell.display())).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let program = deel::find(folder.as_os_str(), "deel").unwrap();
+    deel::Cli { program, path }
 }
 
 #[test]
@@ -632,13 +692,15 @@ fn knows_who_is_signed_in_to_deel() {
 }
 
 /// The test window can't move, and says so with a panic: proof that it was asked.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 #[should_panic(expected = "not implemented")]
 fn dragging_the_title_bar_moves_the_window(cx: &mut TestAppContext) {
+    use gpui_kit::MouseButton;
     cx.update(gpui_kit::init);
     let (sender, _events) = channel();
     let mut registry = Registry::default();
-    registry.insert("titlebar", titlebar::element);
+    registry.insert("titlebar", crate::titlebar::element);
     let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
     let bar = json!({ "root": [1], "upsert": [{ "id": 1, "tag": "titlebar", "style": { "h": 44, "w_full": true } }] });
     view.update_in(cx, |view, window, cx| view.apply(serde_json::from_value(bar).unwrap(), window, cx));
@@ -773,13 +835,16 @@ fn finds_the_latest_version() {
     let release = |assets: &str| {
         format!(r#"echo '{{"tagName":"v0.10.0","url":"https://example.com","assets":[{assets}]}}'"#)
     };
-    let image = r#"{"name":"notes.txt"},{"name":"Buste-Paga-0.10.0-arm64.dmg","digest":"sha256:ab12"}"#;
-    let found = gh("gh-new", &release(image)).unwrap();
+    let image = format!(
+        r#"{{"name":"notes.txt"}},{{"name":"Buste-Paga-0.10.0-other.zip","digest":"sha256:cd34"}},{{"name":"Buste-Paga-0.10.0{}","digest":"sha256:ab12"}}"#,
+        update::IMAGE
+    );
+    let found = gh("gh-new", &release(&image)).unwrap();
     assert_eq!((found.version.as_str(), found.sha256.as_str()), ("0.10.0", "ab12"));
     assert!(update::is_newer("0.10.0", "0.9.1"));
     assert!(!update::is_newer("0.10.0", "0.10.0") && !update::is_newer("0.10.0", "1.0.0"));
 
-    assert!(gh("gh-empty", &release("")).unwrap_err().contains("immagine disco"));
+    assert!(gh("gh-empty", &release("")).unwrap_err().contains("da scaricare"));
     // What the command really says without a login, and without access.
     let signed_out = "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2
         echo 'Alternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.' >&2; exit 4";
@@ -881,7 +946,7 @@ fn the_arrows_change_a_number_and_not_its_field(cx: &mut TestAppContext) {
         assert_eq!(events.next("step"), by, "{keys}");
     }
     // The page around it doesn't get them, and typing still works.
-    cx.simulate_keystrokes("cmd-a 5");
+    cx.simulate_keystrokes(&format!("{COMMAND}-a 5"));
     cx.run_until_parked();
     assert_eq!(events.next("change"), "5");
     assert!(!events.skipped.iter().any(|(name, _)| name == "key_down"), "{:?}", events.skipped);

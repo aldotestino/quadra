@@ -1,16 +1,19 @@
-//! Reads and draws PDFs with macOS's own PDFKit.
+//! Reads and draws PDFs, with PDFKit on a Mac and PDFium on Windows.
+
+#[cfg(target_os = "macos")]
+mod pdfkit;
+#[cfg(windows)]
+mod pdfium;
 
 use std::{
-    ffi::c_void,
     hash::{DefaultHasher, Hash, Hasher},
     path::Path,
 };
 
-use objc2::{AnyThread, rc::Retained};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext};
-use objc2_foundation::{NSString, NSURL};
-use objc2_pdf_kit::{PDFDisplayBox, PDFDocument, PDFPage};
+#[cfg(target_os = "macos")]
+use pdfkit as engine;
+#[cfg(windows)]
+use pdfium as engine;
 use serde_json::{Value, json};
 
 use crate::plugins::{self, Plugin};
@@ -24,20 +27,23 @@ const ROW_HEIGHT: f64 = 4.;
 /// Teamsystem payslips print an attendance calendar right of the amounts.
 const TEAMSYSTEM: (&str, f64) = ("teamsystem", 445.);
 
+/// A character, with where it starts, its width and the height of its middle.
+#[derive(Clone)]
 struct Glyph {
     c: char,
     x: f64,
     w: f64,
     y: f64,
+    /// Whether the file has a space before it, however narrow.
+    spaced: bool,
 }
 
-fn open(path: &Path) -> Option<Retained<PDFDocument>> {
-    let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
-    unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) }
-}
-
-fn size(page: &PDFPage) -> CGRect {
-    unsafe { page.boundsForBox(PDFDisplayBox::MediaBox) }
+/// A page's size, in points, and what is written in it.
+pub struct Page {
+    width: f64,
+    height: f64,
+    text: String,
+    glyphs: Vec<Glyph>,
 }
 
 /// Tells one PDF's contents from another's.
@@ -76,52 +82,33 @@ fn is_teamsystem(text: &str) -> bool {
 /// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
 fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
-    let document = open(path)?;
-
-    let pages: Vec<Retained<PDFPage>> = (0..unsafe { document.pageCount() })
-        .filter_map(|index| unsafe { document.pageAtIndex(index) })
-        .collect();
-    let texts: Vec<String> = pages
-        .iter()
-        .map(|page| unsafe { page.string() }.map(|text| text.to_string()).unwrap_or_default())
-        .collect();
-    let text = texts.join("\n");
+    let pages = engine::pages(path)?;
+    let text = pages.iter().map(|page| page.text.as_str()).collect::<Vec<_>>().join("\n");
     let crop = if crop && is_teamsystem(&text) { TEAMSYSTEM.1 } else { f64::INFINITY };
-
-    let rows: Vec<Value> = pages
-        .iter()
-        .zip(&texts)
-        .enumerate()
-        .flat_map(|(index, (page, text))| rows(index, page, text, crop))
-        .collect();
+    let sizes: Vec<Value> =
+        pages.iter().map(|page| json!({ "width": page.width, "height": page.height })).collect();
+    let rows: Vec<Value> =
+        pages.into_iter().enumerate().flat_map(|(index, page)| rows(index, page.glyphs, crop)).collect();
 
     Some(json!({
         "file": path.file_name()?.to_string_lossy(),
         "path": path.to_string_lossy(),
         "hash": hash(&bytes),
-        "pages": pages.iter().map(|page| {
-            let size = size(page).size;
-            json!({ "width": size.width, "height": size.height })
-        }).collect::<Vec<_>>(),
+        "pages": sizes,
         "text": text,
         "rows": rows,
     }))
 }
 
-fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {
-    // PDFKit doesn't count line breaks in its character index.
-    let units: Vec<u16> = text.encode_utf16().filter(|unit| *unit != u16::from(b'\n')).collect();
-    let mut glyphs: Vec<Glyph> = Vec::with_capacity(units.len());
-    for (i, unit) in units.iter().enumerate() {
-        let c = char::from_u32(u32::from(*unit)).unwrap_or(char::REPLACEMENT_CHARACTER);
-        if c.is_whitespace() {
-            continue;
-        }
-        let b = unsafe { page.characterBoundsAtIndex(i as isize) };
-        if b.size.width > 0. {
-            glyphs.push(Glyph { c, x: b.origin.x, w: b.size.width, y: b.origin.y + b.size.height / 2. });
-        }
-    }
+/// Characters on the same line, in runs: where each one starts and ends. The line's `y` is the
+/// height of its middle.
+struct Line {
+    y: f64,
+    tokens: Vec<(String, f64, f64)>,
+}
+
+/// A page's lines, from its top.
+fn lines(mut glyphs: Vec<Glyph>, crop: f64) -> Vec<Line> {
     glyphs.sort_by(|a, b| b.y.total_cmp(&a.y));
 
     let mut lines: Vec<(f64, Vec<Glyph>)> = Vec::new();
@@ -134,14 +121,14 @@ fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {
 
     lines
         .into_iter()
-        .filter_map(|(y, mut line)| {
+        .map(|(y, mut line)| {
             line.sort_by(|a, b| a.x.total_cmp(&b.x));
             let mut tokens: Vec<(String, f64, f64)> = Vec::new();
             for glyph in line.into_iter().filter(|glyph| glyph.x < crop) {
                 let end = glyph.x + glyph.w;
                 match tokens.last_mut() {
                     Some((text, _, last)) if glyph.x - *last <= TOKEN_GAP => {
-                        if glyph.x - *last > SPACE_GAP {
+                        if glyph.spaced || glyph.x - *last > SPACE_GAP {
                             text.push(' ');
                         }
                         text.push(glyph.c);
@@ -150,12 +137,17 @@ fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {
                     _ => tokens.push((glyph.c.to_string(), glyph.x, end)),
                 }
             }
-            (!tokens.is_empty()).then(|| {
-                let tokens: Vec<Value> =
-                    tokens.into_iter().map(|(text, x0, x1)| json!({ "text": text, "x0": x0, "x1": x1 })).collect();
-                json!({ "page": index, "y": y, "tokens": tokens })
-            })
+            Line { y, tokens }
         })
+        .filter(|line| !line.tokens.is_empty())
+        .collect()
+}
+
+fn rows(index: usize, glyphs: Vec<Glyph>, crop: f64) -> Vec<Value> {
+    let token = |(text, x0, x1): (String, f64, f64)| json!({ "text": text, "x0": x0, "x1": x1 });
+    lines(glyphs, crop)
+        .into_iter()
+        .map(|Line { y, tokens }| json!({ "page": index, "y": y, "tokens": tokens.into_iter().map(token).collect::<Vec<_>>() }))
         .collect()
 }
 
@@ -168,41 +160,7 @@ pub struct Bitmap {
 
 /// Draws a page `width` pixels wide, on white.
 pub fn draw(path: &Path, page: usize, width: u32) -> Option<Bitmap> {
-    /// `kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little`: BGRA in memory.
-    const BGRA: u32 = 2 | (2 << 12);
-
-    let document = open(path)?;
-    let page = unsafe { document.pageAtIndex(page) }?;
-    let bounds = size(&page);
-    if bounds.size.width <= 0. || width == 0 {
-        return None;
-    }
-    let scale = f64::from(width) / bounds.size.width;
-    let height = (bounds.size.height * scale).round() as u32;
-    let stride = width as usize * 4;
-    let mut bgra = vec![0u8; stride * height as usize];
-
-    let space = CGColorSpace::new_device_rgb()?;
-    // SAFETY: `bgra` is `stride * height` bytes and outlives the context.
-    let context = unsafe {
-        CGBitmapContextCreate(
-            bgra.as_mut_ptr().cast::<c_void>(),
-            width as usize,
-            height as usize,
-            8,
-            stride,
-            Some(&space),
-            BGRA,
-        )
-    }?;
-    CGContext::set_rgb_fill_color(Some(&context), 1., 1., 1., 1.);
-    let whole = CGRect::new(CGPoint::new(0., 0.), CGSize::new(f64::from(width), f64::from(height)));
-    CGContext::fill_rect(Some(&context), whole);
-    CGContext::scale_ctm(Some(&context), scale, scale);
-    unsafe { page.drawWithBox_toContext(PDFDisplayBox::MediaBox, &context) };
-    drop(context);
-
-    Some(Bitmap { width, height, bgra })
+    engine::draw(path, page, width)
 }
 
 /// Saves a drawn page as a PNG.

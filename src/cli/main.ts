@@ -4,7 +4,7 @@ import { Console, Effect, Layer, Logger, Option, Path, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
-import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
+import { DeelStatus, INSTALL, LOGIN, NODE, TOKEN } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Payslip } from "../domain/Payslip.ts";
@@ -23,6 +23,8 @@ const month = Argument.String("month").pipe(
   ),
   Argument.optional,
 );
+
+const WINDOWS = process.platform === "win32";
 
 /** Prints `value` as JSON or with `text`. */
 const print = <A, I>(
@@ -221,7 +223,7 @@ const sync = Command.make(
   }),
 ).pipe(Command.withDescription("Download new payslips from Deel, through Deel's own command"));
 
-/** What `native/src/daily.rs` has macOS run once a day. */
+/** What `native/src/daily.rs` has the system run once a day. */
 const background = Command.make(
   "background",
   {},
@@ -234,7 +236,7 @@ const describeDeel = ({ account, error, node, version }: DeelStatus) =>
   [
     `Node.js: ${node ?? `non trovato (serve ${NODE} o successivo)`}`,
     `CLI di Deel: ${version ?? `non installata. Installala con: ${INSTALL}`}`,
-    `Accesso: ${account === null ? `non effettuato. Accedi con: ${LOGIN}` : `${account.name}, ${account.organization}`}`,
+    `Accesso: ${account === null ? `non effettuato. ${WINDOWS ? TOKEN : `Accedi con: ${LOGIN}`}` : `${account.name}, ${account.organization}`}`,
     ...(error === null ? [] : [`⚠︎ ${error}`]),
   ].join("\n");
 
@@ -248,7 +250,7 @@ const deel = Command.make(
 
 const describe = (status: Status) =>
   !status.loaded
-    ? "L'app non ha ancora letto la cartella. Se macOS chiede l'accesso a Documenti, scegli Consenti."
+    ? `L'app non ha ancora letto la cartella.${WINDOWS ? "" : " Se macOS chiede l'accesso a Documenti, scegli Consenti."}`
     : [
         `Vista: ${status.view}`,
         `Mese: ${status.month ?? "–"} (confronto con ${status.compareWith ?? "–"})`,

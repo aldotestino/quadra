@@ -1,8 +1,9 @@
-import { type DeelStatus, INSTALL, LOGIN, NODE, nodeWorks } from "../domain/Deel.ts";
+import { type DeelStatus, INSTALL, LOGIN, NODE, nodeWorks, TOKEN } from "../domain/Deel.ts";
 import { ago } from "../domain/Format.ts";
 import { Message, type Model, type ThemeChoice } from "./Model.ts";
 import { deelReady } from "./State.ts";
 import { assistants, terminal } from "./Guide.ts";
+import { hasMenuBar, signsInWithBrowser, words } from "./System.ts";
 import type { Theme } from "./Theme.ts";
 import {
   button,
@@ -27,7 +28,7 @@ const appearance = (h: H, theme: Theme, model: Model) =>
     .key("theme")
     .children(
       h.row.style({ justify_between: true, gap: 16 }).children(
-        heading(h, theme, "Tema", "Sistema segue l'aspetto scelto per il Mac."),
+        heading(h, theme, "Tema", `Sistema segue l'aspetto scelto ${words(model).looks}.`),
         segments(
           h,
           theme,
@@ -102,6 +103,7 @@ const step = (
 const setup = (h: H, theme: Theme, model: Model, status: DeelStatus) => {
   const { node, version } = status;
   const installed = version !== null;
+  const browser = signsInWithBrowser(model);
   return h.column.style({ gap: space.parts }).children(
     h.column
       .style({ gap: 3 })
@@ -139,16 +141,25 @@ const setup = (h: H, theme: Theme, model: Model, status: DeelStatus) => {
         : "Incolla questo comando nel Terminale.",
       command: INSTALL,
     }),
-    step(h, theme, model, {
-      title: "3. Accedi a Deel",
-      done: false,
-      note: "Incolla questo comando nel Terminale e approva l'accesso nel browser. Poi premi Controlla di nuovo.",
-      command: LOGIN,
-    }),
+    step(
+      h,
+      theme,
+      model,
+      browser
+        ? {
+            title: "3. Accedi a Deel",
+            done: false,
+            note: "Incolla questo comando nel Terminale e approva l'accesso nel browser. Poi premi Controlla di nuovo.",
+            command: LOGIN,
+          }
+        : { title: "3. Accedi a Deel", done: false, note: TOKEN },
+    ),
     h.div
       .style({ ...small, text_color: theme.muted })
       .children(
-        "Con questo comando l'accesso è in sola lettura e resta nel Portachiavi del Mac: Buste Paga non lo vede.",
+        browser
+          ? "Con questo comando l'accesso è in sola lettura e resta nel Portachiavi del Mac: Buste Paga non lo vede."
+          : "Il token resta nel tuo account di Windows, dove i tuoi programmi possono leggerlo. Buste Paga lo lascia alla CLI di Deel.",
       ),
   );
 };
@@ -306,6 +317,19 @@ const plugins = (h: H, theme: Theme, model: Model) => {
     );
 };
 
+/** Where there's no menu bar to ask from. What it finds shows on top of the page. */
+const updates = (h: H, theme: Theme, model: Model) =>
+  card(h)
+    .key("updates")
+    .children(
+      h.row.style({ justify_between: true, gap: 16 }).children(
+        heading(h, theme, "Aggiornamenti", "L'app li cerca solo quando glielo chiedi."),
+        button(h, theme, "Cerca aggiornamenti", Message.CheckedUpdate(), {
+          disabled: model.update.busy !== null,
+        }).children(model.update.busy === "checking" ? "Cerco…" : "Cerca aggiornamenti"),
+      ),
+    );
+
 export const settings = (h: H, theme: Theme, model: Model) =>
   h.column
     .key("settings")
@@ -317,4 +341,5 @@ export const settings = (h: H, theme: Theme, model: Model) =>
       plugins(h, theme, model),
       assistants(h, theme, model),
       terminal(h, theme, model),
+      !hasMenuBar(model) && updates(h, theme, model),
     );
