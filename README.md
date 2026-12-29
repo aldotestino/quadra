@@ -389,6 +389,19 @@ bun run dev         # hot reload, after `bun run host`
 bun run typecheck && bun run lint && bun run fmt:check && bun run test
 ```
 
+## Site
+
+`site` is the app's page, at <https://aldotestino.github.io/buste-paga/>. `bun run site` builds
+it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`, and
+puts the latest release's disk image beside it, which anyone can download from there.
+
+Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
+and so does what "E se la RAL fosse un'altra?" says. Its colors are the ones of
+`src/app/Theme.ts`. The eye hides its figures too: an amount in the page goes in a `.f`.
+
+The pictures of the app are in `site/shots`. After a change to how the app looks,
+`site/shots.sh` takes them again, with those payslips and in a folder of its own.
+
 ## Releases
 
 A pull request that changes the app comes with a changeset, made by
