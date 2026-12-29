@@ -14,6 +14,16 @@ on:
       - "native/windows.manifest"
       - "assets/icon.*"
       - ".github/workflows/windows-installer.yml"
+  # For its cache, when what is in it changes: a release that has to build every library
+  # takes half an hour.
+  push:
+    branches: [main]
+    paths:
+      - "native/Cargo.*"
+      - "native/rust-toolchain.toml"
+      - "native/.cargo/**"
+      - "scripts/installer.sh"
+      - ".github/workflows/windows-installer.yml"
   workflow_call:
   workflow_dispatch:
 
@@ -42,8 +52,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
+          # Another one than when the libraries were built for LTO: see scripts/installer.sh.
+          key: no-lto
           # Building it all takes most of the time, whatever happens after.
           cache-on-failure: true
+          # Only its own pull request could use it, and there is room for few.
+          save-if: ${{ github.event_name != 'pull_request' }}
       - run: bun install --frozen-lockfile
       - run: scripts/installer.sh
       - name: Install, open, update and remove the app
