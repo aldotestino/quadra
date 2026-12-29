@@ -94,7 +94,14 @@ export const select = (model: Model, key: string): Model => {
 export const shownLines = (model: Model) => {
   const { all, kinds, listed } = find(model.payslips, model.lines.search);
   const chosen = listed.find((line) => line.key === model.lines.chosen) ?? listed[0];
-  return { kinds, all, listed, chosen };
+  // The list as it is drawn, each kind's name before its lines, and where the chosen
+  // line is in it: what the list needs to bring it into sight.
+  const rows = kinds.flatMap(([category, name]) => {
+    const lines = listed.filter((line) => line.category === category);
+    return lines.length === 0 ? [] : [{ kind: category, name }, ...lines];
+  });
+  const at = chosen === undefined ? -1 : rows.indexOf(chosen);
+  return { kinds, all, listed, chosen, rows, at };
 };
 
 /** Moves to the line below the one shown, or above it. */

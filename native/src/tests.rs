@@ -12,8 +12,8 @@ use gpui_kit::{Bounds, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Scr
 use serde_json::{Value, json};
 
 use crate::{
-    agents, area, daily, deel, dropzone, hint, library, pdf, plugins, settings::{Settings, Theme}, titlebar, update, viewer,
-    widget};
+    agents, area, daily, deel, dropzone, hint, library, pdf, plugins, scroller, settings::{Settings, Theme}, titlebar, update,
+    viewer, widget};
 
 /// A one-page PDF with one line of text.
 fn sample(text: &str) -> Vec<u8> {
@@ -500,6 +500,66 @@ fn scrolls_through_the_pages(cx: &mut TestAppContext) {
     // A highlighted line on the other page comes into view.
     apply(cx, 2, json!({ "page": 0, "y": 800 }));
     assert_eq!(events.next("turned"), json!(0));
+}
+
+#[gpui_kit::test]
+fn a_list_brings_the_chosen_row_into_sight(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, receiver) = channel();
+    let mut events = Events::new(receiver);
+    let mut registry = Registry::default();
+    registry.insert("scroller", scroller::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    // Ten rows of 40 px in a list of 100: two and a half fit. Only the first row answers a
+    // press, and only the ninth a click, so each tells that it is under the pointer.
+    let show = |shown: Value| {
+        let rows = (0..10u64).map(|row| {
+            let events: &[&str] = match row {
+                0 => &["mouse_down"],
+                8 => &["click"],
+                _ => &[],
+            };
+            json!({ "id": 2 + row, "tag": "div", "style": { "h": 40, "w": 200, "flex_none": true }, "events": events })
+        });
+        let list = json!({
+            "id": 1, "tag": "scroller", "children": (2..12).collect::<Vec<u64>>(),
+            "style": { "w": 200, "h": 100, "flex": true, "flex_col": true },
+            "props": { "shown": shown },
+        });
+        serde_json::from_value(json!({ "root": [1], "upsert": std::iter::once(list).chain(rows).collect::<Vec<_>>() })).unwrap()
+    };
+    let apply = |cx: &mut gpui_kit::VisualTestContext, shown| {
+        view.update_in(cx, |view, window, cx| view.apply(show(shown), window, cx));
+        cx.run_until_parked();
+    };
+    let (top, bottom) = (point(px(100.), px(10.)), point(px(100.), px(90.)));
+
+    // Nothing asked: the list is at its top, with the first row under the pointer.
+    apply(cx, Value::Null);
+    cx.simulate_click(top, Modifiers::default());
+    events.next("mouse_down");
+
+    // The ninth row comes up from below, only as far as the list's bottom.
+    apply(cx, json!({ "index": 8, "key": "a" }));
+    cx.simulate_click(bottom, Modifiers::default());
+    events.next("click");
+
+    // Scrolled away by hand, it stays away while the same row is asked for.
+    let delta = ScrollDelta::Pixels(point(px(0.), px(400.)));
+    cx.simulate_event(ScrollEvent { position: top, delta, ..Default::default() });
+    cx.run_until_parked();
+    apply(cx, json!({ "index": 8, "key": "a" }));
+    cx.simulate_click(top, Modifiers::default());
+    events.next("mouse_down");
+
+    // The same place for another row is worth going to again.
+    apply(cx, json!({ "index": 8, "key": "b" }));
+    cx.simulate_click(bottom, Modifiers::default());
+    events.next("click");
+    // And back up to the first.
+    apply(cx, json!({ "index": 0, "key": "c" }));
+    cx.simulate_click(top, Modifiers::default());
+    events.next("mouse_down");
 }
 
 #[test]

@@ -15,6 +15,7 @@ mod news;
 mod pdf;
 mod plugins;
 mod ribbons;
+mod scroller;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -191,6 +192,7 @@ fn main() {
                 .element("ribbons", ribbons::element)
                 .element("dropzone", dropzone::element)
                 .element("titlebar", titlebar::element)
+                .element("scroller", scroller::element)
                 .run(&arguments)
         }
     };
