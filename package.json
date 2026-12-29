@@ -11,6 +11,7 @@
     "install-app": "scripts/install.sh",
     "dmg": "scripts/dmg.sh",
     "cli": "bun src/cli/main.ts",
+    "site": "bun site/build.ts",
     "test": "bun test && cd native && cargo test",
     "typecheck": "tsrs --noEmit",
     "lint": "effect-tsgo --tsrs-lint oxlint",

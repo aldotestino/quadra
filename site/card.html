@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- What a link to the site looks like in a chat. `site/shots.sh` makes card.png from it. -->
+<html lang="it">
+  <meta charset="utf-8" />
+  <style>
+    * {
+      margin: 0;
+      box-sizing: border-box;
+    }
+    body {
+      position: relative;
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      padding: 64px 72px;
+      background: #f4f4f6;
+      color: #1b1c20;
+      font:
+        26px/1.4 system-ui,
+        sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    p {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 600;
+    }
+    h1 {
+      margin-top: 20px;
+      font-size: 68px;
+      font-weight: 600;
+      line-height: 1.05;
+      letter-spacing: -0.034em;
+    }
+    .shot {
+      position: absolute;
+      top: 326px;
+      left: 72px;
+      width: 1056px;
+      border-radius: 12px;
+      box-shadow:
+        0 0 0 1px #1b1c201a,
+        0 24px 64px -20px #1b1c2060;
+    }
+  </style>
+  <p><img src="icon.png" width="56" height="56" alt="" />Buste Paga</p>
+  <h1>Le tue buste paga,<br />spiegate al centesimo</h1>
+  <img class="shot" src="shots/overview-light.webp" alt="" />
+</html>

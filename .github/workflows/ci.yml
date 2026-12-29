@@ -26,6 +26,7 @@ jobs:
       - run: bun run lint
       - run: bun run fmt:check
       - run: bun test
+      - run: bun run site
       # The Raycast extension has its own packages.
       - run: bun install --frozen-lockfile
         working-directory: raycast
