@@ -6,8 +6,8 @@ import { SALARIES_PER_YEAR } from "./Italy.ts";
 import { monthsIn, type Payslip, round, salaried, sameEmployer, sum } from "./Payslip.ts";
 import { type Place, placeNamed, progressive } from "./Places.ts";
 
-// The rules are those of 2026, for an employee under the Terziario contract in a
-// company with more than 200 people. Next year's may differ.
+// The rules are those of 2026 and 2027, for an employee under the Terziario contract in a
+// company with more than 200 people. Later years go on with the last ones.
 
 /** A pension fund, with the shares of the gross salary that go to it, in percent. */
 export interface PlannedFund {
@@ -38,7 +38,8 @@ export interface ItalianProfile {
 }
 
 const IVS = 0.0919;
-/** On what goes over the first threshold. */
+/** On what goes over the first threshold. This and the ceiling are 2026's: INPS gives a
+ * year's own at its start, so 2027 goes on with them until then. */
 const IVS_EXTRA = 0.01;
 const THRESHOLD = 56_224;
 /** No pension contributions above this, for who started working after 1995. */
@@ -68,13 +69,20 @@ const ADVANCE_RATES = 9;
 const ADVANCE_FROM = 3;
 const ADVANCE = 0.3;
 
-const BRACKETS = [
-  [28_000, 23],
-  [50_000, 33],
-  [Infinity, 43],
-] as const;
+/** Where the second bracket ends in 2027 only: article 11, comma 5-bis, of the income tax
+ * code (D.Lgs. 117/2026), which article 1, comma 29, of the budget law for 2027 added. */
+const SECOND_2027 = 55_000;
 
-/** What an employee's yearly IRPEF is lowered by. */
+/** The income tax's rates for each bracket of a year's income. */
+const bracketsOf = (year: number) =>
+  [
+    [28_000, 23],
+    [year === 2027 ? SECOND_2027 : 50_000, 33],
+    [Infinity, 43],
+  ] as const;
+
+/** What an employee's yearly IRPEF is lowered by: article 13 of the code. Its own 50.000 €
+ * stay where they are in 2027 too. */
 const credit = (income: number) => {
   const base =
     income <= 15_000
@@ -95,15 +103,15 @@ const credit = (income: number) => {
 };
 
 /** What a low income gets on top, untaxed, in a year. */
-const bonus = (income: number) => {
+const bonus = (income: number, year: number) => {
   const rate = income <= 8500 ? 0.071 : income <= 15_000 ? 0.053 : income <= 20_000 ? 0.048 : 0;
-  const allowance = income <= 15_000 && progressive(income, BRACKETS) > 1955 - 75 ? 1200 : 0;
-  return income * rate + allowance;
+  const taxed = progressive(income, bracketsOf(year)) > 1955 - 75;
+  return income * rate + (income <= 15_000 && taxed ? 1200 : 0);
 };
 
-/** IRPEF for a part of the year, when `income` is the whole year's. */
-const irpef = (taxable: number, income: number, part: number) => {
-  const brackets = BRACKETS.map(([top, rate]) => [top * part, rate] as const);
+/** IRPEF for a part of a year, when `income` is the whole year's. */
+const irpef = (taxable: number, income: number, part: number, year: number) => {
+  const brackets = bracketsOf(year).map(([top, rate]) => [top * part, rate] as const);
   return Math.max(0, progressive(taxable, brackets) - credit(income) * part);
 };
 
@@ -307,11 +315,15 @@ export const forecastItaly = (
     const days = (DAYS[month - 1] ?? 30) / 365;
     const worked = year.months + 1;
     // Brackets are split in twelfths, and the credit by days.
-    const tax = round(Math.max(0, irpef(taxable, Infinity, 1 / 12) - credit(income) * days));
+    const withheld = irpef(taxable, Infinity, 1 / 12, calendar);
+    const tax = round(Math.max(0, withheld - credit(income) * days));
     const settled =
       month === 12
         ? round(
-            Math.max(0, progressive(income, BRACKETS) - (credit(income) * worked) / 12) -
+            Math.max(
+              0,
+              progressive(income, bracketsOf(calendar)) - (credit(income) * worked) / 12,
+            ) -
               year.tax -
               tax,
           )
@@ -361,7 +373,7 @@ export const forecastItaly = (
         ["pay", "Stipendio", salary],
         ["pay", spread ? "13ma e 14ma Mensilita'" : "13ma Mensilita'", gross - salary - once],
         ["pay", "Premio annuo", once],
-        ["bonus", "Bonus fiscali", bonus(income) * days],
+        ["bonus", "Bonus fiscali", bonus(income, calendar) * days],
         [
           "bonus",
           "Rata dei bonus da restituire",

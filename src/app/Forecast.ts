@@ -110,13 +110,15 @@ const placeName = (place: Place) => `${place.town} (${place.province})`;
 const NOTES: Record<Country, ReadonlyArray<string>> = {
   it: [
     "Festività, straordinari, rimborsi e 730 non si possono sapere prima, quindi non ci sono.",
-    "Le aliquote sono quelle del 2026. Una nuova legge di bilancio può cambiarle.",
+    "Le aliquote sono quelle del 2026 e del 2027. Solo nel 2027 lo scaglione del 33% arriva a 55.000 €: dal 2028 torna a 50.000 €, se una nuova legge non lo cambia.",
+    "Le soglie dei contributi sono ancora quelle del 2026: l'INPS dà quelle del 2027 a inizio anno. Contano solo sopra i 56.000 € di stipendio, e per pochi euro.",
     "Le addizionali si pagano l'anno dopo, dove abitavi il 1° gennaio. Scegliendo un altro Comune vedi quanto pagheresti se ci abitassi già.",
     "Detrazioni per figli e familiari a carico non sono considerate.",
   ],
   es: [
     "Straordinari, bonus e rimborsi non si possono sapere prima, quindi non ci sono.",
     "Le aliquote sono quelle del 2026 e del 2027. Quelle degli anni dopo non si sanno ancora.",
+    "I contributi del 2027 vengono dalla bozza dell'ordinanza del ministero: quelli definitivi possono cambiare di poco.",
     "La legge Beckham, o regime impatriati spagnolo, è per chi si trasferisce in Spagna per lavoro. Va chiesta con il modello 149, entro sei mesi dall'inizio del lavoro. Oltre 600.000 € l'anno l'aliquota è del 47%.",
     "La legge Beckham vale dal primo anno solare con più di 183 giorni in Spagna, e per i cinque dopo. Chi arriva nella seconda metà dell'anno di solito parte quindi dall'anno successivo.",
     "Nel regime ordinario figli e familiari a carico non sono considerati. Paesi Baschi e Navarra hanno regole loro, che qui non ci sono.",
