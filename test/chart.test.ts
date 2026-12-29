@@ -116,6 +116,13 @@ describe("the first figures of the overview", () => {
     }
     expect(nextChange(next(1001), latest).note).toBe("+1 € su novembre");
     expect(nextChange(next(999), latest).note).toBe("−1 € su novembre");
+    // A euro is one even when the cents don't subtract exactly.
+    expect(2048.14 - 2047.14).toBeLessThan(1);
+    const odd = at("2026-11", { net: 2047.14 });
+    expect(nextChange(next(2048.14), odd).note).toBe("+1 € su novembre");
+    expect(nextChange(at("2026-12", { net: 2047.14 }), at("2026-11", { net: 2048.14 })).note).toBe(
+      "−1 € su novembre",
+    );
     expect(nextChange(at("2026-09"), at("2026-08")).note).toBe("come ad agosto");
     // The latest payslip is beside it, so its employer isn't said again.
     expect(nextChange(next(1100), { ...latest, tag: "Seconda" }).note).toBe("+100 € su novembre");
