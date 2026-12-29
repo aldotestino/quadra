@@ -137,7 +137,7 @@ pub fn current() -> Option<String> {
 }
 
 /// Where the app is, if it can be replaced there.
-fn installed() -> Result<PathBuf, String> {
+pub fn installed() -> Result<PathBuf, String> {
     let path = PathBuf::from(NSBundle::mainBundle().bundlePath().to_string());
     if path.extension().is_none_or(|extension| extension != "app") {
         return Err("Gli aggiornamenti funzionano solo nell'app installata.".into());

@@ -14,6 +14,7 @@ import {
 } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
+import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
@@ -272,10 +273,20 @@ const refreshed = (before: Model, library: Folder): Model => {
   const added = model.loaded ? next.payslips.filter((slip) => !known.has(slip.hash)) : [];
   const newest = added.at(-1);
   if (newest !== undefined) {
-    return {
+    const { arriving } = next.deel;
+    const news = arrived(
+      next.payslips,
+      added.filter((slip) => arriving.includes(slip.file)),
+    );
+    const shown: Model = {
       ...select(next, newest.key),
       notices: [...next.notices, ...announce(added)],
+      deel: {
+        ...next.deel,
+        arriving: arriving.filter((file) => !added.some((slip) => slip.file === file)),
+      },
     };
+    return news.length === 0 ? shown : act(shown, { type: "notify", news });
   }
   if (selected(next) !== undefined && (compared(next) !== undefined || next.compareWith === null)) {
     return next;
@@ -294,8 +305,14 @@ const refreshed = (before: Model, library: Folder): Model => {
 /** Takes in the folder's contents, then answers a request that waited for them. */
 export const loaded = (model: Model, library: Folder): Model => {
   const { waiting, ...next } = refreshed(model, library);
-  const ready = { ...next, waiting: null };
-  return autoSync(waiting === null ? ready : controlled(ready, waiting.seq, waiting.request));
+  const read = { ...next, waiting: null };
+  // A folder that can't be read says nothing about the latest payslip.
+  const ready =
+    library.error === null ? act(read, { type: "widget", glance: glance(read.payslips) }) : read;
+  const answered = waiting === null ? ready : controlled(ready, waiting.seq, waiting.request);
+  return next.clicked === null
+    ? autoSync(answered)
+    : openNews({ ...answered, clicked: null }, next.clicked);
 };
 
 /** Copies PDFs dropped on the window or chosen in the dialog into the folder. */
@@ -359,7 +376,7 @@ export const restored = (model: Model, settings: Settings): Model =>
   autoSync({
     ...model,
     theme: settings.theme,
-    deel: { ...model.deel, auto: settings.autoSync },
+    deel: { ...model.deel, auto: settings.autoSync, notifications: settings.notifications },
   });
 
 /** Turning it on also checks right away. */
@@ -367,6 +384,9 @@ export const setAutoSync = (model: Model, on: boolean): Model =>
   autoSync(
     act({ ...model, deel: { ...model.deel, auto: on, next: 0 } }, { type: "auto-sync", on }),
   );
+
+export const setNotifications = (model: Model, on: boolean): Model =>
+  act({ ...model, deel: { ...model.deel, notifications: on } }, { type: "notifications", on });
 
 /** Adds a notice, unless it's already on screen. */
 const notify = (model: Model, notice: Notice): Model => ({
@@ -415,14 +435,21 @@ export const deelImported = (model: Model, result: DeelImport): Model => {
     offered(next, fetched),
     ...useless.map((document) => ({ type: "decline" as const, from: document.path })),
   );
+  if (!auto) return taken;
   // What was on screen stays there when nobody asked for this.
-  return auto
-    ? {
-        ...taken,
-        replacements: [...model.replacements, ...taken.replacements],
-        notices: [...model.notices, ...taken.notices],
-      }
-    : taken;
+  const kept: Model = {
+    ...taken,
+    deel: { ...taken.deel, arriving: planned.copies.map((copy) => copy.name) },
+    replacements: [...model.replacements, ...taken.replacements],
+    notices: [...model.notices, ...taken.notices],
+  };
+  const news = [
+    ...differs(
+      model.payslips.filter((slip) => planned.replacements.some(({ key }) => key === slip.key)),
+    ),
+    ...unreadable(fetched.unreadable.length),
+  ];
+  return news.length === 0 ? kept : act(kept, { type: "notify", news });
 };
 
 export const connectAgent = (model: Model, id: AgentId): Model =>
@@ -516,6 +543,15 @@ export const controlled = (model: Model, seq: number, request: Request): Model =
     ...visit(placed, request.view ?? shown.view),
     compareWith: request.compareWith ?? shown.compareWith,
   };
+};
+
+/** Shows the payslip that a notification is about, once the payslips are read. The daily
+ * check keeps no PDFs that need an answer, so this also looks for them on Deel again. */
+export const openNews = (before: Model, about: Subject | null): Model => {
+  const model = { ...before, deel: { ...before.deel, next: 0 } };
+  if (!model.loaded) return { ...model, clicked: about };
+  const slip = about === null ? undefined : findSubject(model.payslips, about);
+  return autoSync(slip === undefined ? model : select(model, slip.key));
 };
 
 export const statusOf = (model: Model): Status => ({

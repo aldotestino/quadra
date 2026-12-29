@@ -3,6 +3,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Reply, type Request, Request as RequestSchema } from "../domain/Control.ts";
 import type { Copy } from "../domain/Import.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
+import { Glance, News } from "../domain/News.ts";
 import { Extraction } from "../domain/Pdf.ts";
 
 const APP_ID = "ai.aldotestino.buste-paga";
@@ -18,6 +19,8 @@ const decodeExtraction = Schema.decodeEffect(Schema.fromJsonString(Extraction));
 const decodeDeel = Schema.decodeEffect(Schema.fromJsonString(DeelStatus));
 const decodeFetched = Schema.decodeEffect(Schema.fromJsonString(Fetched));
 const decodeReply = Schema.decodeEffect(Schema.fromJsonString(Schema.NullOr(Reply)));
+const encodeNews = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(News)));
+const encodeGlance = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Glance)));
 const encodeRequest = Schema.encodeEffect(Schema.fromJsonString(RequestSchema));
 
 const unexpected = (error: { readonly message: string }) =>
@@ -82,16 +85,31 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       return yield* decodeDeel(json).pipe(Effect.mapError(unexpected));
     });
 
-    const fetchDeel = Effect.fn("Native.fetchDeel")(function* (to: string) {
-      const json = yield* run(binary, ["deel", "fetch", to]);
+    const fetchDeel = Effect.fn("Native.fetchDeel")(function* (to: string, onlyNew: boolean) {
+      const json = yield* run(binary, ["deel", "fetch", to, ...(onlyNew ? ["--new"] : [])]);
       return yield* decodeFetched(json).pipe(Effect.mapError(unexpected));
+    });
+
+    const notify = Effect.fn("Native.notify")(function* (news: ReadonlyArray<News>) {
+      const json = yield* encodeNews(news).pipe(Effect.mapError(unexpected));
+      yield* run(binary, ["notify", json]);
+    });
+
+    const widget = Effect.fn("Native.widget")(function* (glance: Glance | null) {
+      const json = yield* encodeGlance(glance).pipe(Effect.mapError(unexpected));
+      yield* run(binary, ["widget", json]);
     });
 
     return {
       /** Whether Deel's command is installed, and who is signed in. */
       deel: deel(),
-      /** Downloads the payslips on Deel that aren't in the folder into `to`. */
+      /** Downloads the payslips on Deel that aren't in the folder into `to`. `onlyNew`
+       * skips the ones seen before. */
       fetchDeel,
+      /** Sends notifications as the app. */
+      notify,
+      /** Changes what the widget shows. */
+      widget,
       folder: run(binary, ["folder"]),
       /** Where the plugins are. */
       plugins: run(binary, ["plugins"]),

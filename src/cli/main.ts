@@ -175,6 +175,15 @@ const sync = Command.make(
   }),
 ).pipe(Command.withDescription("Download new payslips from Deel, through Deel's own command"));
 
+/** What `native/src/daily.rs` has macOS run once a day. */
+const background = Command.make(
+  "background",
+  {},
+  Effect.fn("cli.background")(function* () {
+    yield* (yield* Payslips).background();
+  }),
+).pipe(Command.withDescription("Look for new payslips on Deel, and send a notification"));
+
 const describeDeel = ({ account, error, node, version }: DeelStatus) =>
   [
     `Node.js: ${node ?? `non trovato (serve ${NODE} o successivo)`}`,
@@ -311,6 +320,7 @@ Command.make("buste-paga").pipe(
     exported,
     add,
     sync,
+    background,
     deel,
     open,
     status,

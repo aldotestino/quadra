@@ -31,7 +31,7 @@ bun install
 bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
 ```
 
-Needs Rust through `rustup`, which picks the version in
+Needs Xcode, and Rust through `rustup`, which picks the version in
 `native/rust-toolchain.toml`. The app is signed for this Mac only, so macOS asks
 again for access to Documents after each install.
 
@@ -120,6 +120,21 @@ With "Sincronizzazione automatica" on, the app also looks for new payslips when 
 opens and then once a day. It only downloads the ones it never saw: their IDs are in
 `~/Library/Application Support/Buste Paga/deel-seen.json`. So a payslip deleted from
 the folder, or a replacement turned down, only comes back with "Importa buste paga".
+
+It also works while the app is closed or covered by other windows: every day at 10, or when
+the Mac wakes up after that, macOS runs `buste-paga background` (`native/src/daily.rs`). It
+adds what is new and sends a notification, which opens the payslip. "Notifiche", under the
+automatic sync, turns them off. A payslip with a different PDF waits for a yes in the app.
+macOS asks once to allow notifications, and lists the check in System Settings → General →
+Login Items. Before deleting the app, turn the automatic sync off, or that check stays there.
+
+## Widget
+
+"Ultima busta paga" shows the latest net, how it changed and the last months, in a small and
+a medium size. It needs macOS 14: right-click the desktop, choose Edit Widgets and look for
+Buste Paga. The app and the command write what it shows in
+`~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved in Finder while the app
+is closed only counts once it's opened.
 
 ## Keys
 
@@ -232,6 +247,9 @@ payslips it asks for, so they reach that assistant's provider.
 - `src/domain`: the parser and every calculation. The app and the command share it.
 - `src/app`: the window. `State.ts` holds the logic, the rest draws it.
 - `src/cli`: the command and the MCP server.
+- `src/domain/News.ts`: what the widget and the notifications say.
+- `native/widget`: the widget, in Swift. `scripts/bundle.sh` builds it, so it isn't there with
+  `bun run dev`, like the notifications.
 - `plugins`: readers for other payslips, tested in `test/italy.test.ts`.
 - `skills`: what an AI assistant needs to make a plugin.
 - `native`: the Rust host. It watches the folder, reads and draws PDFs with
