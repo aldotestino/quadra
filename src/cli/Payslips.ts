@@ -244,6 +244,8 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       sync,
       background,
       deel: native.deel,
+      /** Whether the app hides its figures, for what shows them outside its window. */
+      hidden: native.hidden,
       control,
     };
   }),

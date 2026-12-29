@@ -1,6 +1,7 @@
 import { Icon, launchCommand, LaunchType, MenuBarExtra } from "@raycast/api";
-import { euro, euroRounded } from "../../src/domain/Format.ts";
 import { show } from "./cli.ts";
+import { useEye, useLoading } from "./eye.ts";
+import { euro, euroRounded, said } from "./figures.ts";
 import { useOverview } from "./overview.ts";
 
 const launch = (name: string) => () => launchCommand({ name, type: LaunchType.UserInitiated });
@@ -8,10 +9,15 @@ const launch = (name: string) => () => launchCommand({ name, type: LaunchType.Us
 /** Only an icon in the menu bar, which everyone sees in a shared screen. Raycast runs this
  * again each time the menu opens, so its figures are read then and need no interval. */
 export default function MenuBar() {
+  const eye = useEye();
   const { data, error, isLoading } = useOverview();
   const { latest, next, toCheck = 0, year } = data ?? {};
   return (
-    <MenuBarExtra icon={Icon.Receipt} isLoading={isLoading} tooltip="Buste Paga">
+    <MenuBarExtra
+      icon={Icon.Receipt}
+      isLoading={useLoading("menu-bar", eye, isLoading, data !== undefined)}
+      tooltip="Buste Paga"
+    >
       {error && <MenuBarExtra.Item title={error.message} />}
       {data && !latest && <MenuBarExtra.Item title="Nessuna busta paga" />}
       <MenuBarExtra.Section>
@@ -19,7 +25,7 @@ export default function MenuBar() {
           <MenuBarExtra.Item
             icon={Icon.BankNote}
             title={`${latest.title}: ${euro(latest.net)}`}
-            subtitle={latest.note ?? ""}
+            subtitle={said(latest.note ?? "")}
             onAction={() => show("summary", latest.month)}
           />
         )}
@@ -27,7 +33,7 @@ export default function MenuBar() {
           <MenuBarExtra.Item
             icon={Icon.Calendar}
             title={`Netto del ${year.year}: ${euro(year.net)}`}
-            subtitle={year.note}
+            subtitle={said(year.note)}
             onAction={() => show("year", latest.month)}
           />
         )}
@@ -35,7 +41,7 @@ export default function MenuBar() {
           <MenuBarExtra.Item
             icon={Icon.LineChart}
             title={`Previsto per ${next.title.toLowerCase()}: ${euroRounded(next.net)}`}
-            subtitle={next.note}
+            subtitle={said(next.note)}
             onAction={() => show("forecast")}
           />
         )}

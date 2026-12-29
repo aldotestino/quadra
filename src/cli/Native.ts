@@ -125,6 +125,8 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
        * figures, while the app hides them. Only the native side knows which. */
       widget,
       folder: run(binary, ["folder"]),
+      /** Whether the app hides its figures. */
+      hidden: run(binary, ["hidden"]).pipe(Effect.map((said) => said === "true")),
       /** Where the plugins are, and which ones are on. */
       plugins: plugins(),
       turnOn: (plugin: string) => run(binary, ["plugins", "on", plugin]).pipe(Effect.asVoid),

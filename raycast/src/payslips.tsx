@@ -3,9 +3,10 @@ import { useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Listed } from "../../src/cli/Output.ts";
 import type { Comparison } from "../../src/domain/Analysis.ts";
-import { euro, euroSigned, hours } from "../../src/domain/Format.ts";
 import type { Payslip } from "../../src/domain/Payslip.ts";
 import { ask, askList, show } from "./cli.ts";
+import { useEye } from "./eye.ts";
+import { euro, euroSigned, hours, said } from "./figures.ts";
 import { plain, titleOf, yearOf } from "./words.ts";
 
 type Summary = typeof Listed.Type;
@@ -70,6 +71,7 @@ const Details = ({ slip }: { readonly slip: Summary }) => {
 
 /** Why the net changed since the payslip before. */
 const Changes = ({ month }: { readonly month: string }) => {
+  useEye();
   const { data, isLoading } = useCachedPromise(
     (of: string) => ask<Comparison>("compare", of),
     [month],
@@ -79,7 +81,7 @@ const Changes = ({ month }: { readonly month: string }) => {
     `${titleOf(data.to)} rispetto a ${titleOf(data.from).toLowerCase()}: da ${euro(data.netBefore)} a ${euro(data.netAfter)}.`,
     ...data.reasons.map(
       ({ change, text }) =>
-        `- **${plain(change.label)}**, ${euroSigned(change.effect)}. ${plain(text)}`,
+        `- **${plain(change.label)}**, ${euroSigned(change.effect)}. ${plain(said(text))}`,
     ),
     "",
     "| | Prima | Dopo | Effetto |",
@@ -135,6 +137,7 @@ const Actions = ({ first, slip }: { readonly first: boolean; readonly slip: Summ
 );
 
 export default function Payslips() {
+  useEye();
   const [selected, setSelected] = useState<string | null>(null);
   const { data, error, isLoading } = useCachedPromise(askList);
   const slips = (data ?? []).toReversed();
