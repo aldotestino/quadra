@@ -102,8 +102,13 @@ bun install
 scripts/installer.sh
 ```
 
-`scripts/installer-test.sh` then installs it, uses it and removes it. The "Windows" workflow
-does all of this.
+`scripts/installer-test.sh` then installs it, uses it and removes it. The "Windows installer"
+workflow does all of this for each release, and for a pull request that changes how the
+installer is made. Before merging something else that may break it, start it by hand:
+
+```bash
+gh workflow run windows-installer.yml --ref <branch>
+```
 
 ### Updates
 
@@ -681,7 +686,7 @@ It needs [Bun](https://bun.sh), which is 1.5.0 where the checks run, Xcode, and 
 `rustup`. `bun run test` runs the tests of both sides, `bun test` only the TypeScript ones.
 A pull request's check has the TypeScript ones, and also builds the [site](#site) and
 checks the types of `raycast`, which has its own: `bun install && bun run typecheck` in
-there. The Rust tests run before a release, and on Windows
+there. The Rust tests run before a release, and on Windows also
 for each pull request that changes that side. `bun run cli` is the command from the sources.
 
 - `src/domain`: the parser and every calculation. The app and the command share it.
