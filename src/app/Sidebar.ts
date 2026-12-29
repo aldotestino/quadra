@@ -208,6 +208,11 @@ export const sidebar = (h: H, theme: Theme, model: Model) => {
       : slip === undefined
         ? find(model.view)
         : Math.max(find(slip.key), find(`year-${slip.year}`));
+  // The pages are the first rows, and are seen together: any of them is the top of the
+  // list, or going to "Previsione" from a month far down would leave "Panoramica" just
+  // out of sight.
+  const pages = rows.findIndex((known) => known.key.startsWith("year-"));
+  const top = pages < 0 ? rows.length : pages;
 
   return h
     .el("dropzone")
@@ -225,7 +230,7 @@ export const sidebar = (h: H, theme: Theme, model: Model) => {
       h
         .el("scroller")
         .key("mesi")
-        .prop("shown", at < 0 ? null : { index: at, key: rows[at]?.key })
+        .prop("shown", at < 0 ? null : { index: at < top ? 0 : at, key: rows[at]?.key })
         .prop("style", {
           flex: true,
           flex_col: true,

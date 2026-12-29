@@ -1,6 +1,6 @@
 import { fundYear, type Month, monthsOf, split, years } from "../domain/Analysis.ts";
 import { COUNTRIES, wordsOf } from "../domain/Countries.ts";
-import { euro, euroRounded, hours, months, number, percent } from "../domain/Format.ts";
+import { days, euro, euroRounded, hours, months, percent } from "../domain/Format.ts";
 import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
 import { monthKey, type Payslip, sum } from "../domain/Payslip.ts";
 import { columns } from "./Charts.ts";
@@ -275,7 +275,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
           "Ore di ferie residue",
           "8 ore sono 1 giorno.",
           leave === null ? "–" : hours(leave),
-          leave === null ? "" : `circa ${number(leave / 8, 1)} giorni`,
+          leave === null ? "" : `circa ${days(leave / 8)}`,
         ),
         history(h, theme, payslips, "Ferie residue", leaveOf, theme.social, hours),
       ),

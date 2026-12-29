@@ -9,7 +9,15 @@ import {
   trend,
   years,
 } from "../src/domain/Analysis.ts";
-import { euro, euroSigned, inMonth, number } from "../src/domain/Format.ts";
+import {
+  days,
+  euro,
+  euroSigned,
+  hours,
+  inMonth,
+  number,
+  withHidden,
+} from "../src/domain/Format.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
 import type { Payslip } from "../src/domain/Payslip.ts";
@@ -35,6 +43,21 @@ describe("format", () => {
   test("uses `ad` before a vowel", () => {
     expect(inMonth({ month: 8, year: 2026 })).toBe("ad agosto 2026");
     expect(inMonth({ month: 9, year: 2026 })).toBe("a settembre 2026");
+  });
+
+  test("counts one hour and one day in the singular", () => {
+    expect([0, 1, 2, 151].map(hours)).toEqual(["0 ore", "1 ora", "2 ore", "151 ore"]);
+    // By the number as it is written: 1,4 hours are written as one.
+    expect([0.4, 0.6, 1.4, 1.5].map(hours)).toEqual(["0 ore", "1 ora", "1 ora", "2 ore"]);
+    expect([0, 1, 1.04, 1.6, 21.6].map(days)).toEqual([
+      "0 giorni",
+      "1 giorno",
+      "1 giorno",
+      "1,6 giorni",
+      "21,6 giorni",
+    ]);
+    // Hidden, neither says how many.
+    expect(withHidden(true, () => [hours(1), days(1)])).toEqual(["••• ore", "••• giorni"]);
   });
 });
 
