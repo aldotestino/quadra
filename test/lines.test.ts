@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read } from "../src/domain/Analysis.ts";
-import { folded, kindsOf, linesOf, search } from "../src/domain/Lines.ts";
+import { byMonth, folded, kindsOf, linesOf, search } from "../src/domain/Lines.ts";
 import type { Category, Item, Payslip } from "../src/domain/Payslip.ts";
 import { simple } from "./fixtures.ts";
 
@@ -141,6 +141,40 @@ describe("the lines of all the payslips", () => {
   });
 });
 
+describe("a line month by month", () => {
+  const inMonths = (label: string, from = all) => {
+    const line = linesOf(from).find((known) => known.label === label);
+    if (line === undefined) throw new Error(`no ${label}`);
+    return byMonth(from, line).map(({ entry, month, value }) => [
+      month.key,
+      value,
+      entry === undefined ? null : `${entry.slip.key} ${entry.index}`,
+    ]);
+  };
+
+  test("has every month, and no place to open in the ones without it", () => {
+    expect(inMonths("Indennità di trasferta")).toEqual([
+      ["2026-01", 0, null],
+      ["2026-02", 0, null],
+      ["2026-03", 250, "2026-03 2"],
+    ]);
+    // Twice in a payslip is one amount, and the last one is where it opens.
+    expect(inMonths("Arrotondamento")).toEqual([
+      ["2026-01", 0, null],
+      ["2026-02", 0.3, "2026-02 3"],
+      ["2026-03", 0, null],
+    ]);
+  });
+
+  test("opens the payslip that has it, in a month with two", () => {
+    const second = { ...slip("2026-03", item("Salario Base", 900)), key: "2026-03-2" };
+    const both = [...all, second];
+    // The month's latest payslip is the second one, which doesn't have it.
+    expect(inMonths("Indennità di trasferta", both).at(-1)).toEqual(["2026-03", 250, "2026-03 2"]);
+    expect(inMonths("Salario Base", both).at(-1)).toEqual(["2026-03", 900, "2026-03-2 0"]);
+  });
+});
+
 describe("the page of the lines", () => {
   const model: Model = { ...initial, loaded: true, folder: "/tmp", payslips: all, view: "lines" };
   const typed = (text: string, chosen: string | null = null): Model => ({
@@ -205,7 +239,6 @@ describe("the page of the lines", () => {
       compareWith: "2026-01",
       item: 3,
     });
-    expect(State.openEntry(model, "2026-03", null)).toMatchObject({ view: "pdf", item: null });
     expect(State.openEntry(model, "2031-01", 0)).toBe(model);
   });
 

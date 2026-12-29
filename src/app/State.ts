@@ -106,8 +106,8 @@ export const stepLine = (model: Model, by: number): Model => {
   return next === undefined ? model : { ...model, lines: { ...model.lines, chosen: next.key } };
 };
 
-/** Opens a payslip on its PDF, at one of its lines when there is one. */
-export const openEntry = (model: Model, key: string, index: number | null): Model =>
+/** Opens a payslip on its PDF, at one of its lines. */
+export const openEntry = (model: Model, key: string, index: number): Model =>
   indexOf(model, key) < 0 ? model : { ...select(model, key), view: "pdf", item: index };
 
 export const stepMonth = (model: Model, by: number): Model => {

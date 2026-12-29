@@ -341,8 +341,8 @@ export const Message = UiSchema.TaggedEnum({
   ChoseAhead: { key: Schema.String },
   SearchedLines: { text: Schema.String },
   ChoseLine: { key: Schema.String },
-  /** A payslip's own page, on one of its lines when there is one. */
-  OpenedEntry: { key: Schema.String, index: Schema.NullOr(Schema.Number) },
+  /** A payslip's PDF, on one of its lines. */
+  OpenedEntry: { key: Schema.String, index: Schema.Number },
   ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },

@@ -1,7 +1,6 @@
-import { monthsOf } from "../domain/Analysis.ts";
 import { euro, euroRounded, inMonth, monthTitle } from "../domain/Format.ts";
-import type { Entry, Line } from "../domain/Lines.ts";
-import { type Payslip, round, sum } from "../domain/Payslip.ts";
+import { byMonth, type Line } from "../domain/Lines.ts";
+import { type Payslip, round } from "../domain/Payslip.ts";
 import { columns, groupColor, groupDot } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import * as State from "./State.ts";
@@ -122,32 +121,18 @@ const list = (h: H, theme: Theme, model: Model) => {
   );
 };
 
-/** A line month by month. A click opens the month's payslip on the line. */
+/** A line month by month. A click on a month that has it opens that payslip on the line. */
 const months = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, line: Line) => {
-  const all = monthsOf(payslips);
-  const inMonth = (month: (typeof all)[number]) =>
-    line.entries.filter(({ slip }) => month.payslips.some((known) => known.key === slip.key));
+  const all = byMonth(payslips, line);
   const base = groupColor(theme, line.category) ?? theme.one;
   // A line that goes both ways says which way each month went.
   const both =
     line.entries.some(({ amount }) => amount > 0) && line.entries.some(({ amount }) => amount < 0);
-  // By the key that a click on a month gives: its latest payslip's.
-  const opens = new Map<string, Entry>();
-  const drawn = all.map((month) => {
-    const entries = inMonth(month);
-    const value = sum(entries.map(({ amount }) => amount));
-    const color = both ? (value > 0 ? theme.up : theme.down) : base;
-    const last = entries.at(-1);
-    if (last !== undefined) opens.set(month.payslips.at(-1)?.key ?? month.key, last);
-    return {
-      month,
-      parts: [{ value: Math.abs(value), color }],
-      details: [{ name: line.label, value: last === undefined ? "–" : euro(value), color }],
-    };
-  });
-  const highest = Math.max(...drawn.flatMap(({ parts }) => parts.map((part) => part.value)));
+  const highest = Math.max(...all.map(({ value }) => Math.abs(value)));
   // Nothing to draw when every amount is zero.
   if (highest === 0) return false;
+  // By the key that a click on a month gives: its latest payslip's.
+  const opens = new Map(all.map(({ entry, month }) => [month.payslips.at(-1)?.key, entry]));
   return card(h, theme).children(
     heading(
       h,
@@ -155,18 +140,31 @@ const months = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, line: Line
       "Mese per mese",
       "Clicca un mese per aprire la sua busta paga su questa voce.",
     ),
-    columns(h, theme, drawn, {
-      height: 170,
-      // A rounding of a few cents would be "0 €" on every line of the scale.
-      format: highest < 10 ? euro : euroRounded,
-      names: 12,
-      choose: (key) => {
-        const entry = opens.get(key);
-        return Message.OpenedEntry(
-          entry === undefined ? { key, index: null } : { key: entry.slip.key, index: entry.index },
-        );
+    columns(
+      h,
+      theme,
+      all.map(({ entry, month, value }) => {
+        const color = both ? (value > 0 ? theme.up : theme.down) : base;
+        return {
+          month,
+          parts: [{ value: Math.abs(value), color }],
+          details: [{ name: line.label, value: entry === undefined ? "–" : euro(value), color }],
+        };
+      }),
+      {
+        height: 170,
+        // A rounding of a few cents would be "0 €" on every line of the scale.
+        format: highest < 10 ? euro : euroRounded,
+        names: 12,
+        // A month without the line has no place to open.
+        choose: (key) => {
+          const entry = opens.get(key);
+          return entry === undefined
+            ? null
+            : Message.OpenedEntry({ key: entry.slip.key, index: entry.index });
+        },
       },
-    }),
+    ),
   );
 };
 

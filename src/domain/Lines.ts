@@ -1,4 +1,4 @@
-import { categoriesOf } from "./Analysis.ts";
+import { categoriesOf, type Month, monthsOf } from "./Analysis.ts";
 import { type Category, type Payslip, sum } from "./Payslip.ts";
 
 // A payslip's lines across all the payslips: where each one is, and what it comes to.
@@ -102,3 +102,21 @@ export const search = (
     );
   });
 };
+
+/** A line in a month. */
+export interface InMonth {
+  readonly month: Month;
+  /** What it comes to in the month's payslips. Zero when none has it. */
+  readonly value: number;
+  /** Where the month has it: the last time, in the payslip that does. */
+  readonly entry: Entry | undefined;
+}
+
+/** A line in every month that has a payslip, with it or without. */
+export const byMonth = (payslips: ReadonlyArray<Payslip>, line: Line): ReadonlyArray<InMonth> =>
+  monthsOf(payslips).map((month) => {
+    const entries = line.entries.filter(({ slip }) =>
+      month.payslips.some((known) => known.key === slip.key),
+    );
+    return { month, value: sum(entries.map(({ amount }) => amount)), entry: entries.at(-1) };
+  });
