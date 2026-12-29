@@ -20,6 +20,8 @@ import { DEMO, type Printed } from "./payslips.ts";
 
 const RELEASES = "https://github.com/aldotestino/buste-paga/releases/latest";
 const OUT = "dist/site";
+/** `site.yml` gives the one that is out, in case the release of a newer one failed. */
+const VERSION = Bun.env["VERSION"] ?? packageJson.version;
 
 class SiteError extends Schema.TaggedError<SiteError, { readonly brand: unique symbol }>()(
   "SiteError",
@@ -83,7 +85,7 @@ const translated = (slip: Payslip, printed: ReadonlyArray<Printed>) => {
     lines: lines
       .map(
         (line) =>
-          `<li data-part="${partOf(short, line)}" data-amount="${Math.abs(line.amount)}"><code>${line.code}</code><span>${escaped(line.label)}</span><b>${euro(Math.abs(line.amount))}</b></li>`,
+          `<li data-part="${partOf(short, line)}" data-amount="${Math.abs(line.amount)}"><code>${line.code}</code><span>${escaped(line.label)}</span><b>${euro(line.amount)}</b></li>`,
       )
       .join("\n"),
     parts: short
@@ -177,7 +179,7 @@ const program = Effect.gen(function* () {
 
   const { after, before, lines, parts } = translated(last.slip, last.lines);
   const values: Record<string, string> = {
-    version: packageJson.version,
+    version: VERSION,
     year: `${YEAR}`,
     download: RELEASES,
     colors: COLORS,
@@ -237,7 +239,7 @@ const program = Effect.gen(function* () {
       yield* fs.copyFile(path.join("site/shots", file), path.join(OUT, "shots", file));
     }
   }
-  yield* Console.log(`Site ${packageJson.version} in ${OUT}`);
+  yield* Console.log(`Site ${VERSION} in ${OUT}`);
 });
 
 program.pipe(Effect.provide(BunServices.layer), BunRuntime.runMain);

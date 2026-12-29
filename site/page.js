@@ -19,11 +19,17 @@ const look = () => {
   for (const picture of all("picture")) {
     const swap = (url) => url.replace(/(-hidden)?\.webp$/, hidden ? "-hidden.webp" : ".webp");
     const image = picture.querySelector("img");
+    // The browser keeps the picture with the amounts until the other one is there.
+    image.style.visibility = hidden ? "hidden" : "";
+    image.onload = () => {
+      if (image.currentSrc.endsWith("-hidden.webp")) image.style.visibility = "";
+    };
     for (const source of all("source", picture)) {
       source.srcset = swap(source.getAttribute("srcset"));
     }
     image.src = swap(image.getAttribute("src"));
   }
+  work();
   const name = hidden ? "Mostra gli importi" : "Nascondi gli importi";
   for (const button of all("[data-eye]")) {
     const label = button.querySelector("[data-eye-label]");
@@ -131,7 +137,9 @@ const work = () => {
   show("more", netAt(at + 1000 / step) - net);
   ral.setAttribute(
     "aria-valuetext",
-    `${number(Number(ral.value), 0)} euro, ${number(net / 12, 0)} netti al mese`,
+    hidden
+      ? "Importo nascosto"
+      : `${number(Number(ral.value), 0)} euro, ${number(net / 12, 0)} netti al mese`,
   );
   ral.style.setProperty(
     "--at",

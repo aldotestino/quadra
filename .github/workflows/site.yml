@@ -1,7 +1,7 @@
 name: Site
 
 # After every push to main, once the release that may come with it is out, so that the page
-# never names a version that can't be downloaded yet.
+# names it.
 on:
   workflow_run:
     workflows: [Release]
@@ -26,7 +26,12 @@ jobs:
         with:
           bun-version: "1.5.0"
       - run: bun install --frozen-lockfile
-      - run: bun run site
+      - name: Build it, with the version of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          VERSION="${tag#v}" bun run site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/site
