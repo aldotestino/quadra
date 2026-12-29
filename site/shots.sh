@@ -64,6 +64,8 @@ for theme in light dark; do
       sleep 0.1
     done
     sleep 2
+    # It doesn't always open at the same size: a window after the first can be a point taller.
+    ask 1240x860
     app open --view overview
     shoot "overview-$name" 938x770
     app open 2026-05 --view changes
