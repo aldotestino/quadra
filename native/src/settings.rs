@@ -65,13 +65,21 @@ impl Theme {
     }
 }
 
-#[derive(Clone, Default, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub theme: Theme,
     /// Whether to look for new payslips on Deel without being asked.
     pub auto_sync: bool,
+    /// Whether to send notifications about what that finds.
+    pub notifications: bool,
     /// Where the payslips are, when it isn't the usual place.
     pub folder: Option<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { theme: Theme::default(), auto_sync: false, notifications: true, folder: None }
+    }
 }
 
 /// A file next to the settings.
@@ -99,12 +107,18 @@ impl Settings {
         Self {
             theme: saved["theme"].as_str().and_then(Theme::parse).unwrap_or_default(),
             auto_sync: saved["autoSync"].as_bool().unwrap_or_default(),
+            notifications: saved["notifications"].as_bool().unwrap_or(true),
             folder: saved["folder"].as_str().map(PathBuf::from),
         }
     }
 
     pub fn json(&self) -> Value {
-        json!({ "theme": self.theme.name(), "autoSync": self.auto_sync, "folder": self.folder })
+        json!({
+            "theme": self.theme.name(),
+            "autoSync": self.auto_sync,
+            "notifications": self.notifications,
+            "folder": self.folder,
+        })
     }
 
     pub fn save(&self) -> Result<(), String> {
