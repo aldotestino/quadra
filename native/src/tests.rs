@@ -99,6 +99,15 @@ fn gives_the_daily_check_to_windows() {
 
 #[cfg(windows)]
 #[test]
+fn a_figure_slightly_off_level_is_not_sideways() {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    // The tax office's form for 2026 has some at 6.276, just short of a whole turn.
+    assert!([-1., 0., 0.007, 6.276].into_iter().all(|angle| !pdf::pdfium::is_sideways(angle)));
+    assert!([FRAC_PI_2, PI, 3. * FRAC_PI_2].into_iter().all(pdf::pdfium::is_sideways));
+}
+
+#[cfg(windows)]
+#[test]
 fn a_window_goes_inside_the_screen() {
     use windows::Win32::Foundation::RECT;
     let rect = |left, top, right, bottom| RECT { left, top, right, bottom };

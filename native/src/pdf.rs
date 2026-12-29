@@ -3,7 +3,7 @@
 #[cfg(target_os = "macos")]
 mod pdfkit;
 #[cfg(windows)]
-mod pdfium;
+pub mod pdfium;
 
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
@@ -41,7 +41,7 @@ struct Glyph {
 }
 
 /// A word, with where it starts and ends and the height of its middle.
-struct Word {
+pub struct Word {
     text: String,
     x0: f64,
     x1: f64,

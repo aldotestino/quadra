@@ -11,7 +11,7 @@ use std::{
 
 use libloading::Library;
 
-use super::{Bitmap, Glyph, Page, ROW_HEIGHT, SPACE_GAP, Word, lines};
+use super::{Bitmap, Glyph, Page, ROW_HEIGHT, TOKEN_GAP, Word, lines};
 
 type Handle = *mut c_void;
 
@@ -128,13 +128,14 @@ pub fn pages(path: &Path) -> Option<Vec<Page>> {
     }
 }
 
-/// Each page's words. The file draws a word's characters one after the other.
+/// Each page's words. The file draws a word's characters one after the other, and PDFium says
+/// where there's a space: how close they are doesn't tell, because some letters overlap.
 pub fn words(path: &Path) -> Option<Vec<Vec<Word>>> {
     let words = |page: Page| {
         let mut words: Vec<Word> = Vec::new();
         for Glyph { c, x, w, y, spaced } in page.glyphs {
             match words.last_mut() {
-                Some(word) if !spaced && (word.y - y).abs() < ROW_HEIGHT && (x - word.x1).abs() <= SPACE_GAP => {
+                Some(word) if !spaced && (word.y - y).abs() < ROW_HEIGHT && (x - word.x1).abs() <= TOKEN_GAP => {
                     word.text.push(c);
                     word.x1 = x + w;
                 }
@@ -144,6 +145,13 @@ pub fn words(path: &Path) -> Option<Vec<Vec<Word>>> {
         words
     };
     Some(pages(path)?.into_iter().map(words).collect())
+}
+
+/// Whether a character is turned, by its angle in radians, from 0 to a whole turn. PDFium says
+/// -1 when it doesn't know. Forms have figures that are slightly off level, either way.
+pub fn is_sideways(angle: f32) -> bool {
+    const LEVEL: f32 = 0.02;
+    (LEVEL..std::f32::consts::TAU - LEVEL).contains(&angle)
 }
 
 /// What is written in a page, and where.
@@ -156,12 +164,10 @@ pub fn words(path: &Path) -> Option<Vec<Vec<Word>>> {
 /// # Safety
 /// `page` has to be an open text page.
 unsafe fn read(pdfium: &Pdfium, page: &Open) -> (String, Vec<Glyph>) {
-    /// In radians. PDFium says -1 when it doesn't know.
-    const TURNED: f32 = 0.01;
     let (mut sideways, mut glyphs, mut spaced) = (String::new(), Vec::new(), false);
     for index in 0..unsafe { (pdfium.characters)(page.handle) } {
         let c = char::from_u32(unsafe { (pdfium.character)(page.handle, index) }).unwrap_or(char::REPLACEMENT_CHARACTER);
-        if unsafe { (pdfium.angle)(page.handle, index) } > TURNED {
+        if is_sideways(unsafe { (pdfium.angle)(page.handle, index) }) {
             sideways.push(c);
             continue;
         }
