@@ -355,6 +355,20 @@ const plugin = Command.make("plugin").pipe(
   Command.withSubcommands([pluginRows, pluginTest, pluginAdd, pluginList]),
 );
 
+const hidden = Command.make(
+  "hidden",
+  { json },
+  Effect.fn("cli.hidden")(function* ({ json }) {
+    yield* print(Schema.Boolean, yield* (yield* Payslips).hidden, json, (hides) =>
+      hides ? "L'app nasconde gli importi." : "L'app mostra gli importi.",
+    );
+  }),
+).pipe(
+  Command.withDescription(
+    "Say whether the app hides its figures, for what shows them outside its window",
+  ),
+);
+
 const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(version))).pipe(
   Command.withDescription("Run the MCP server over stdin and stdout"),
 );
@@ -377,6 +391,7 @@ Command.make("buste-paga").pipe(
     deel,
     open,
     status,
+    hidden,
     plugin,
     mcp,
   ]),
