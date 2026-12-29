@@ -93,6 +93,17 @@ ones that are off, and `plugin add` turns on the one it installs. They go before
 own readers. Each runs in a QuickJS of its own, without files or network
 (`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks what it returns.
 
+## What to check
+
+"Panoramica" lists what needs a look, under "Da controllare": a payslip whose lines don't
+add up to its net, a line the app doesn't know, a missing month, a PDF that was left out.
+PDFs left out for the same reason share a line. A click on a line opens its payslip, or
+the folder with the PDFs. On every other page the sidebar says how many lines there are,
+beside "Panoramica".
+
+"Nascondi" puts the list away until the app is closed. What comes later shows by itself,
+without the rest. The command line and the assistants always get every sentence.
+
 ## Two payslips in a month
 
 Whoever changes job, or has two, gets a payslip from each employer. The app keeps both,

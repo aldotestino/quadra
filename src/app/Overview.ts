@@ -33,6 +33,7 @@ import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
 import { monthKey, monthsIn, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import { moments, type Recap, recap } from "../domain/Recap.ts";
 import { type Callout, columns, inShares, monthly, timeline } from "./Charts.ts";
+import { checks } from "./Checks.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
 import {
@@ -583,6 +584,7 @@ export const overview = (h: H, theme: Theme, model: Model) => {
   );
 
   return h.column.style({ gap: space.cards, flex_none: true }).children(
+    checks(h, theme, model),
     glance(h, theme, payslips, latest),
     money(h, theme, model),
     h.div.style({ flex: true, gap: space.cards, flex_none: true }).children(

@@ -52,6 +52,47 @@ test("copies a dropped payslip, and asks before replacing one", () => {
   expect(State.finished(confirmed, 2, null).actions).toHaveLength(1);
 });
 
+test("hides what there is to check, until something else needs a look", () => {
+  const bill = (file: string): Document => ({
+    ...simple("Marzo 2027", file, file),
+    text: "Bolletta della luce",
+  });
+  const gap = [simple("Ottobre 2026"), simple("Dicembre 2026")];
+  const missing = "Mancano buste paga tra ottobre 2026 e dicembre 2026.";
+  const rows = (model: Model) => State.toCheck(model).rows.map(({ text }) => text);
+
+  const model = load(initial, [...gap, bill("luce.pdf")]);
+  expect(rows(model)).toEqual([missing, expect.stringContaining("luce.pdf: non è una busta")]);
+  expect(State.toCheck(model).hidden).toBe(0);
+
+  const hidden = State.dismissChecks(model);
+  expect(State.toCheck(hidden)).toEqual({ rows: [], hidden: 2 });
+  // The command line still gets them all.
+  expect(State.statusOf(hidden).problems).toHaveLength(2);
+  // Reading the folder again doesn't bring them back.
+  expect(State.toCheck(load(hidden, [...gap, bill("luce.pdf")]))).toEqual({ rows: [], hidden: 2 });
+
+  // Another PDF is new, even with the reason of a hidden one, and shows alone.
+  const more = load(hidden, [...gap, bill("luce.pdf"), bill("gas.pdf")]);
+  expect(rows(more)).toEqual([expect.stringContaining("gas.pdf: non è una busta")]);
+  expect(State.toCheck(more).hidden).toBe(2);
+  // Hidden, the two PDFs with one reason are one line, as they were on screen.
+  expect(State.toCheck(State.dismissChecks(more))).toEqual({ rows: [], hidden: 2 });
+
+  // What went away and is back shows again.
+  const back = load(load(hidden, [...gap, simple("Novembre 2026")]), [...gap, bill("luce.pdf")]);
+  expect(rows(back)).toEqual([missing, expect.stringContaining("luce.pdf")]);
+  // So does everything in another folder.
+  const moved = State.loaded(hidden, {
+    documents: [...gap, bill("luce.pdf")],
+    unreadable: [],
+    folder: "/other",
+    error: null,
+  });
+  expect(State.toCheck(moved)).toMatchObject({ hidden: 0 });
+  expect(rows(moved)).toHaveLength(2);
+});
+
 test("never compares a month with itself", () => {
   const model = State.select(load(initial, autumn), "2026-11");
   expect(State.stepComparison(model, 1).compareWith).toBe("2026-12");
