@@ -1,5 +1,14 @@
 # buste-paga
 
+## 1.1.0
+
+### Minor Changes
+
+- 8b92b58: The settings list the installed plugins, say how many payslips each one reads, turn them on and off, and move them to the Trash. A plugin that is off stays installed. The PDFs always stay in the folder. `buste-paga plugin list` says which ones are off.
+- e909e60: The main chart of "Panoramica" can show shares instead of euros: "%" makes every month as tall as the others, so the part that is left as net is easy to follow. Above the chart are the changes of job, the raises and the pension fund's changes, each over its own month, and hovering a month tells the whole story.
+
+  A click on a year in the sidebar now opens the year's page, and the arrow beside it shows and hides its months. The year's net is on the same row, so "Tutto l'anno" is gone.
+
 ## 1.0.0
 
 ### Major Changes
