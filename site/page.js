@@ -142,6 +142,7 @@ const work = () => {
   });
 };
 
+for (const part of all(":scope > div", form)) part.hidden = false;
 form.addEventListener("input", work);
 form.addEventListener("submit", (event) => event.preventDefault());
 work();

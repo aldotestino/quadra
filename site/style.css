@@ -431,10 +431,6 @@ nav a:hover {
   gap: 32px 72px;
   margin-top: clamp(36px, 5vw, 64px);
 }
-/* Without JavaScript only its note is left. */
-.try:has(noscript > p) > div {
-  display: none;
-}
 .settings {
   align-self: start;
   border: 1px solid var(--line);
