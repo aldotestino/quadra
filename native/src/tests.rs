@@ -448,6 +448,15 @@ fn the_widget_has_no_figures_while_the_app_hides_them() {
 }
 
 #[test]
+fn the_widgets_are_renewed_once_for_each_version() {
+    let path = folder("widget-version").join("widget-version.json");
+    assert!(widget::is_new(&path, "1.3.0"));
+    crate::settings::write(&path, &json!("1.3.0")).unwrap();
+    assert!(!widget::is_new(&path, "1.3.0"));
+    assert!(widget::is_new(&path, "1.4.0"));
+}
+
+#[test]
 fn fits_a_page_in_its_pane() {
     use viewer::Fit;
     let page = (600., 800.);
