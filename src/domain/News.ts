@@ -1,8 +1,8 @@
 import { Schema } from "effect";
-import { before, lastMonths, type Library, netOf, rowsOf } from "./Analysis.ts";
+import { before, lastMonths, type Library, monthsOf, netOf, rowsOf } from "./Analysis.ts";
 import { nextChange, upcoming } from "./Forecast.ts";
 import { euro, euroRounded, euroSigned, monthName, monthOnly, monthTitle } from "./Format.ts";
-import { Country, monthKey, type Payslip, round } from "./Payslip.ts";
+import { Country, monthKey, type Payslip, round, sum } from "./Payslip.ts";
 import { recap, yearSoFar } from "./Recap.ts";
 
 // What the app says outside its window, in Italian: the widgets, the notifications, and the
@@ -44,6 +44,8 @@ export const Overview = Schema.Struct({
       note: Schema.String,
     }),
   ),
+  /** The net of each of the last 12 months that have a payslip, oldest first. */
+  history: Schema.Array(Schema.Struct({ month: Schema.String, net: Schema.Number })),
   /** How many lines "Da controllare" has. */
   toCheck: Schema.Number,
   /** What needs a look. PDFs left out for the same reason share a line in the app, not here. */
@@ -125,6 +127,13 @@ const changeOf = (payslips: ReadonlyArray<Payslip>, slip: Payslip) => {
     : { by, text: `${euroSigned(by)} su ${monthOnly(last)}` };
 };
 
+/** The net of the last months. One with more payslips adds them up. */
+const historyOf = (payslips: ReadonlyArray<Payslip>) =>
+  monthsOf(lastMonths(payslips, 12)).map(({ key, payslips: own }) => ({
+    month: key,
+    net: sum(own.map(netOf)),
+  }));
+
 /** The latest payslip, its year so far and the one that should come next. */
 export const overview = ({
   checks,
@@ -133,7 +142,9 @@ export const overview = ({
 }: Pick<Library, "checks" | "payslips" | "problems">): Overview => {
   const attention = { toCheck: rowsOf(checks).length, problems };
   const slip = payslips.at(-1);
-  if (slip === undefined) return { latest: null, year: null, next: null, ...attention };
+  if (slip === undefined) {
+    return { latest: null, year: null, next: null, history: [], ...attention };
+  }
   const change = changeOf(payslips, slip);
   const year = recap(payslips, slip.year);
   const sofar = year && yearSoFar(year);
@@ -167,6 +178,7 @@ export const overview = ({
             change: step.effect,
             note: step.note,
           },
+    history: historyOf(payslips),
     ...attention,
   };
 };
@@ -175,18 +187,13 @@ const upOf = (change: number | null) => (change === null || change === 0 ? null 
 
 /** What the widgets show, or null when there are no payslips. */
 export const glance = (payslips: ReadonlyArray<Payslip>): Glance | null => {
-  const { latest, next, year } = overview({ payslips, checks: [], problems: [] });
+  const { history, latest, next, year } = overview({ payslips, checks: [], problems: [] });
   if (latest === null) return null;
-  // A month with more payslips is one bar.
-  const nets = new Map<string, number>();
-  for (const known of lastMonths(payslips, 12)) {
-    nets.set(monthKey(known), (nets.get(monthKey(known)) ?? 0) + netOf(known));
-  }
   return {
     month: latest.title,
     net: euro(latest.net),
     change: latest.note === null ? null : { text: latest.note, up: (latest.change ?? 0) >= 0 },
-    bars: [...nets].map(([month, net]) => ({ month, net })),
+    bars: history,
     year: year && {
       title: `Netto del ${year.year}`,
       net: euro(year.net),

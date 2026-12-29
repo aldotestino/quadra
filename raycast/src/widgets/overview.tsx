@@ -1,19 +1,7 @@
-import { Action, ActionPanel, Icon, launchCommand, LaunchType, Widget } from "@raycast/api";
-import type { View } from "../../../src/domain/Control.ts";
+import { Widget } from "@raycast/api";
 import { euro, euroRounded } from "../../../src/domain/Format.ts";
-import { show } from "../cli.ts";
+import { opens } from "../opens.tsx";
 import { useOverview } from "../overview.ts";
-
-const opens = (view: View, month?: string) => (
-  <ActionPanel>
-    <Action title="Apri in Buste Paga" icon={Icon.AppWindow} onAction={() => show(view, month)} />
-    <Action
-      title="Cerca buste paga"
-      icon={Icon.MagnifyingGlass}
-      onAction={() => launchCommand({ name: "payslips", type: LaunchType.UserInitiated })}
-    />
-  </ActionPanel>
-);
 
 /** The latest net first: a narrow card has no room for the others. */
 export default function OverviewWidget() {

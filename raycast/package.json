@@ -103,6 +103,11 @@
       "name": "overview",
       "title": "Buste Paga",
       "description": "Il netto dell'ultima busta paga, quello dell'anno e quello previsto"
+    },
+    {
+      "name": "history",
+      "title": "Netto degli ultimi mesi",
+      "description": "Il netto degli ultimi 12 mesi, con la loro media"
     }
   ]
 }

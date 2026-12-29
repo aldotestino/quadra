@@ -50,6 +50,11 @@ test("gives the overview's figures, with what needs a look", () => {
     note: "in 2 mesi",
   });
   expect(found.next).toMatchObject({ month: "2027-01", title: "Gennaio 2027" });
+  expect(found.history).toEqual([
+    { month: "2025-12", net: 800 },
+    { month: "2026-11", net: 800 },
+    { month: "2026-12", net: 900 },
+  ]);
   expect(found.problems).toEqual(all.problems);
   expect(found.toCheck).toBe(2);
 
@@ -59,6 +64,7 @@ test("gives the overview's figures, with what needs a look", () => {
     latest: null,
     year: null,
     next: null,
+    history: [],
     toCheck: 0,
     problems: [],
   });

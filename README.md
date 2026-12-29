@@ -201,8 +201,9 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
 - "Buste Paga nella barra dei menu": the latest net, the year's, the next one and what to check.
   It starts the first time it's run. The menu bar only has an icon, because a shared screen
   shows it: the amounts are in its menu.
-- A widget with the same three figures, which Raycast's "Manage Widgets" adds. Its amounts
-  are there each time Raycast opens.
+- Two widgets, which Raycast's "Manage Widgets" adds: "Buste Paga" has the same three figures,
+  and "Netto degli ultimi mesi" draws the last 12 months, with a dashed line for their average.
+  Their amounts are there each time Raycast opens.
 
 All of it runs the `buste-paga` command, whose place can change in the extension's settings.
 macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to
