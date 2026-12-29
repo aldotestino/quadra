@@ -4,7 +4,7 @@ import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { compare, read, split, total, years } from "../src/domain/Analysis.ts";
 import { brief } from "../src/domain/Brief.ts";
-import { costTotal } from "../src/domain/Forecast.ts";
+import { costTotal, netTotal } from "../src/domain/Forecast.ts";
 import { contributions, forecastSpain } from "../src/domain/ForecastSpain.ts";
 import { parse } from "../src/domain/Parse.ts";
 import { type Payslip, round, sum } from "../src/domain/Payslip.ts";
@@ -324,6 +324,25 @@ describe("forecast", () => {
     expect(plan(model, fund).profile.ral).toBeLessThan(ral);
     // At home it's today's job.
     expect(plan(model, { keeps: "cost" }).changed).toBe(false);
+  });
+
+  test("moves the job to the other country with the same net", () => {
+    const model = load(italian, special);
+    const net = (changes: Partial<Model["plan"]>) => netTotal(plan(model, changes).months);
+    const today = net({});
+    const equal = { country: "it", keeps: "net" } as const;
+    // The same salary gives less there, so it takes a higher one.
+    expect(net({ country: "it" })).toBeLessThan(today);
+    expect(plan(model, equal).profile.ral).toBeGreaterThan(72_000);
+    expect(net(equal)).toBeGreaterThanOrEqual(today);
+    expect(net(equal) - today).toBeLessThan(1);
+    expect(plan(model, equal).wrong.reach).toBe(false);
+    // A net that is typed is asked of the other country too.
+    const asked = plan(model, { country: "it", net: "3.000" });
+    expect(netTotal(asked.months) / asked.months.length).toBeGreaterThanOrEqual(3000);
+    expect(netTotal(asked.months) / asked.months.length).toBeLessThan(3000.1);
+    // At home it's today's job.
+    expect(plan(model, { keeps: "net" }).changed).toBe(false);
   });
 
   test("gives the other country's surtaxes as if they had always been there", () => {

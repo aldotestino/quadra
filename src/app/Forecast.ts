@@ -3,7 +3,7 @@ import { bonusBackEnds } from "../domain/BonusBack.ts";
 import { brief } from "../domain/Brief.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import type { After } from "../domain/Expected.ts";
-import { costTotal, netTotal, type Profile } from "../domain/Forecast.ts";
+import { costTotal, MOST_SALARY, netTotal, type Profile } from "../domain/Forecast.ts";
 import { type ItalianProfile, paydays, type PlannedFund, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
 import { euroRounded, inMonth, monthName, monthTitle, number, percent } from "../domain/Format.ts";
@@ -166,21 +166,32 @@ const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
   );
 
 /** What makes the job in the other country comparable with today's. */
-const keepsChoice = (h: H, theme: Theme, { keeps, ral }: Model["plan"]) =>
+const keepsChoice = (h: H, theme: Theme, { keeps, net, ral }: Model["plan"], reach: boolean) =>
   choice(
     h,
     theme,
     "A parità di",
     keeps === "cost"
       ? "L'azienda spende come oggi, la RAL cambia"
-      : ral === null
-        ? "La RAL resta quella di oggi"
-        : "La RAL è quella che hai scritto",
+      : keeps === "net"
+        ? reach
+          ? "Nessuna RAL dà il netto di oggi"
+          : "Il netto resta quello di oggi, la RAL cambia"
+        : net !== null
+          ? "La RAL è quella che dà il netto che hai scritto"
+          : ral === null
+            ? "La RAL resta quella di oggi"
+            : "La RAL è quella che hai scritto",
     [
       {
         name: "RAL",
-        selected: keeps === null && ral === null,
+        selected: keeps === null && ral === null && net === null,
         message: Message.ChoseKeeps({ keeps: null }),
+      },
+      {
+        name: "Netto",
+        selected: keeps === "net",
+        message: Message.ChoseKeeps({ keeps: "net" }),
       },
       {
         name: "Costo per l'azienda",
@@ -296,7 +307,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       heading(h, theme, "Previsione", "Serve una busta paga in cui si legga lo stipendio."),
     );
   }
-  const { changed, months, own, profile, unchanged, wrong } = plan;
+  const { changed, months, own, profile, raise, unchanged, wrong } = plan;
   const net = netTotal(months);
   const cost = costTotal(months);
   const extraCost = cost - costTotal(unchanged);
@@ -310,6 +321,8 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
     : { net: netTotal(past), text: "rispetto agli ultimi 12 mesi" };
   const gain = net - reference.net;
   const comparable = changed || monthsIn(past) === 12;
+  // A salary found for a net gives it to the euro, not to the cent.
+  const same = changed && Math.abs(gain) < 1;
 
   const tile = (name: string, value: string, note: string, color: Color = theme.muted) =>
     h.column
@@ -335,7 +348,9 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
     ...NOTES[profile.country],
     COST,
   ];
-  const controls = [
+  // Each of the two follows the other, until it's typed.
+  const asked = model.plan.net !== null;
+  const salary = [
     field(h, theme, {
       name: "RAL",
       value: model.plan.ral ?? number(profile.ral, 0),
@@ -344,9 +359,22 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       wrong: wrong.ral,
       change: (text) => Message.EditedSalary({ text }),
     }),
-    ...fields,
+    field(h, theme, {
+      name: "Netto al mese",
+      value: model.plan.net ?? number(net / months.length, 0),
+      unit: "€",
+      note: wrong.net
+        ? "Scrivi un importo, come 3.000."
+        : asked && wrong.reach
+          ? `Nessuna RAL fino a ${euroRounded(MOST_SALARY)} lo dà.`
+          : asked
+            ? `Serve una RAL di ${euroRounded(profile.ral)}`
+            : "In media. Cambialo per trovare la RAL che serve.",
+      wrong: wrong.net || (asked && wrong.reach),
+      change: (text) => Message.EditedNet({ text }),
+    }),
   ];
-  const row = (children: typeof controls) =>
+  const row = (children: typeof fields) =>
     h.div.style({ flex: true, flex_wrap: true, gap: space.card }).children(children);
   return h.column.style({ gap: space.cards, flex_none: true }).children(
     card(h, theme).children(
@@ -363,9 +391,15 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             "Torna ai miei dati",
           ),
       ),
+      // At most four side by side.
       ...(elsewhere
-        ? [row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan)]), row(controls)]
-        : [row([countryChoice(h, theme, plan), ...controls])]),
+        ? [
+            row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan, wrong.reach)]),
+            row([...salary, ...fields]),
+          ]
+        : fields.length > 1
+          ? [row([countryChoice(h, theme, plan), ...salary]), row(fields)]
+          : [row([countryChoice(h, theme, plan), ...salary, ...fields])]),
       towns.length > 0 &&
         h.div.style({ flex: true, flex_wrap: true, gap: space.controls }).children(
           towns.map((town) =>
@@ -392,14 +426,18 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
           tile(
             "Netto medio al mese",
             euroRounded(net / months.length),
-            changed ? `${signed(gain / months.length)} ${reference.text}` : rangeOf(nets),
-            changed ? toneOf(theme, gain) : theme.muted,
+            same
+              ? "come oggi"
+              : changed
+                ? `${signed(gain / months.length)} ${reference.text}`
+                : rangeOf(nets),
+            changed && !same ? toneOf(theme, gain) : theme.muted,
           ),
           tile(
             "Netto in 12 mesi",
             euroRounded(net),
-            comparable ? `${signed(gain)} ${reference.text}` : "",
-            toneOf(theme, gain),
+            same ? "come oggi" : comparable ? `${signed(gain)} ${reference.text}` : "",
+            same ? theme.muted : toneOf(theme, gain),
           ),
           tile(
             "Costo per l'azienda in 12 mesi",
@@ -409,6 +447,13 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
               : Math.abs(extraCost) < 1
                 ? "come oggi"
                 : `${signed(extraCost)} rispetto a oggi`,
+          ),
+          tile(
+            `Di ${euroRounded(raise.by)} di RAL in più`,
+            euroRounded(raise.net),
+            raise.fund >= 1
+              ? `netti, più ${euroRounded(raise.fund)} al tuo fondo`
+              : "netti in 12 mesi",
           ),
         ),
     ),
