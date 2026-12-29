@@ -1,5 +1,59 @@
 # buste-paga
 
+## 1.2.0
+
+### Minor Changes
+
+- 14f9d1d: "Da controllare" is only in "Panoramica", and no longer on top of every page. On the other pages the sidebar says how many things there are to check, beside "Panoramica".
+
+  The list is shorter and does more. PDFs that were left out for the same reason share one line, with their names under it. A click on a line opens its payslip, or the folder with the PDFs. "Nascondi" puts the list away until the app is closed, and what comes later shows by itself.
+
+- f66bdbb: "Voci" has a button, "Esporta CSV…", that saves every line of every payslip for a spreadsheet, as `buste-paga export --out` does.
+- 97a3b69: On "Previsione", what can be changed is a list of settings with its results beside it. "Costo per l'azienda" is one of them now, for Italy too: type what the company spends in 12 months, and the salary and the net follow.
+
+  The arrows change the numbers: `↑` and `↓` move the salary and the company's cost by 1.000 €, the net by 100 € and the pension fund's share by 1%, and with `⌥` by a tenth of that. Each field also has two small buttons that do the same.
+
+- b8a6345: An eye at the bottom of the sidebar hides every figure, to show the app to someone or share the screen. Amounts, percentages and hours are written as `•••` on every page, charts keep their shapes without their scales, and a payslip's PDF isn't drawn. It lasts until the app is closed, and doesn't reach the widget, the notifications or the command line.
+- 49670c4: "Voci" is a new page with every line of the payslips: what each one comes to in all of them, in how many payslips, and month by month. A field looks for a line by its name, its code or its kind, without capitals or accents. A click on a month opens that payslip's PDF on the line.
+
+  `buste-paga open --view lines` and the MCP server's `show_in_app` open it too.
+
+- e744944: A month with two payslips, such as after a change of job, is one column in every chart: the payslips are added up, so the month is as tall as what it really paid, and a line over time no longer dips between the two. Hovering the month tells each payslip's net, and a click opens the latest one.
+
+  In the sidebar the month is written once, with each employer on its own row under it.
+
+- 711a3b4: The app remembers two things the next time it opens: that the figures are hidden, and which things to check were put away with "Nascondi".
+
+  The menu has "Voci" (⌘6) and "Nascondi o mostra gli importi" (⇧⌘H), under "Vista".
+
+  The widget hides its figures while the app does, also when a payslip arrives while the app is closed.
+
+- 97a3b69: A new design for the whole window. Pages are on one surface beside the sidebar, without a box around each part, in cooler neutrals where the net is the one strong color. "Panoramica" starts with the latest net, and the amounts above its main chart are the chart's legend: a click on one draws it alone. A payslip has arrows on top to go to the month before and after, and its year, which opens the year's page. The app, the disk image and the Raycast extension have a new icon to match.
+
+  The months of the main chart and the year of "Totali per anno" are chosen in a menu, with the latest year first.
+
+- 3d87cdd: "Previsione" has Italy's income tax for 2027: the 33% bracket ends at 55.000 € instead of 50.000 €, for that year only, as in the budget law for 2027. Whoever earns more pays up to 500 € less in the year, a twelfth each month. A payslip of 2027 is no longer said to be compared with 2026's rules.
+
+  "Cosa tenere presente" says that the thresholds of the Italian contributions are still 2026's, and that Spain's contributions for 2027 come from a draft.
+
+- 8671004: The Raycast extension follows the app's eye: while the app hides its figures, the menu, the two widgets and the two searches write dots too, and the chart keeps its shape without its amounts.
+
+  `buste-paga hidden` says whether the app hides its figures.
+
+- 8c0b1c1: "Quest'anno" is a second widget: the year's net so far, against the same months of the year before, and the net that the forecast expects next.
+
+  There is an extension for Raycast, in the `raycast` folder. It looks for payslips and lines, adds PDFs, downloads from Deel, and has an icon for the menu bar. Of its two widgets, one has the latest net, the year's and the next one, and the other draws the net of the last 12 months.
+
+  `buste-paga overview` prints those figures and `buste-paga lines` looks for a line in all the payslips. The MCP server has them as `get_overview` and `search_lines`. `add` and `sync` take `--json`, which says which months wait for a yes before their PDF is replaced, and `list --json` has each PDF's path.
+
+- a11b18a: "Panoramica" also starts with the year's net so far, which opens the year's page, and with the net of the payslip that should come next, which opens "Previsione".
+
+### Patch Changes
+
+- 0df02a0: The sidebar scrolls to the month that is on screen, when the arrows, a chart or a notification go to one that was out of sight. The lines beside a PDF scroll to the one that a payslip is opened on from "Voci".
+- 97a3b69: Text that is selected in a field can be seen, and the menu bar has "Composizione", with undo, cut, copy, paste and select all. The window's own buttons are no longer too close to its corner.
+- ea76647: On "Voci" the list follows the line that `↑` and `↓` choose: it scrolls just enough to keep it in sight. Before, a line below the visible part was chosen without being seen.
+
 ## 1.1.0
 
 ### Minor Changes
