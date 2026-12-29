@@ -165,41 +165,44 @@ const countryChoice = (h: H, theme: Theme, { own, profile }: Planned) =>
     })),
   );
 
+/** Where the salary of the job in the other country comes from. A salary found for a net
+ * gives at least that, and what is typed only counts when it makes sense. */
+export const salaryNote = ({ keeps, net, ral }: Model["plan"], wrong: Planned["wrong"]) => {
+  if (keeps === "cost") return "L'azienda spende come oggi, la RAL cambia";
+  if (keeps === "net") {
+    return wrong.reach
+      ? "Nessuna RAL dà il netto di oggi"
+      : "La RAL cambia, per dare almeno il netto di oggi";
+  }
+  if (net !== null && !wrong.net && !wrong.reach) {
+    return "La RAL è quella che dà almeno il netto che hai scritto";
+  }
+  return ral !== null && !wrong.ral
+    ? "La RAL è quella che hai scritto"
+    : "La RAL resta quella di oggi";
+};
+
 /** What makes the job in the other country comparable with today's. */
-const keepsChoice = (h: H, theme: Theme, { keeps, net, ral }: Model["plan"], reach: boolean) =>
-  choice(
-    h,
-    theme,
-    "A parità di",
-    keeps === "cost"
-      ? "L'azienda spende come oggi, la RAL cambia"
-      : keeps === "net"
-        ? reach
-          ? "Nessuna RAL dà il netto di oggi"
-          : "Il netto resta quello di oggi, la RAL cambia"
-        : net !== null
-          ? "La RAL è quella che dà il netto che hai scritto"
-          : ral === null
-            ? "La RAL resta quella di oggi"
-            : "La RAL è quella che hai scritto",
-    [
-      {
-        name: "RAL",
-        selected: keeps === null && ral === null && net === null,
-        message: Message.ChoseKeeps({ keeps: null }),
-      },
-      {
-        name: "Netto",
-        selected: keeps === "net",
-        message: Message.ChoseKeeps({ keeps: "net" }),
-      },
-      {
-        name: "Costo per l'azienda",
-        selected: keeps === "cost",
-        message: Message.ChoseKeeps({ keeps: "cost" }),
-      },
-    ],
-  );
+const keepsChoice = (h: H, theme: Theme, plan: Model["plan"], wrong: Planned["wrong"]) => {
+  const { keeps, net, ral } = plan;
+  return choice(h, theme, "A parità di", salaryNote(plan, wrong), [
+    {
+      name: "RAL",
+      selected: keeps === null && ral === null && net === null,
+      message: Message.ChoseKeeps({ keeps: null }),
+    },
+    {
+      name: "Netto",
+      selected: keeps === "net",
+      message: Message.ChoseKeeps({ keeps: "net" }),
+    },
+    {
+      name: "Costo per l'azienda",
+      selected: keeps === "cost",
+      message: Message.ChoseKeeps({ keeps: "cost" }),
+    },
+  ]);
+};
 
 /** What a share comes to: who else pays, or how close it is to the deductible limit. */
 const fundNote = (
@@ -394,7 +397,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       // At most four side by side.
       ...(elsewhere
         ? [
-            row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan, wrong.reach)]),
+            row([countryChoice(h, theme, plan), keepsChoice(h, theme, model.plan, wrong)]),
             row([...salary, ...fields]),
           ]
         : fields.length > 1

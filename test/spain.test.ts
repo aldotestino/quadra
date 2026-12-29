@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rangeOf } from "../src/app/Forecast.ts";
+import { rangeOf, salaryNote } from "../src/app/Forecast.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { compare, read, split, total, years } from "../src/domain/Analysis.ts";
@@ -343,6 +343,25 @@ describe("forecast", () => {
     expect(netTotal(asked.months) / asked.months.length).toBeLessThan(3000.1);
     // At home it's today's job.
     expect(plan(model, { keeps: "net" }).changed).toBe(false);
+  });
+
+  test("says where the other country's salary comes from, and only what is true", () => {
+    const model = load(italian, special);
+    const note = (changes: Partial<Model["plan"]>) => {
+      const there = { country: "it", ...changes } as const;
+      return salaryNote({ ...model.plan, ...there }, plan(model, there).wrong);
+    };
+    expect(note({})).toBe("La RAL resta quella di oggi");
+    expect(note({ ral: "50.000" })).toBe("La RAL è quella che hai scritto");
+    expect(note({ keeps: "cost" })).toBe("L'azienda spende come oggi, la RAL cambia");
+    // A salary found for a net can give more than it.
+    expect(note({ keeps: "net" })).toBe("La RAL cambia, per dare almeno il netto di oggi");
+    expect(note({ net: "3.000" })).toBe("La RAL è quella che dà almeno il netto che hai scritto");
+    // What makes no sense, or no salary gives, changes nothing.
+    for (const typed of [{ net: "900.000" }, { net: "tanto" }, { ral: "tanto" }]) {
+      expect(note(typed)).toBe("La RAL resta quella di oggi");
+      expect(plan(model, { country: "it", ...typed }).profile.ral).toBe(72_000);
+    }
   });
 
   test("gives the other country's surtaxes as if they had always been there", () => {
