@@ -92,9 +92,16 @@ describe("bonuses taken back in installments", () => {
     expect(left(...months(900, 45))).toEqual([]);
     expect(left(...months(900, 45, 45))).toEqual([[45, 8]]);
     expect(left(...months(450, 45))).toEqual([[45, 9]]);
-    // More than that is always in installments, unless they would be more than the bonus.
+    // More than that is always in installments, unless they would be more than the bonus. Only
+    // a whole year says how much it was.
     expect(left(...months(900, 61))).toEqual([[61, 9]]);
-    expect(left(...months(300, 300))).toEqual([]);
+    expect(left(...months(300, 300))).toEqual([[300, 9]]);
+    const earlier = Array.from({ length: 10 }, (_, i) =>
+      slip(`2026-${String(i + 1).padStart(2, "0")}`),
+    );
+    expect(left(...earlier, ...months(300, 300))).toEqual([]);
+    expect(left(...earlier, ...months(900, 61))).toEqual([[61, 9]]);
+    expect(left(...earlier.slice(1), ...months(300, 300))).toEqual([[300, 9]]);
     // Too little to be split.
     expect(left(...months(60, 6, 6))).toEqual([]);
     // The rest of it, when a job ends.

@@ -1,5 +1,5 @@
 import { type After, monthAfter } from "./Expected.ts";
-import { type Payslip, sameEmployer, sum } from "./Payslip.ts";
+import { monthsIn, type Payslip, sameEmployer, sum } from "./Payslip.ts";
 
 // Fiscal bonuses are paid during the year, and checked when it's settled. What wasn't due is
 // taken back in equal installments, "a partire dalla retribuzione che sconta gli effetti del
@@ -53,19 +53,16 @@ export const bonusBack = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<Bonus
 
     if (paid === 1) {
       const whole = amount * installments;
+      const settled = payslips.filter((slip) => slip.year === december.year);
       const paidBy = (slips: ReadonlyArray<Payslip>) =>
-        sum(
-          slips
-            .filter((slip) => slip.year === december.year)
-            .flatMap(amounts)
-            .filter((value) => value > 0),
-        );
-      const received = paidBy(payslips);
-      const own = paidBy(payslips.filter((slip) => sameEmployer(slip, last)));
+        sum(slips.flatMap(amounts).filter((value) => value > 0));
+      const received = paidBy(settled);
+      const own = paidBy(settled.filter((slip) => sameEmployer(slip, last)));
       // A small amount can also be all there is to take back. The next payslip will tell, but
-      // it's an installment already if they add up to the bonus. They can't be more than it.
+      // it's an installment already if they add up to the bonus.
       const exact = [received, own].some((bonus) => Math.abs(whole - bonus) < 1);
-      const tooMuch = received > 0 && whole > received;
+      // They can't be more than the bonus, when the whole year is there to say how much it was.
+      const tooMuch = monthsIn(settled) === 12 && received > 0 && whole > received;
       if (!exact && (amount <= AT_ONCE || tooMuch)) return [];
     }
     // When a job ends, the last payslip takes all that is left.
