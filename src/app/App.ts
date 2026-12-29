@@ -4,7 +4,7 @@ import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
-import { sum } from "../domain/Payslip.ts";
+import { monthKey, type Payslip, sum } from "../domain/Payslip.ts";
 import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
 import { forecastView } from "./Forecast.ts";
@@ -80,13 +80,60 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
         ...(selected && { bg: theme.selected, font_medium: true }),
       })
       .children(
-        h.row.style({ gap: 9, flex_1: true, min_w: 0 }).children(
-          glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
-          // An employer's name can be long.
-          h.div.style({ min_w: 0, flex_1: true, truncate: true }).children(name),
-        ),
+        h.row
+          .style({ gap: 9, flex_1: true, min_w: 0 })
+          .children(
+            glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
+            h.div.style({ min_w: 0, flex_1: true, truncate: true }).children(name),
+          ),
         h.div.style({ ...small, flex_none: true, pl: 6, text_color: theme.muted }).children(value),
       );
+
+  /** A payslip of a month that has more than one. The month is written once, on the first,
+   * and each has its employer. */
+  const shared = (slip: Payslip, first: boolean, selected: boolean) => {
+    const month = monthShort(slip);
+    const who = slip.tag ?? "";
+    // On its own, so that it's on every row whose lines don't add up, whatever is cut.
+    const warning = slip.reconciles ? "" : "⚠︎";
+    return h.button
+      .key(slip.key)
+      .label(`${month}, ${who} ${warning} ${euro(netOf(slip))}`)
+      .tooltip(who)
+      .on("click", Message.ChoseMonth({ key: slip.key }))
+      .hover({ bg: selected ? theme.selected : theme.hover })
+      .style({
+        flex: true,
+        flex_none: true,
+        justify_between: true,
+        pl: 34,
+        pr: 10,
+        h: 30,
+        items_center: true,
+        rounded: 8,
+        text_size: 13,
+        line_height: "18px",
+        ...(selected && { bg: theme.selected, font_medium: true }),
+      })
+      .children(
+        h.row.style({ flex_1: true, min_w: 0 }).children(
+          h.div.style({ w: 30, flex_none: true }).children(first ? month : ""),
+          // An employer's name can be long.
+          h.div
+            .style({
+              min_w: 0,
+              flex_1: true,
+              truncate: true,
+              text_color: selected ? theme.ink : theme.muted,
+            })
+            .children(who),
+          warning !== "" && h.div.style({ flex_none: true, pl: 4 }).children(warning),
+        ),
+        h.div
+          .style({ ...small, flex_none: true, pl: 6, text_color: theme.muted })
+          .children(euro(netOf(slip))),
+      );
+  };
 
   const shown = State.isMonthly(model.view) ? model.month : null;
   const recap = model.view === "year" ? State.shownYear(model) : undefined;
@@ -194,14 +241,20 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
               if (!open) return [header];
               return [
                 header,
-                ...slips.map((slip) =>
-                  entry(
-                    slip.key,
-                    `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}${slip.tag === null ? "" : `, ${slip.tag}`}`,
-                    euro(netOf(slip)),
-                    slip.key === shown,
-                    Message.ChoseMonth({ key: slip.key }),
-                  ),
+                ...slips.map((slip, i) =>
+                  slip.tag === null
+                    ? entry(
+                        slip.key,
+                        `${monthShort(slip)}${slip.reconciles ? "" : " ⚠︎"}`,
+                        euro(netOf(slip)),
+                        slip.key === shown,
+                        Message.ChoseMonth({ key: slip.key }),
+                      )
+                    : shared(
+                        slip,
+                        monthKey(slips[i - 1] ?? slip) !== monthKey(slip) || i === 0,
+                        slip.key === shown,
+                      ),
                 ),
               ];
             }),
