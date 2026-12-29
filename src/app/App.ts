@@ -9,6 +9,7 @@ import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
 import { checkCount, checks } from "./Checks.ts";
 import { forecastView } from "./Forecast.ts";
+import { linesNote, linesView } from "./Lines.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
   Agents,
@@ -192,6 +193,14 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
             model.view === "forecast",
             Message.ChoseView({ view: "forecast" }),
             "trending-up",
+          ),
+          entry(
+            "lines",
+            "Voci",
+            "",
+            model.view === "lines",
+            Message.ChoseView({ view: "lines" }),
+            "search",
           ),
           ...yearsOf(model.payslips)
             .toReversed()
@@ -415,9 +424,11 @@ const main = (h: H, theme: Theme, model: Model) => {
       ? "Impostazioni"
       : model.view === "forecast"
         ? "Previsione"
-        : year !== undefined
-          ? `Il tuo ${year}`
-          : "Panoramica";
+        : model.view === "lines"
+          ? "Voci"
+          : year !== undefined
+            ? `Il tuo ${year}`
+            : "Panoramica";
   const month = State.isMonthly(model.view) ? slip : undefined;
   const first = model.payslips[0];
   const last = model.payslips.at(-1);
@@ -457,11 +468,13 @@ const main = (h: H, theme: Theme, model: Model) => {
                 ? "Cartella, aspetto, plugin e collegamenti"
                 : model.view === "forecast"
                   ? "Una stima delle prossime buste paga, dalle tue e dalle regole fiscali"
-                  : year !== undefined
-                    ? yearNote(model.payslips.filter((known) => known.year === year))
-                    : first !== undefined &&
-                      last !== undefined &&
-                      `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
+                  : model.view === "lines"
+                    ? linesNote(model)
+                    : year !== undefined
+                      ? yearNote(model.payslips.filter((known) => known.year === year))
+                      : first !== undefined &&
+                        last !== undefined &&
+                        `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
     month &&
@@ -497,31 +510,43 @@ const main = (h: H, theme: Theme, model: Model) => {
                 .children(...notes),
             pdf(h, theme, model, month),
           )
-      : h.column
-          .key(month?.key ?? `${model.view}${year ?? ""}`)
-          .id(`contenuto-${month?.key ?? `${model.view}${year ?? ""}`}`)
-          .style({
-            flex_1: true,
-            min_h: 0,
-            overflow_y_scroll: true,
-            px: space.page,
-            pb: space.page,
-            gap: space.cards,
-          })
-          .children(
-            ...notes,
-            month
-              ? model.view === "summary"
-                ? summary(h, theme, month)
-                : changes(h, theme, model, month)
-              : model.view === "settings"
-                ? settings(h, theme, model)
-                : model.view === "forecast"
-                  ? forecastView(h, theme, model)
-                  : year !== undefined
-                    ? yearView(h, theme, model, year)
-                    : overview(h, theme, model),
-          ),
+      : model.view === "lines"
+        ? // Its two sides scroll on their own, like a PDF and its lines.
+          h.column
+            .key("lines")
+            .style({ flex_1: true, min_h: 0 })
+            .children(
+              notes.length > 0 &&
+                h.column
+                  .style({ px: space.page, pb: space.cards, gap: 12, flex_none: true })
+                  .children(...notes),
+              linesView(h, theme, model),
+            )
+        : h.column
+            .key(month?.key ?? `${model.view}${year ?? ""}`)
+            .id(`contenuto-${month?.key ?? `${model.view}${year ?? ""}`}`)
+            .style({
+              flex_1: true,
+              min_h: 0,
+              overflow_y_scroll: true,
+              px: space.page,
+              pb: space.page,
+              gap: space.cards,
+            })
+            .children(
+              ...notes,
+              month
+                ? model.view === "summary"
+                  ? summary(h, theme, month)
+                  : changes(h, theme, model, month)
+                : model.view === "settings"
+                  ? settings(h, theme, model)
+                  : model.view === "forecast"
+                    ? forecastView(h, theme, model)
+                    : year !== undefined
+                      ? yearView(h, theme, model, year)
+                      : overview(h, theme, model),
+            ),
   );
 };
 
@@ -604,6 +629,9 @@ export const App = Gpui.component({
     ToggledYear: ($, { year }) => State.toggleYear($.model, year),
     ChoseYear: ($, { year }) => State.showYear($.model, year),
     ChoseMonth: ($, { key }) => State.select($.model, key),
+    SearchedLines: ($, { text }) => $.evolve({ lines: { ...$.model.lines, search: text } }),
+    ChoseLine: ($, { key }) => $.evolve({ lines: { ...$.model.lines, chosen: key } }),
+    OpenedEntry: ($, { key, index }) => State.openEntry($.model, key, index),
     SteppedMonth: ($, { by }) => State.stepMonth($.model, by),
     SteppedComparison: ($, { by }) => State.stepComparison($.model, by),
     ComparedYearAgo: ($) =>

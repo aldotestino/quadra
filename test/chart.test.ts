@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { flagPlaces, inShares, wholeOf } from "../src/app/Charts.ts";
-import { marksOf } from "../src/app/Overview.ts";
+import { marksOf, nextChange, yearSoFar } from "../src/app/Overview.ts";
 import { monthsOf, read, trend } from "../src/domain/Analysis.ts";
 import type { Employer, Payslip } from "../src/domain/Payslip.ts";
-import { moments } from "../src/domain/Recap.ts";
+import { moments, recap } from "../src/domain/Recap.ts";
 import { simple } from "./fixtures.ts";
 
 const FIRST: Employer = { id: "1", name: "Prima" };
@@ -69,6 +69,65 @@ describe("shares", () => {
 });
 
 const pay = () => base.items.find((item) => item.category === "pay") as Payslip["items"][number];
+
+describe("the first figures of the overview", () => {
+  /** The first months of a year, with the same net. */
+  const months = (year: number, count: number, net = 1000) =>
+    Array.from({ length: count }, (_, i) =>
+      at(`${year}-${String(i + 1).padStart(2, "0")}`, { net }),
+    );
+  const soFar = (all: ReadonlyArray<Payslip>) => {
+    const found = recap(all, 2026);
+    if (found === undefined) throw new Error("no payslips of 2026");
+    return yearSoFar(found);
+  };
+
+  test("compare the year so far with the same months of the one before", () => {
+    const last = months(2025, 12);
+    expect(soFar([...last, ...months(2026, 12, 1100)])).toEqual({
+      note: "+1.200,00 € sul 2025",
+      effect: 1200,
+    });
+    // A year that isn't over is only like the part of the last one that was.
+    expect(soFar([...last, ...months(2026, 3, 900)])).toEqual({
+      note: "−300,00 € su gen–mar 2025",
+      effect: -300,
+    });
+    expect(soFar([...last, ...months(2026, 11)]).note).toBe("0,00 € su gen–nov 2025");
+    expect(soFar([...last, ...months(2026, 1)]).note).toBe("0,00 € su gennaio 2025");
+    // Months that aren't the first ones of the year have no such name.
+    const [, ...afterJanuary] = months(2026, 3, 1100);
+    expect(soFar([...last, ...afterJanuary]).note).toBe("+200,00 € su 2 mesi del 2025");
+    expect(soFar([...last, ...afterJanuary.slice(1)]).note).toBe("+100,00 € su marzo 2025");
+    // Without those months there is nothing to compare, only how long the year has been.
+    expect(soFar(months(2026, 3))).toEqual({ note: "in 3 mesi", effect: 0 });
+    expect(soFar([...months(2025, 2), ...months(2026, 3)]).note).toBe("in 3 mesi");
+    expect(soFar(months(2026, 1)).note).toBe("in 1 mese");
+  });
+
+  test("say how the next payslip should differ from the latest, to the euro", () => {
+    const latest = at("2026-11", { net: 1000 });
+    const next = (net: number) => at("2026-12", { net });
+    expect(nextChange(next(1850.4), latest)).toEqual({ note: "+850 € su novembre", effect: 850 });
+    expect(nextChange(next(982.6), latest)).toEqual({ note: "−17 € su novembre", effect: -17 });
+    // Less than a euro is no difference, on either side, even when it rounds to one.
+    for (const net of [1000.4, 1000.75, 999.25, 1000.99]) {
+      expect(nextChange(next(net), latest)).toEqual({ note: "come a novembre", effect: 0 });
+    }
+    expect(nextChange(next(1001), latest).note).toBe("+1 € su novembre");
+    expect(nextChange(next(999), latest).note).toBe("−1 € su novembre");
+    // A euro is one even when the cents don't subtract exactly.
+    expect(2048.14 - 2047.14).toBeLessThan(1);
+    const odd = at("2026-11", { net: 2047.14 });
+    expect(nextChange(next(2048.14), odd).note).toBe("+1 € su novembre");
+    expect(nextChange(at("2026-12", { net: 2047.14 }), at("2026-11", { net: 2048.14 })).note).toBe(
+      "−1 € su novembre",
+    );
+    expect(nextChange(at("2026-09"), at("2026-08")).note).toBe("come ad agosto");
+    // The latest payslip is beside it, so its employer isn't said again.
+    expect(nextChange(next(1100), { ...latest, tag: "Seconda" }).note).toBe("+100 € su novembre");
+  });
+});
 
 describe("what happened, above a chart", () => {
   const abroad = { employer: SECOND, country: "es", fund: null } as const;

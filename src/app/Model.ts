@@ -118,6 +118,8 @@ export const NO_PLAN: Plan = {
   regime: null,
 };
 
+export const NO_LINES = { search: "", chosen: null } as const;
+
 export const Model = Schema.Struct({
   /** Null until the native side says, so the wrong colours never flash. */
   dark: Schema.NullOr(Schema.Boolean),
@@ -143,6 +145,8 @@ export const Model = Schema.Struct({
     reading: Schema.Boolean,
   }),
   view: View,
+  /** What is typed to look for a line, and the line that was chosen. Null is the first. */
+  lines: Schema.Struct({ search: Schema.String, chosen: Schema.NullOr(Schema.String) }),
   /** Whether every figure is written as dots, to show the app to someone. Until the app
    * is closed. */
   hideAmounts: Schema.Boolean,
@@ -234,6 +238,7 @@ export const initial: Model = {
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",
+  lines: NO_LINES,
   hideAmounts: false,
   year: null,
   month: null,
@@ -338,6 +343,10 @@ export const Message = UiSchema.TaggedEnum({
   ChoseRegime: { regime: Regime },
   ClearedPlan: {},
   ChoseAhead: { key: Schema.String },
+  SearchedLines: { text: Schema.String },
+  ChoseLine: { key: Schema.String },
+  /** A payslip's PDF, on one of its lines. */
+  OpenedEntry: { key: Schema.String, index: Schema.Number },
   ToggledLines: {},
   ChoseTheme: { theme: ThemeChoice },
   ChoseItem: { index: Schema.Number },

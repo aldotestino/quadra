@@ -14,13 +14,23 @@ import {
 } from "../domain/Forecast.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
+import { kindsOf, linesOf, search } from "../domain/Lines.ts";
 import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
 import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import { useOf } from "../domain/Plugin.ts";
-import type { Action, AgentId, DeelImport, Model, Notice, Settings, UpdateCheck } from "./Model.ts";
+import {
+  type Action,
+  type AgentId,
+  type DeelImport,
+  type Model,
+  NO_LINES,
+  type Notice,
+  type Settings,
+  type UpdateCheck,
+} from "./Model.ts";
 
 // How the model changes. Pure functions, so tests need no window.
 
@@ -77,9 +87,34 @@ export const select = (model: Model, key: string): Model => {
   };
 };
 
+/** The page of the lines: all of them, the ones that the search leaves, by kind as the
+ * list has them, and the one whose story is told. That is the chosen one while the search
+ * leaves it, else the first. */
+export const shownLines = (model: Model) => {
+  const kinds = kindsOf(model.payslips);
+  const all = linesOf(model.payslips);
+  const found = search(all, model.lines.search, Object.fromEntries(kinds));
+  const listed = kinds.flatMap(([category]) => found.filter((line) => line.category === category));
+  const chosen = listed.find((line) => line.key === model.lines.chosen) ?? listed[0];
+  return { kinds, all, listed, chosen };
+};
+
+/** Moves to the line below the one shown, or above it. */
+export const stepLine = (model: Model, by: number): Model => {
+  const { chosen, listed } = shownLines(model);
+  const next = chosen === undefined ? undefined : listed[listed.indexOf(chosen) + by];
+  return next === undefined ? model : { ...model, lines: { ...model.lines, chosen: next.key } };
+};
+
+/** Opens a payslip on its PDF, at one of its lines. */
+export const openEntry = (model: Model, key: string, index: number): Model =>
+  indexOf(model, key) < 0 ? model : { ...select(model, key), view: "pdf", item: index };
+
 export const stepMonth = (model: Model, by: number): Model => {
   if (model.view === "forecast") return stepAhead(model, by);
   if (model.view === "year") return stepYear(model, by);
+  // The list goes down, and the months in the sidebar go up.
+  if (model.view === "lines") return stepLine(model, -by);
   const next = model.payslips[Math.max(0, indexOf(model, model.month)) + by];
   return next === undefined ? model : select(model, next.key);
 };
@@ -250,6 +285,7 @@ const moved = (model: Model, folder: string): Model =>
         checks: [],
         dismissed: [],
         ignored: [],
+        lines: NO_LINES,
         year: null,
         month: null,
         compareWith: null,

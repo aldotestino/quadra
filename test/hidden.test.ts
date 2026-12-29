@@ -183,6 +183,7 @@ describe("the window with its figures hidden", () => {
   const VIEWS: ReadonlyArray<View> = [
     "overview",
     "forecast",
+    "lines",
     "year",
     "summary",
     "changes",
