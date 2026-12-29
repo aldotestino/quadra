@@ -1,5 +1,11 @@
 # buste-paga
 
+## 1.2.1
+
+### Patch Changes
+
+- 93347e1: After an update the widgets show their figures again, and new ones can be added. macOS went on using the ones of the version before.
+
 ## 1.2.0
 
 ### Minor Changes
