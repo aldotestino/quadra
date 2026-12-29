@@ -55,7 +55,11 @@ const tableOf = (rows: ReadonlyArray<Row>) => {
  * contributions. Deductions have no mark. */
 const categoryOf = (mark: string, label: string): Category | undefined => {
   if (mark === "*") return "pay";
-  if (mark === "-") return "expenses";
+  return mark === "-" ? "expenses" : kindOf(label);
+};
+
+/** What a deduction is, from its name alone. */
+export const kindOf = (label: string): Category | undefined => {
   if (/\bIRPF\b/i.test(label)) return "irpef";
   return /^Cotizaci[oó]n/i.test(label) ? "social" : undefined;
 };

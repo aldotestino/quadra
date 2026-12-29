@@ -17,6 +17,8 @@ objc2-core-graphics = "0.3"
 objc2-foundation = "0.3"
 objc2-pdf-kit = "0.3"
 objc2-user-notifications = "0.3"
+# The same one that effect-gpui-host has.
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 serde_json = "1"
 smallvec = "1"
 

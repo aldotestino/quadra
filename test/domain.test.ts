@@ -231,7 +231,10 @@ test("plans which files to copy", () => {
     notes: [
       { ok: false, text: "rotto.pdf: non è un PDF leggibile." },
       { ok: false, text: "doppio.pdf: stesso mese di cedolino.pdf, quindi è stato ignorato." },
-      { ok: false, text: "bolletta.pdf: non sembra una busta paga italiana o spagnola." },
+      {
+        ok: false,
+        text: "bolletta.pdf: non è una busta paga che l'app sa leggere senza un plugin.",
+      },
     ],
   });
   expect(plan(payslips, { documents: files.slice(0, 1), unreadable: [] })).toMatchObject({

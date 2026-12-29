@@ -53,10 +53,43 @@ macOS may ask again for access to Documents after an update.
 
 ## Countries
 
-Italian payslips are read in Zucchetti's, Teamsystem's, SAP's ("Libro unico del
-lavoro") and the TIM group's layouts, and Spanish ones in Deel's. A folder can have all of them. The app
-refuses any other payslip, and says so. Spanish payslips have no holiday hours, and a
+The app reads the payslips that Deel gives, on its own: Italian ones, in Zucchetti's and
+Teamsystem's layouts, and Spanish ones. For any other it needs a [plugin](#plugins), and it
+says so. A folder can have all of them. Spanish payslips have no holiday hours, and a
 yearly salary only for whole months with the "pagas extra" spread over the year.
+
+## Plugins
+
+A plugin teaches the app to read the payslips of another employer or payroll provider, in
+Italian or Spanish. This repository has two, in `plugins`:
+
+- `tim.js`: the TIM group, such as Olivetti.
+- `sap.js`: SAP's "Libro unico del lavoro".
+
+To install one:
+
+```bash
+gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/contents/plugins/tim.js > tim.js
+buste-paga plugin add tim.js ~/Downloads/old-job/*.pdf
+```
+
+To make another, give an AI assistant that can run commands your PDFs and this skill:
+
+> Read `skills/payslip-plugin/SKILL.md` and make a plugin for the payslips in ~/Downloads/old-job
+
+It reads the payslips, so they reach that assistant's provider.
+
+```bash
+buste-paga plugin rows cedolino.pdf      # a PDF's words, and where they are
+buste-paga plugin test acme.js           # tries it on the payslip folder, or on some PDFs
+buste-paga plugin add acme.js            # the same, then installs it
+buste-paga plugin list
+```
+
+Plugins are JavaScript files in `~/Library/Application Support/Buste Paga/plugins`, and
+deleting one removes it. They go before the app's own readers. Each runs in a QuickJS of its
+own, without files or network (`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks
+what it returns.
 
 ## Two payslips in a month
 
@@ -217,14 +250,14 @@ payslips it asks for, so they reach that assistant's provider.
 - `src/domain/News.ts`: what the widget and the notifications say.
 - `native/widget`: the widget, in Swift. `scripts/bundle.sh` builds it, so it isn't there with
   `bun run dev`, like the notifications.
+- `plugins`: readers for other payslips, tested in `test/italy.test.ts`.
+- `skills`: what an AI assistant needs to make a plugin.
 - `native`: the Rust host. It watches the folder, reads and draws PDFs with
   PDFKit, takes dropped files, and listens on a local socket for the command.
 
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
-`src/domain/Spain.ts`. SAP's layout, whose taxes are in boxes instead of lines, is in
-`src/domain/Sap.ts`. The TIM group's is in `src/domain/Tim.ts`, with the names of its companies:
-the payslips only have a code for them.
+`src/domain/Spain.ts`: plugins that leave out a line's category get it from there too.
 
 Any Italian pension fund is read, from the lines that name one or say "fondo pensione" or
 "previdenza complementare". `src/domain/Funds.ts` has the names the app knows, and which one
@@ -234,7 +267,8 @@ Another country needs a file that reads its payslips, a line in `src/domain/Pars
 words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type
 check points out the last two.
 
-`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say.
+`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say, and
+`BUSTE_PAGA_PLUGINS` does the same for the plugins.
 
 ```bash
 bun run dev         # hot reload, after `bun run host`

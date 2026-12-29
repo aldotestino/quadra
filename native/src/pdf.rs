@@ -13,6 +13,8 @@ use objc2_foundation::{NSString, NSURL};
 use objc2_pdf_kit::{PDFDisplayBox, PDFDocument, PDFPage};
 use serde_json::{Value, json};
 
+use crate::plugins::{self, Plugin};
+
 /// Characters closer than this to the previous one belong to the same token.
 const TOKEN_GAP: f64 = 8.;
 /// A smaller gap that still reads as a space.
@@ -46,8 +48,33 @@ pub fn hash(bytes: &[u8]) -> String {
 }
 
 /// The document's pages, text, and rows of positioned tokens, or `None` when
-/// the file isn't a readable PDF.
+/// the file isn't a readable PDF. Has what an installed plugin reads in it, too.
 pub fn read(path: &Path) -> Option<Value> {
+    read_with(path, &plugins::installed())
+}
+
+/// The same, with these plugins instead of the installed ones.
+pub fn read_with(path: &Path, plugins: &[Plugin]) -> Option<Value> {
+    let mut document = lay_out(path, true)?;
+    if !plugins.is_empty() {
+        let is_cropped = document["text"].as_str().is_some_and(is_teamsystem);
+        let whole = if is_cropped { read_whole(path)? } else { document.clone() };
+        plugins::apply(&mut document, &whole, plugins);
+    }
+    Some(document)
+}
+
+/// The same without plugins, and with all of its rows: what plugins get.
+pub fn read_whole(path: &Path) -> Option<Value> {
+    lay_out(path, false)
+}
+
+fn is_teamsystem(text: &str) -> bool {
+    text.to_lowercase().contains(TEAMSYSTEM.0)
+}
+
+/// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
+fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
     let document = open(path)?;
 
@@ -59,7 +86,7 @@ pub fn read(path: &Path) -> Option<Value> {
         .map(|page| unsafe { page.string() }.map(|text| text.to_string()).unwrap_or_default())
         .collect();
     let text = texts.join("\n");
-    let crop = if text.to_lowercase().contains(TEAMSYSTEM.0) { TEAMSYSTEM.1 } else { f64::INFINITY };
+    let crop = if crop && is_teamsystem(&text) { TEAMSYSTEM.1 } else { f64::INFINITY };
 
     let rows: Vec<Value> = pages
         .iter()

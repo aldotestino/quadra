@@ -13,6 +13,7 @@ import {
 import { fundOf, fundTitle, hasLimit, sameName } from "./Funds.ts";
 import type { Document } from "./Pdf.ts";
 import { parse } from "./Parse.ts";
+import { refusal } from "./Plugin.ts";
 import {
   type Category,
   Country,
@@ -186,9 +187,7 @@ export const read = (
     const same = slip && found.find((other) => isSame(other, slip));
     if (slip === undefined) {
       ignored.push(document.file);
-      problems.push(
-        `${document.file}: non sembra una busta paga italiana o spagnola, quindi è stato ignorato.`,
-      );
+      problems.push(`${document.file}: ${refusal(document)}, quindi è stato ignorato.`);
     } else if (same) {
       ignored.push(slip.file);
       problems.push(`${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`);

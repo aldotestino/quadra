@@ -10,6 +10,7 @@ import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
+import { Check, Plugins, report, rows } from "./Plugins.ts";
 
 const json = Flag.Boolean("json").pipe(
   Flag.withDescription("Print JSON instead of text"),
@@ -246,6 +247,63 @@ const status = Command.make(
   }),
 ).pipe(Command.withDescription("Print what the open window shows"));
 
+const js = Argument.String("plugin").pipe(Argument.withDescription("The plugin, a .js file"));
+const pdfs = Argument.String("pdf").pipe(
+  Argument.withDescription("PDFs to try it on. The payslip folder by default"),
+  Argument.atLeast(0),
+);
+
+const pluginRows = Command.make(
+  "rows",
+  { pdf: Argument.String("pdf") },
+  Effect.fn("cli.plugin.rows")(function* ({ pdf }) {
+    const path = yield* Path.Path;
+    yield* Console.log(rows(yield* (yield* Plugins).rows(path.resolve(pdf))));
+  }),
+).pipe(Command.withDescription("Print a PDF's rows, with where each word starts and ends"));
+
+const pluginTest = Command.make(
+  "test",
+  { js, pdfs, json },
+  Effect.fn("cli.plugin.test")(function* ({ js, json, pdfs }) {
+    const path = yield* Path.Path;
+    const checks = yield* (yield* Plugins).test(
+      path.resolve(js),
+      pdfs.map((pdf) => path.resolve(pdf)),
+    );
+    yield* print(Schema.Array(Check), checks, json, report);
+  }),
+).pipe(Command.withDescription("Try a plugin without installing it. --json has every line"));
+
+const pluginAdd = Command.make(
+  "add",
+  { js, pdfs },
+  Effect.fn("cli.plugin.add")(function* ({ js, pdfs }) {
+    const path = yield* Path.Path;
+    const { checks, to } = yield* (yield* Plugins).add(
+      path.resolve(js),
+      pdfs.map((pdf) => path.resolve(pdf)),
+    );
+    yield* Console.log(`${report(checks)}\n\nPlugin installato: ${to}`);
+  }),
+).pipe(Command.withDescription("Try a plugin, then install it or replace the one with its name"));
+
+const pluginList = Command.make(
+  "list",
+  {},
+  Effect.fn("cli.plugin.list")(function* () {
+    const { folder, names } = yield* (yield* Plugins).list;
+    yield* Console.log(
+      names.length === 0 ? `Nessun plugin in ${folder}` : [`${folder}:`, ...names].join("\n"),
+    );
+  }),
+).pipe(Command.withDescription("List the installed plugins. To remove one, delete its file"));
+
+const plugin = Command.make("plugin").pipe(
+  Command.withDescription("Teach the app to read other payslips"),
+  Command.withSubcommands([pluginRows, pluginTest, pluginAdd, pluginList]),
+);
+
 const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(version))).pipe(
   Command.withDescription("Run the MCP server over stdin and stdout"),
 );
@@ -266,6 +324,7 @@ Command.make("buste-paga").pipe(
     deel,
     open,
     status,
+    plugin,
     mcp,
   ]),
   Command.run({ version }),
@@ -275,7 +334,9 @@ Command.make("buste-paga").pipe(
       Effect.andThen(Effect.failSync(() => error)),
     ),
   ),
-  Effect.provide(Payslips.layer.pipe(Layer.provideMerge(BunServices.layer))),
+  Effect.provide(
+    Layer.merge(Payslips.layer, Plugins.layer).pipe(Layer.provideMerge(BunServices.layer)),
+  ),
   Effect.provideService(Logger.LogToStderr, true),
   BunRuntime.runMain({ disableErrorReporting: true }),
 );
