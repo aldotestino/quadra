@@ -8,6 +8,7 @@ import { groupColor, groupDot, waterfall } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import { receive } from "./Receive.ts";
 import { compared, indexOf, MAX_SCALE, MIN_SCALE, yearAgo } from "./State.ts";
+import { words } from "./System.ts";
 import type { Theme } from "./Theme.ts";
 import {
   button,
@@ -346,6 +347,7 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
 };
 
 export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
+  const { keys, reveal } = words(model);
   const item = model.item === null ? undefined : slip.items[model.item];
   // Named by payslip, so each one starts from its top.
   const pane = h
@@ -423,12 +425,12 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
               })
               .children(
                 tool("Riduci", "zoom-out", Message.Zoomed({ by: -1 }), {
-                  tooltip: "Riduci (⌘−)",
+                  tooltip: `Riduci (${keys("−")})`,
                   disabled: model.scale <= MIN_SCALE,
                 }),
                 reading(percent(Math.round(model.scale * 100)), 44),
                 tool("Ingrandisci", "zoom-in", Message.Zoomed({ by: 1 }), {
-                  tooltip: "Ingrandisci (⌘+)",
+                  tooltip: `Ingrandisci (${keys("+")})`,
                   disabled: model.scale >= MAX_SCALE,
                 }),
                 divider(h, theme),
@@ -436,14 +438,14 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
                   {
                     name: "Pagina intera",
                     icon: "fullscreen",
-                    tooltip: "Pagina intera (⌘0)",
+                    tooltip: `Pagina intera (${keys("0")})`,
                     selected: model.fit === "page",
                     message: Message.ChoseFit({ fit: "page" }),
                   },
                   {
                     name: "Tutta la larghezza",
                     icon: "move-horizontal",
-                    tooltip: "Tutta la larghezza (⌘9)",
+                    tooltip: `Tutta la larghezza (${keys("9")})`,
                     selected: model.fit === "width",
                     message: Message.ChoseFit({ fit: "width" }),
                   },
@@ -462,7 +464,7 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
                   : []),
                 h.div.style({ flex_1: true }),
                 tool("Apri in Anteprima", "external-link", Message.OpenedFile()),
-                tool("Mostra nel Finder", "folder-open", Message.RevealedFile()),
+                tool(reveal, "folder-open", Message.RevealedFile()),
               ),
             pane,
           ),

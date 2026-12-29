@@ -884,3 +884,50 @@ test("doesn't take a refund from the tax return for an expense", () => {
     "expenses",
   ]);
 });
+
+describe("the salary, when the PDF's text has it apart from its header", () => {
+  const table = (header: string, amount: string, y = 88) => [
+    { page: 0, y: 100, tokens: [{ text: header, x0: 100, x1: 160 }] },
+    {
+      page: 0,
+      y,
+      tokens: [
+        { text: "9.999,00", x0: 20, x1: 60 },
+        { text: "9.999,00000", x0: 20, x1: 60 },
+        { text: amount, x0: 110, x1: 158 },
+      ],
+    },
+  ];
+  const ralOf = (document: Document, rows: Document["rows"], after = "") => {
+    const text = document.text.replace(/(TOTALE|RETR\. DI FATTO) .*/, `$1${after}`);
+    const { payslips } = State.loaded(initial, {
+      documents: [{ ...document, text, rows: [...document.rows, ...rows] }],
+      unreadable: [],
+      folder: "/tmp",
+      error: null,
+    });
+    return payslips.map((slip) => slip.ral);
+  };
+  const old = teamsystem({ month: "Dicembre 2020", lines: [pay("1.000,00")], net: "1.000,00" });
+
+  test("is the amount under it", () => {
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000"))).toEqual([28_000]);
+    expect(ralOf(old, table("RETR. DI FATTO", "2.000,00"))).toEqual([28_000]);
+  });
+
+  test("isn't one that is somewhere else", () => {
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000", 60))).toEqual([null]);
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000", 112))).toEqual([null]);
+    // It has five decimals, unlike the others in the table.
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00"))).toEqual([null]);
+  });
+
+  test("isn't the one the next line of the text starts with", () => {
+    const next = "\n9.999,00000 2.000,00000";
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00000"), next)).toEqual([28_000]);
+    expect(ralOf(simple("Dicembre 2026"), table("TOTALE", "2.000,00"), next)).toEqual([null]);
+    expect(ralOf(old, table("RETR. DI FATTO", "2.000,00"), "\n9.999,00 2.000,00")).toEqual([
+      28_000,
+    ]);
+  });
+});

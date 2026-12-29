@@ -3,20 +3,20 @@
 //! Each connection sends one JSON line and gets one back. Only this user can
 //! open the socket.
 
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::{
-        fs::PermissionsExt,
-        net::{UnixListener, UnixStream},
-    },
     path::PathBuf,
     sync::{Condvar, Mutex},
     time::Duration,
 };
 
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
-use crate::library;
+use crate::{library, system};
 
 /// What the app shows now, with the number of the last request it answered.
 static STATUS: Mutex<Value> = Mutex::new(Value::Null);
@@ -26,13 +26,9 @@ const PATIENCE: Duration = Duration::from_secs(8);
 /// How long to wait before repeating what the window last showed.
 const GLANCE: Duration = Duration::from_secs(1);
 
-/// `BUSTE_PAGA_SOCKET`, else a file in Application Support.
+/// `BUSTE_PAGA_SOCKET`, else a file with the app's other ones.
 pub fn path() -> PathBuf {
-    std::env::var_os("BUSTE_PAGA_SOCKET").map(PathBuf::from).unwrap_or_else(|| {
-        std::env::home_dir()
-            .unwrap_or_default()
-            .join("Library/Application Support/Buste Paga/control.sock")
-    })
+    std::env::var_os("BUSTE_PAGA_SOCKET").map_or_else(|| system::data().join("control.sock"), PathBuf::from)
 }
 
 pub fn publish(status: &Value) {
@@ -52,6 +48,11 @@ fn serve(stream: UnixStream, seq: u64) -> std::io::Result<()> {
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line)?;
     let reply = match serde_json::from_str::<Value>(&line) {
+        // A click on a notification, which on Windows starts the app again.
+        Ok(request) if request["type"] == "news" => {
+            library::open_news(request["about"].clone());
+            json!({})
+        }
         Ok(request) => {
             library::emit("control", json!({ "seq": seq, "request": &request }));
             let asks = request.get("type").and_then(Value::as_str) == Some("status");
@@ -93,7 +94,9 @@ pub fn listen() {
         std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        // On Windows nobody else can open the folder that it's in.
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         Ok::<_, std::io::Error>(listener)
     })();
     match bound {

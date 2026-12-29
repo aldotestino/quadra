@@ -33,7 +33,7 @@ const app = defineApp({
   entry: "src/app/main.ts",
   icon: "assets/icon.png",
   assets: () => Effect.runPromise(Effect.provide(assets, BunServices.layer)),
-  host: "native/target/release/buste-paga-host",
+  host: `native/target/release/buste-paga-host${process.platform === "win32" ? ".exe" : ""}`,
   desktop: { window: { width: 1240, height: 860 } },
 });
 

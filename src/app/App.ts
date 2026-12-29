@@ -31,6 +31,7 @@ import { settings } from "./Settings.ts";
 import * as State from "./State.ts";
 import { sidebar } from "./Sidebar.ts";
 import { summary } from "./Summary.ts";
+import { words } from "./System.ts";
 import { type Theme, themeOf } from "./Theme.ts";
 import { yearView } from "./Year.ts";
 import { button, type H, space } from "./Widgets.ts";
@@ -132,10 +133,7 @@ const banners = (h: H, theme: Theme, model: Model) => {
 
 const empty = (h: H, theme: Theme, model: Model) => {
   const [title, note] = !model.loaded
-    ? [
-        "Leggo le buste paga…",
-        "Se macOS chiede l'accesso alla cartella Documenti, scegli Consenti.",
-      ]
+    ? ["Leggo le buste paga…", words(model).permission]
     : model.folderError !== null
       ? ["Non riesco a leggere la cartella", `${model.folder}: ${model.folderError}`]
       : [

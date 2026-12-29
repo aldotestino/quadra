@@ -1,6 +1,7 @@
 //! What the widget shows. `native/widget/Widget.swift` draws it, from a file that it
 //! can read outside its sandbox.
 
+#[cfg(target_os = "macos")]
 use std::{
     ffi::{CString, c_char, c_int, c_void},
     path::Path,
@@ -8,18 +9,24 @@ use std::{
     time::Duration,
 };
 
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(target_os = "macos")]
+use serde_json::json;
 
+#[cfg(target_os = "macos")]
 use crate::{deel::run, settings, update};
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
     fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
 }
+#[cfg(target_os = "macos")]
 const RTLD_NOW: c_int = 2;
 
 /// Asks macOS to draw the widget again. Only Swift can, and only from the app's own
 /// executable, so the packaged app has a library for it: `native/widget/Reload.swift`.
+#[cfg(target_os = "macos")]
 fn reload() {
     let library = std::env::current_exe()
         .ok()
@@ -49,6 +56,7 @@ pub fn pick(plain: Value, hidden: Option<Value>, hides: bool) -> Option<Value> {
 
 /// Changes what the widget shows. Returns whether it was different, because macOS limits
 /// how often it's drawn again. `News.ts` has the shape of `glance`.
+#[cfg(target_os = "macos")]
 pub fn show(glance: &Value) -> Result<bool, String> {
     let path = settings::beside("widget.json");
     let shown = std::fs::read(&path).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
@@ -60,9 +68,16 @@ pub fn show(glance: &Value) -> Result<bool, String> {
     Ok(true)
 }
 
+/// There are none on Windows.
+#[cfg(windows)]
+pub fn show(_: &Value) -> Result<bool, String> {
+    Ok(false)
+}
+
 /// Makes macOS take the widgets from this version, the first time it opens. The process that
 /// draws them outlives an update: macOS asks the old one which widgets there are, keeps that
 /// answer for the new version, and refuses what it draws. It takes a few seconds.
+#[cfg(target_os = "macos")]
 pub fn renew() -> Result<(), String> {
     let (Ok(app), Some(version)) = (update::installed(), update::current()) else { return Ok(()) };
     let widget = app.join("Contents/PlugIns/BustePagaWidget.appex");
@@ -82,11 +97,13 @@ pub fn renew() -> Result<(), String> {
 }
 
 /// Whether `version` isn't the one written in `path`.
+#[cfg(target_os = "macos")]
 pub fn is_new(path: &Path, version: &str) -> bool {
     let known = std::fs::read(path).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
     known != Some(json!(version))
 }
 
+#[cfg(target_os = "macos")]
 fn call(program: &str, arguments: &[&str]) -> Result<(), String> {
     run(Command::new(program).args(arguments), "", Duration::from_secs(15))
         .map(|_| ())

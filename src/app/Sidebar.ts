@@ -4,6 +4,7 @@ import { type Payslip, sum } from "../domain/Payslip.ts";
 import { checkCount } from "./Checks.ts";
 import { Message, type Model } from "./Model.ts";
 import * as State from "./State.ts";
+import { hasButtonsInside, words } from "./System.ts";
 import type { Theme } from "./Theme.ts";
 import { button, type H, icon, small } from "./Widgets.ts";
 import { capital, HEADER, titlebar } from "./Header.ts";
@@ -224,7 +225,10 @@ export const sidebar = (h: H, theme: Theme, model: Model) => {
     .prop("style", { w: 232, flex: true, flex_col: true, flex_none: true, h_full: true })
     .children(
       // Level with the title of the page.
-      titlebar(h, { h: HEADER + 12, flex_none: true }).prop("buttons", BUTTONS),
+      titlebar(h, { h: hasButtonsInside(model) ? HEADER + 12 : 12, flex_none: true }).prop(
+        "buttons",
+        BUTTONS,
+      ),
       // Its rows are its own children, so that it can bring into sight the one that the
       // arrows, a chart or the command line choose.
       h
@@ -244,7 +248,7 @@ export const sidebar = (h: H, theme: Theme, model: Model) => {
       h.column.style({ px: 8, pt: 8, pb: 10, gap: 1, flex_none: true }).children(
         row("add", "Aggiungi PDF…", false, Message.RequestedFiles(), {
           glyph: "plus",
-          shortcut: "⌘ O",
+          shortcut: words(model).add,
         }),
         h.row.style({ gap: 2 }).children(
           h.column

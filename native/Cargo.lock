@@ -878,8 +878,10 @@ version = "0.0.0"
 dependencies = [
  "block2 0.6.2",
  "effect-gpui-host",
+ "embed-resource",
  "gpui-kit",
  "image",
+ "libloading",
  "notify",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
@@ -888,9 +890,12 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-pdf-kit",
  "objc2-user-notifications",
+ "raw-window-handle",
  "rquickjs",
  "serde_json",
  "smallvec",
+ "uds_windows",
+ "windows 0.62.2",
 ]
 
 [[package]]

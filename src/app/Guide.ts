@@ -7,18 +7,8 @@ import { button, card, copyable, type H, heading, icon, space } from "./Widgets.
 const HELP = "buste-paga --help";
 /** For assistants the app can't connect by itself. They get the command's full
  * path, because apps don't search `~/.local/bin`. */
-const CONFIGURATION = JSON.stringify(
-  {
-    mcpServers: {
-      "buste-paga": {
-        command: "/Applications/Buste Paga.app/Contents/MacOS/buste-paga",
-        args: ["mcp"],
-      },
-    },
-  },
-  null,
-  2,
-);
+const configuration = (command: string) =>
+  JSON.stringify({ mcpServers: { "buste-paga": { command, args: ["mcp"] } } }, null, 2);
 
 const NAMES: Record<AgentId, string> = {
   claude: "Claude Code",
@@ -30,7 +20,8 @@ const NAMES: Record<AgentId, string> = {
 export const assistants = (h: H, theme: Theme, model: Model) => {
   const content = (glyph: string, color: Theme["ink"], name: string) =>
     h.row.style({ gap: 6 }).children(icon(h, glyph, color), h.div.children(name));
-  const copied = model.copied === CONFIGURATION;
+  const text = configuration(model.system.command);
+  const copied = model.copied === text;
 
   return card(h)
     .key("assistants")
@@ -59,13 +50,9 @@ export const assistants = (h: H, theme: Theme, model: Model) => {
                   content("plus", theme.muted, model.connecting === id ? "Collego…" : name),
                 );
         }),
-        button(
-          h,
-          theme,
-          "Copia la configurazione MCP",
-          Message.CopiedText({ text: CONFIGURATION }),
-          { quiet: true },
-        )
+        button(h, theme, "Copia la configurazione MCP", Message.CopiedText({ text }), {
+          quiet: true,
+        })
           .key("others")
           .tooltip("Copia la configurazione MCP, per esempio per Claude Desktop o Cursor")
           .children(

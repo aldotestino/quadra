@@ -535,6 +535,7 @@ export const told = (model: Model, now: number): Model =>
 export const restored = (model: Model, settings: Settings): Model =>
   autoSync({
     ...model,
+    system: settings.system ?? model.system,
     theme: settings.theme,
     hideAmounts: settings.hideAmounts ?? false,
     dismissed: settings.dismissed ?? [],

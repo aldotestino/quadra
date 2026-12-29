@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  # The native side only builds on a Mac. Its tests run before each release: see
-  # release.yml.
+  # The native side needs a Mac or Windows. Its tests run on a Mac before each release, and
+  # on Windows for each change too: see release.yml and windows.yml.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10

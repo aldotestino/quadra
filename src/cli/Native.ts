@@ -8,6 +8,9 @@ import { Extraction } from "../domain/Pdf.ts";
 import { Installed } from "../domain/Plugin.ts";
 
 const APP_ID = "ai.aldotestino.buste-paga";
+const WINDOWS = process.platform === "win32";
+/** A program's file name. */
+const program = (name: string) => (WINDOWS ? `${name}.exe` : name);
 
 export class NativeError extends Schema.TaggedError<
   NativeError,
@@ -30,7 +33,7 @@ const encodeRequest = Schema.encodeEffect(Schema.fromJsonString(RequestSchema));
 const unexpected = (error: { readonly message: string }) =>
   new NativeError({ message: error.message });
 
-/** The app's native binary: PDFKit, the payslip folder and the open window. */
+/** The app's native binary: the PDF reader, the payslip folder and the open window. */
 export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
   make: Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -40,8 +43,12 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
     // Installed, this command sits beside the app's binary. A link to it may
     // sit anywhere, so follow it first.
     const here = path.dirname(yield* fs.realPath(process.execPath));
-    const installed = path.join(here, "Buste Paga");
-    const built = path.join(import.meta.dirname, "../../native/target/release/buste-paga-host");
+    const installed = path.join(here, program("Buste Paga"));
+    const built = path.join(
+      import.meta.dirname,
+      "../../native/target/release",
+      program("buste-paga-host"),
+    );
     const configured = yield* Config.String("BUSTE_PAGA_HOST").pipe(Config.option);
     const host = Option.getOrElse(configured, () => built);
     const binary = (yield* fs.exists(installed)) ? installed : host;
@@ -136,7 +143,9 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
         run(binary, ["import", from, name, ...(replace ? ["--replace"] : [])]).pipe(Effect.asVoid),
       /** Asks the open window. Succeeds with `null` when the app is closed. */
       request,
-      launch: run("/usr/bin/open", ["-b", APP_ID]).pipe(Effect.asVoid),
+      launch: (WINDOWS ? run(binary, ["launch"]) : run("/usr/bin/open", ["-b", APP_ID])).pipe(
+        Effect.asVoid,
+      ),
     };
   }),
 }) {

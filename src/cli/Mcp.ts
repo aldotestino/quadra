@@ -17,7 +17,7 @@ const Only = Schema.Array(Schema.String).annotate({
 });
 const Failure = Schema.Struct({ message: Schema.String });
 
-/** For tools that only read files on this Mac. */
+/** For tools that only read files on this computer. */
 const reads = Context.make(Tool.Readonly, true).pipe(
   Context.add(Tool.Destructive, false),
   Context.add(Tool.OpenWorld, false),
@@ -205,7 +205,7 @@ export const layer = (version: string) =>
     name: "buste-paga",
     version,
     instructions:
-      "Reads the Italian and Spanish payslips on this Mac, and Italy's yearly certificates (Certificazione Unica), and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
+      "Reads the Italian and Spanish payslips on this computer, and Italy's yearly certificates (Certificazione Unica), and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
     protocols: [
       McpProtocol.v2025_11_25,
       McpProtocol.v2025_06_18,

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Your payslips, explained to the cent.</b><br />
-  A native Mac app for Italian and Spanish payslips.
+  A native Mac and Windows app for Italian and Spanish payslips.
 </p>
 
 <p align="center">
@@ -23,9 +23,9 @@
 Drop a payslip's PDF on the window: it's copied into `~/Documents/payslips` as `YYYY-MM.pdf`,
 and every chart updates. The app reads each line, shows where the money goes, says why this
 month's net isn't last month's and works out the next twelve payslips. It creates that folder
-if it's missing, and the settings can choose another one. Changes made to the folder in
-Finder show up too. Payslips stay on this Mac: [Privacy](#privacy) has the two things it
-goes online for.
+if it's missing, and the settings can choose another one. Changes made to the folder
+from outside show up too. Payslips stay on this computer: [Privacy](#privacy) has the two
+things it goes online for.
 
 The app speaks Italian, so this page calls its pages and buttons by their own names, in
 quotes. The payslips in the pictures are made up.
@@ -33,10 +33,13 @@ quotes. The payslips in the pictures are made up.
 It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI through
 [effect-gpui](https://github.com/utopyin/effect-gpui).
 
+This page describes the Mac app. [Windows](#windows) has what is different there.
+
 ## Contents
 
-- **Use it:** [Install](#install) · [A tour](#a-tour) · [What it reads](#what-it-reads) ·
-  [Certificazione Unica](#certificazione-unica) · [Deel](#deel)
+- **Use it:** [Install](#install) · [Windows](#windows) · [A tour](#a-tour) ·
+  [What it reads](#what-it-reads) · [Certificazione Unica](#certificazione-unica) ·
+  [Deel](#deel)
 - **Outside the window:** [Widgets](#widgets) · [Raycast](#raycast) ·
   [Command line](#command-line) · [AI assistants](#ai-assistants)
 - **Good to know:** [Privacy](#privacy) · [Where things are](#where-things-are)
@@ -69,6 +72,38 @@ bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
 Needs [Bun](https://bun.sh), Xcode, and Rust through `rustup`, which picks the version in
 `native/rust-toolchain.toml`. The app is signed for this Mac only, so macOS asks
 again for access to Documents after each install.
+
+### Windows
+
+For Windows 10 or 11 on x64. Download the `-setup.exe` from the
+[latest release](https://github.com/aldotestino/buste-paga/releases/latest) and run it: it
+installs the app for one person, without an administrator, and can add the `buste-paga`
+command to the terminal. The installer isn't signed, so SmartScreen may stop it: choose
+**More info**, then **Run anyway**.
+
+What is different from the Mac:
+
+- Shortcuts have `Ctrl` instead of `⌘`. There's no menu bar, so "Cerca aggiornamenti" is in
+  the settings.
+- There are no widgets, and no Raycast extension.
+- Deel's command can't sign in with the browser on Windows yet. It needs a personal access
+  token, in the `DEEL_TOKEN` variable of the person's account.
+- Updates need GitHub's command too: `winget install GitHub.cli`, then `gh auth login`.
+- The settings and the plugins are in `%LOCALAPPDATA%\Buste Paga`.
+- PDFs are read by [PDFium](https://pdfium.googlesource.com/pdfium/), Chrome's reader,
+  because Windows has none that gives the text (`native/src/pdf/pdfium.rs`).
+- Task Scheduler runs the daily check (`native/src/windows/daily.rs`).
+
+To build the installer, on Windows with Rust, Bun and
+[Inno Setup 6](https://jrsoftware.org/isinfo.php), in Git's shell:
+
+```bash
+bun install
+scripts/installer.sh
+```
+
+`scripts/installer-test.sh` then installs it, uses it and removes it. The "Windows" workflow
+does all of this.
 
 ### Updates
 
@@ -646,7 +681,8 @@ It needs [Bun](https://bun.sh), which is 1.5.0 where the checks run, Xcode, and 
 `rustup`. `bun run test` runs the tests of both sides, `bun test` only the TypeScript ones.
 A pull request's check has the TypeScript ones, and also builds the [site](#site) and
 checks the types of `raycast`, which has its own: `bun install && bun run typecheck` in
-there. The Rust tests run before a release. `bun run cli` is the command from the sources.
+there. The Rust tests run before a release, and on Windows
+for each pull request that changes that side. `bun run cli` is the command from the sources.
 
 - `src/domain`: the parser and every calculation. The app and the command share it.
 - `src/app`: the window. `State.ts` holds the logic, the rest draws it.
@@ -659,7 +695,7 @@ there. The Rust tests run before a release. `bun run cli` is the command from th
 - `plugins`: readers for other payslips, tested in `test/italy.test.ts`.
 - `skills`: what an AI assistant needs to make a plugin.
 - `native`: the Rust host. It watches the folder, reads and draws PDFs with
-  PDFKit, takes dropped files, and listens on a local socket for the command.
+  PDFKit, or PDFium on Windows, takes dropped files, and listens on a local socket for the command.
 - `site`: the app's [page](#site).
 
 A line the parser doesn't know counts as "Altro" and shows up under "Da
@@ -729,7 +765,8 @@ the app needs.
 
 A pull request that changes the app comes with a changeset, made by
 `bun run changeset`. Once on `main`, it goes into a "chore: version packages" pull
-request. Merging that one builds the disk image and releases it on GitHub.
+request. Merging that one builds the disk image and the Windows installer, and
+releases both on GitHub.
 
 `bun run dmg` builds the same disk image here. It needs
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.

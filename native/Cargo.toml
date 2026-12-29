@@ -6,10 +6,16 @@ edition = "2024"
 publish = false
 
 [dependencies]
-block2 = "0.6"
 effect-gpui-host = { git = "https://github.com/utopyin/effect-gpui", rev = "d5bf4f8" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 notify = "9"
+# The same one that effect-gpui-host has.
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
+serde_json = "1"
+smallvec = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-core-foundation = "0.3"
@@ -17,10 +23,26 @@ objc2-core-graphics = "0.3"
 objc2-foundation = "0.3"
 objc2-pdf-kit = "0.3"
 objc2-user-notifications = "0.3"
-# The same one that effect-gpui-host has.
-rquickjs = { version = "0.15", default-features = false, features = ["std"] }
-serde_json = "1"
-smallvec = "1"
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8"
+raw-window-handle = "0.6"
+uds_windows = "1.2"
+# The same one that GPUI has.
+windows = { version = "0.62", features = [
+  "Data_Xml_Dom",
+  "Foundation_Collections",
+  "UI_Notifications",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-resource = "3"
 
 [profile.release]
 lto = "thin"

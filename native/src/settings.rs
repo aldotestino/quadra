@@ -1,10 +1,8 @@
-//! What the person chose, kept in Application Support.
+//! What the person chose, kept with the app's other files.
 
 use std::path::{Path, PathBuf};
 
 use effect_gpui::gpui_kit::{App, Window, WindowAppearance};
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
 use serde_json::{Value, json};
 
 use crate::control;
@@ -43,8 +41,19 @@ impl Theme {
         }
     }
 
+    /// Makes the window's buttons and the system's dialogs match. On Windows only the title
+    /// bar can, and the `library` element does it.
+    #[cfg(windows)]
+    pub fn apply(self, cx: &mut App) {
+        cx.defer(|cx| cx.refresh_windows());
+    }
+
     /// Makes the window's buttons and the system's dialogs match.
-    pub fn apply(self, cx: &App) {
+    #[cfg(target_os = "macos")]
+    pub fn apply(self, cx: &mut App) {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+
         // AppKit calls back into GPUI, so wait until GPUI is done with this turn.
         cx.spawn(async move |cx| {
             // SAFETY: AppKit's own constants.
