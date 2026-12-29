@@ -460,9 +460,9 @@ export const App = Gpui.component({
     ChosePace: ($, { pace }) => $.evolve({ pace }),
     SplitYear: ($, { year }) => $.evolve({ splitYear: year }),
     ChoseCountry: ($, { country }) => State.chooseCountry($.model, country),
-    // A typed salary and one that follows the cost take each other's place.
-    EditedSalary: ($, { text }) => $.evolve({ plan: { ...$.model.plan, ral: text, keeps: null } }),
-    ChoseKeeps: ($, { keeps }) => $.evolve({ plan: { ...$.model.plan, ral: null, keeps } }),
+    EditedSalary: ($, { text }) => State.salaryFrom($.model, { ral: text }),
+    EditedNet: ($, { text }) => State.salaryFrom($.model, { net: text }),
+    ChoseKeeps: ($, { keeps }) => State.salaryFrom($.model, { keeps }),
     EditedFundRate: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fundRate: text } }),
     SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
     ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),

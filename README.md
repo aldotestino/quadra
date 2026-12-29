@@ -117,8 +117,13 @@ the same diagram for all its payslips, what happened and the months side by side
 
 "Previsione" works out the next 12 payslips the way payroll does, with the rules of the
 latest payslip's country. Any value can be changed to compare, the country too: then it's
-someone who has long worked there, with the same salary or at the same cost for the
-company. Holidays, refunds and the tax return aren't in it.
+someone who has long worked there, with the same salary, the same net or at the same cost
+for the company. Holidays, refunds and the tax return aren't in it.
+
+It works the other way too. Type the net of an average month, and the yearly salary becomes
+the lowest one that gives it, to the euro (`salaryGiving` in `src/domain/Forecast.ts`). The
+app also says how much of 1.000 € more a year is left as net, and how much of it goes to the
+pension fund.
 
 Italian fiscal bonuses that weren't due are taken back in installments: 8 for L.21/2020 and
 10 for L.207/24, from the payslip that settles the year. The forecast goes on with them until
