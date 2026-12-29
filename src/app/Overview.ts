@@ -9,6 +9,7 @@ import {
   type Pace,
   split,
   trend,
+  type Unit,
   years,
   yearsOf,
 } from "../domain/Analysis.ts";
@@ -25,8 +26,9 @@ import {
   percent,
 } from "../domain/Format.ts";
 import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
-import { monthKey, monthsIn, type Payslip, round, sum } from "../domain/Payslip.ts";
-import { columns, monthly, timeline } from "./Charts.ts";
+import { monthKey, monthsIn, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
+import { moments } from "../domain/Recap.ts";
+import { type Callout, columns, inShares, monthly, timeline } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import type { Color, Theme } from "./Theme.ts";
 import {
@@ -89,6 +91,40 @@ const PACES: ReadonlyArray<readonly [Pace, string]> = [
   ["total", "Totale nel tempo"],
 ];
 
+const UNITS: ReadonlyArray<readonly [Unit, string, string]> = [
+  ["euro", "€", "In euro"],
+  ["share", "%", "In percentuale di quello che entra ogni mese"],
+];
+
+/** What happened in the payslips on a chart, by payslip. A job that ends as another one
+ * starts, in the same month or the one beside it, is a change of job: only the new one is
+ * pointed out, and the old one's end is still told on hover. */
+export const marksOf = (all: ReadonlyArray<Payslip>, shown: ReadonlyArray<Payslip>) => {
+  const news = moments(all);
+  const month = ({ slip }: (typeof news)[number]) => slip.year * 12 + slip.month;
+  // The new job is another employer's, and it has to be on the chart to say so.
+  const changed = (ended: (typeof news)[number]) =>
+    news.some(
+      (other) =>
+        other.kind === "started" &&
+        shown.includes(other.slip) &&
+        !sameEmployer(other.slip, ended.slip) &&
+        Math.abs(month(other) - month(ended)) <= 1,
+    );
+  const marks = new Map<string, Callout>();
+  for (const moment of news) {
+    const { kind, slip, text, title } = moment;
+    if (!shown.includes(slip)) continue;
+    const known = marks.get(slip.key);
+    const words = [known?.label, kind === "ended" && changed(moment) ? null : title];
+    marks.set(slip.key, {
+      label: words.filter((word) => word != null).join(" · ") || null,
+      note: known === undefined ? text : `${known.note} ${text}`,
+    });
+  }
+  return marks;
+};
+
 const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
   span === "all"
     ? payslips
@@ -98,8 +134,9 @@ const inSpan = (payslips: ReadonlyArray<Payslip>, span: string) =>
 
 /** Where the money goes: everything stacked by month, or one amount as a line. */
 const money = (h: H, theme: Theme, model: Model) => {
-  const { pace } = model;
+  const { pace, unit } = model;
   const payslips = inSpan(model.payslips, model.span);
+  const marks = marksOf(model.payslips, payslips);
   const [first, last] = [payslips[0], payslips.at(-1)];
   if (first === undefined || last === undefined) return h.div;
   const shown = MEASURES.flatMap(([measure, name, color]) => {
@@ -177,8 +214,18 @@ const money = (h: H, theme: Theme, model: Model) => {
           tile(null, "Tutto il lordo", gross, theme.one),
           ...shown.map(({ all, color, measure, name }) => tile(measure, name, all, color)),
         ),
-      chosen !== undefined &&
-        h.row.children(
+      h.row.style({ gap: space.controls }).children(
+        segments(
+          h,
+          theme,
+          UNITS.map(([choice, name, tooltip]) => ({
+            name,
+            tooltip,
+            selected: unit === choice,
+            message: Message.ChoseUnit({ unit: choice }),
+          })),
+        ),
+        chosen !== undefined &&
           segments(
             h,
             theme,
@@ -188,14 +235,17 @@ const money = (h: H, theme: Theme, model: Model) => {
               message: Message.ChosePace({ pace: choice }),
             })),
           ),
-        ),
+      ),
       chosen === undefined
-        ? monthly(h, theme, payslips, null)
-        : timeline(h, theme, trend(payslips, chosen.measure, pace), {
-            name: chosen.name,
-            color: chosen.color,
-            pace,
-          }),
+        ? monthly(h, theme, payslips, null, undefined, { unit, marks })
+        : timeline(
+            h,
+            theme,
+            unit === "share"
+              ? inShares(trend(payslips, chosen.measure, pace), pace)
+              : trend(payslips, chosen.measure, pace),
+            { name: chosen.name, color: chosen.color, pace, unit, marks },
+          ),
     );
 };
 

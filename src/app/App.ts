@@ -137,40 +137,63 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
               const open = model.openYears.includes(year);
               const inside =
                 recap === year || (shown !== null && slips.some((slip) => slip.key === shown));
-              const header = h.button
+              const chosen = recap === year;
+              // The arrow shows and hides the months, and the year opens its own page.
+              const header = h.row
                 .key(`year-${year}`)
-                .label(`${year}, ${open ? "aperto" : "chiuso"}`)
-                .on("click", Message.ToggledYear({ year }))
-                .hover({ bg: theme.hover })
-                .style({
-                  flex: true,
-                  flex_none: true,
-                  items_center: true,
-                  justify_start: true,
-                  gap: 9,
-                  mt: 12,
-                  px: 10,
-                  h: 30,
-                  rounded: 8,
-                  text_size: 13,
-                  font_medium: true,
-                  // A closed year still shows that the month on screen is in it.
-                  text_color: inside && !open ? theme.ink : theme.muted,
-                })
+                .style({ flex_none: true, mt: 12, h: 30 })
                 .children(
-                  icon(h, open ? "chevron-down" : "chevron-right", theme.muted),
-                  h.div.children(String(year)),
+                  h.button
+                    .key("months")
+                    .label(`${year}, ${open ? "nascondi i mesi" : "mostra i mesi"}`)
+                    .on("click", Message.ToggledYear({ year }))
+                    .hover({ bg: theme.hover })
+                    .style({
+                      flex: true,
+                      flex_none: true,
+                      items_center: true,
+                      justify_start: true,
+                      // Under the other icons.
+                      pl: 10,
+                      w: 28,
+                      h: 30,
+                      rounded: 8,
+                    })
+                    .children(icon(h, open ? "chevron-down" : "chevron-right", theme.muted)),
+                  h.button
+                    .key("page")
+                    .label(`Il ${year}, ${euro(sum(slips.map(netOf)))} netti`)
+                    .on("click", Message.ChoseYear({ year }))
+                    .hover({ bg: chosen ? theme.selected : theme.hover })
+                    .style({
+                      flex: true,
+                      flex_1: true,
+                      min_w: 0,
+                      items_center: true,
+                      justify_between: true,
+                      pl: 6,
+                      pr: 10,
+                      h: 30,
+                      rounded: 8,
+                      text_size: 13,
+                      ...(chosen && { bg: theme.selected }),
+                    })
+                    .children(
+                      h.div
+                        .style({
+                          font_medium: true,
+                          // A closed year still shows that the month on screen is in it.
+                          text_color: chosen || (inside && !open) ? theme.ink : theme.muted,
+                        })
+                        .children(String(year)),
+                      h.div
+                        .style({ ...small, text_color: theme.muted })
+                        .children(euro(sum(slips.map(netOf)))),
+                    ),
                 );
               if (!open) return [header];
               return [
                 header,
-                entry(
-                  `recap-${year}`,
-                  "Tutto l'anno",
-                  euro(sum(slips.map(netOf))),
-                  recap === year,
-                  Message.ChoseYear({ year }),
-                ),
                 ...slips.map((slip) =>
                   entry(
                     slip.key,
@@ -468,6 +491,7 @@ export const App = Gpui.component({
     ChoseMeasure: ($, { measure }) => $.evolve({ measure }),
     ToggledLines: ($) => $.evolve({ allLines: !$.model.allLines }),
     ChosePace: ($, { pace }) => $.evolve({ pace }),
+    ChoseUnit: ($, { unit }) => $.evolve({ unit }),
     SplitYear: ($, { year }) => $.evolve({ splitYear: year }),
     ChoseCountry: ($, { country }) => State.chooseCountry($.model, country),
     EditedSalary: ($, { text }) => State.salaryFrom($.model, { ral: text }),

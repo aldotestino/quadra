@@ -152,9 +152,13 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 "In breve" adds up a payslip's lines into a few, says what each one is, and draws
 where the gross salary goes. Advances and their recoveries cancel out.
 
-"Tutto l'anno", above a year's months, is the year on one page: its net, gross and taxes,
-the same diagram for all its payslips, what happened and the months side by side
-(`src/domain/Recap.ts`).
+A click on a year in the sidebar opens the year on one page: its net, gross and taxes, the
+same diagram for all its payslips, what happened and the months side by side
+(`src/domain/Recap.ts`). The arrow beside the year shows and hides its months.
+
+The main chart of "Panoramica" is in euros or, with "%", in shares of what each payslip is
+made of. Above it are the changes that the year's page tells: a new job, a raise, the
+pension fund. A job that ends as another one starts is one change, with the new job's name.
 
 - The figures are compared with the same months of the year before, when it has them all.
   So a year that isn't over is only compared with the part of the last one that was.
