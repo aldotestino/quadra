@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { initial, type Model } from "../src/app/Model.ts";
+import { initial, Message, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
-import { listOf } from "./drawn.ts";
+import { listOf, rowsOf } from "./drawn.ts";
 import { irpef, pay, simple, zucchetti } from "./fixtures.ts";
 
 const MONTHS = ["Ottobre 2025", "Novembre 2025", "Dicembre 2025", "Gennaio 2026", "Febbraio 2026"];
@@ -53,6 +53,113 @@ describe("the sidebar's list", () => {
     const year = months(State.showYear(loaded, 2025));
     expect(year.shown?.key).toBe("year-2025");
     expect(year.row).toContain("2025");
+  });
+});
+
+describe("a month with two payslips, in the sidebar", () => {
+  const OLD = "01234567890 \nVecchia Ingegneria Informatica S.R.L.";
+  const NEW = "09876543210 \nNUOVA ITALIA S.P.A.";
+  const from = (employer: string, month: string, net = "800,00") =>
+    zucchetti({
+      month,
+      hash: `${employer.slice(13, 18)} ${month}`,
+      file: `${employer.slice(13, 18)} ${month}.pdf`,
+      employer,
+      lines: [pay("1.000,00"), irpef("200,00")],
+      net,
+    });
+  const read = (...documents: ReadonlyArray<ReturnType<typeof from>>) =>
+    State.loaded(initial, { documents, unreadable: [], folder: "/tmp", error: null });
+  const moved = read(
+    from(OLD, "Ottobre 2025"),
+    from(OLD, "Novembre 2025"),
+    from(NEW, "Novembre 2025"),
+    from(NEW, "Dicembre 2025"),
+  );
+  /** The rows under the three pages and the year. */
+  const months = (model: Model) => rowsOf(model, "mesi").slice(4);
+
+  test("is written once, with its payslips under it by their employer", () => {
+    expect(months(moved).map(({ inset, key, shows }) => [key, shows, inset])).toEqual([
+      ["2025-12", ["Dicembre", "800 €"], 34],
+      // What the two add up to, as the year has what its months do.
+      ["month-2025-11", ["Novembre", "1.600 €"], 34],
+      // The latest first, as the months are, and further in.
+      ["2025-11-2", ["Nuova Italia", "800 €"], 46],
+      ["2025-11", ["Vecchia Ingegneria Informatica", "800 €"], 46],
+      ["2025-10", ["Ottobre", "800 €"], 34],
+    ]);
+    // A month with one payslip has one row, whoever the employer is.
+    expect(months(moved).filter(({ key }) => String(key).startsWith("month-"))).toHaveLength(1);
+  });
+
+  test("opens its latest payslip, and each employer opens its own", () => {
+    const clicks = Object.fromEntries(months(moved).map(({ click, key }) => [key, click]));
+    expect(clicks["month-2025-11"]).toEqual(Message.ChoseMonth({ key: "2025-11-2" }));
+    expect(clicks["2025-11-2"]).toEqual(Message.ChoseMonth({ key: "2025-11-2" }));
+    expect(clicks["2025-11"]).toEqual(Message.ChoseMonth({ key: "2025-11" }));
+  });
+
+  test("lights up the payslip on screen, not the month's own row", () => {
+    const lit = (key: string) =>
+      months(State.select(moved, key))
+        .filter(({ selected }) => selected)
+        .map((row) => row.key);
+    expect(lit("2025-11")).toEqual(["2025-11"]);
+    expect(lit("2025-11-2")).toEqual(["2025-11-2"]);
+    expect(lit("2025-12")).toEqual(["2025-12"]);
+    // An employer's row is quieter than a month's, until it is the one on screen.
+    const quiet = (key: string) =>
+      months(State.select(moved, key))
+        .filter((row) => row.quiet)
+        .map((row) => row.key);
+    expect(quiet("2025-12")).toEqual(["2025-11-2", "2025-11"]);
+    expect(quiet("2025-11")).toEqual(["2025-11-2"]);
+  });
+
+  test("keeps the payslip on screen in sight, as the arrows go through both", () => {
+    const shown = (model: Model) => listOf(model, "mesi").shown;
+    const december = State.select(moved, "2025-12");
+    expect(shown(december)).toEqual({ index: 4, key: "2025-12" });
+    // The arrow down is the payslip before: the new employer's, then the old one's.
+    const later = State.stepMonth(december, -1);
+    expect(shown(later)).toEqual({ index: 6, key: "2025-11-2" });
+    const earlier = State.stepMonth(later, -1);
+    expect(shown(earlier)).toEqual({ index: 7, key: "2025-11" });
+    expect(shown(State.stepMonth(earlier, -1))).toEqual({ index: 8, key: "2025-10" });
+  });
+
+  test("says the month with the employer, and the whole name to a pointer", () => {
+    const [, month, latest, first] = months(moved);
+    expect(month).toMatchObject({ label: "Novembre, 1.600 €", tooltip: undefined });
+    // A name that the row may cut is there in full.
+    expect(latest).toMatchObject({
+      label: "Novembre, Nuova Italia, 800 €",
+      tooltip: "Nuova Italia",
+    });
+    expect(first).toMatchObject({
+      label: "Novembre, Vecchia Ingegneria Informatica, 800 €",
+      tooltip: "Vecchia Ingegneria Informatica",
+    });
+    // A month alone says nothing more than its name.
+    expect(months(moved)[0]).toMatchObject({ label: "Dicembre, 800 €", tooltip: undefined });
+  });
+
+  test("still warns about a payslip whose lines don't add up", () => {
+    const odd = read(
+      from(OLD, "Ottobre 2025"),
+      from(OLD, "Novembre 2025"),
+      from(NEW, "Novembre 2025", "850,00"),
+      from(NEW, "Dicembre 2025"),
+    );
+    const [, month, latest, first] = months(odd);
+    expect(month?.shows).toEqual(["Novembre", "1.650 €"]);
+    // What is wrong comes before the name.
+    expect(latest).toMatchObject({
+      label: "Novembre, Nuova Italia, Le voci non tornano con il netto",
+      tooltip: "Le voci non tornano con il netto",
+    });
+    expect(first).toMatchObject({ tooltip: "Vecchia Ingegneria Informatica" });
   });
 });
 

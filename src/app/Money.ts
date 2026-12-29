@@ -117,6 +117,9 @@ const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Colors]> = [
   ["tax730", "730", "tax730"],
 ];
 
+/** Everything in the chart, before the parts it is made of. */
+const WHOLE = "Totale";
+
 const PACES: ReadonlyArray<readonly [Pace, string]> = [
   ["month", "Mese per mese"],
   ["total", "Totale nel tempo"],
@@ -177,10 +180,17 @@ export const money = (h: H, theme: Theme, model: Model) => {
   });
   const chosen = shown.find(({ measure }) => measure === model.measure);
   const fund = -sum(payslips.map((slip) => total(slip, "fund")));
+  // What the chart stacks, and so what the amounts beside it add up to: the net and all
+  // that is taken from it. It is more than the gross pay when bonuses, refunds or TFR came
+  // with it, which is why it isn't called that.
+  const whole = sum([
+    ...shown.flatMap(({ all, measure }) => (measure === "taxes" ? [] : [all])),
+    Math.max(0, fund),
+  ]);
 
   /** A part of the chart: what color it has, how much it is, and a way to see it alone. */
   const part = (name: string, all: number, color: Color | null, message: Message | null) => {
-    const selected = message !== null && name === (chosen?.name ?? "Lordo");
+    const selected = message !== null && name === (chosen?.name ?? WHOLE);
     const inside = [
       h.row
         .style({
@@ -286,10 +296,7 @@ export const money = (h: H, theme: Theme, model: Model) => {
       ),
       h.div
         .style({ flex: true, flex_wrap: true, gap: 4, mx: -10 })
-        .children(
-          part("Lordo", sum(payslips.map(grossOf)), null, Message.ChoseMeasure({ measure: null })),
-          ...parts,
-        ),
+        .children(part(WHOLE, whole, null, Message.ChoseMeasure({ measure: null })), ...parts),
       chosen === undefined
         ? monthly(h, theme, payslips, null, undefined, { unit, marks, legend: false })
         : timeline(
