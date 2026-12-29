@@ -1,5 +1,39 @@
 # buste-paga
 
+## 1.0.0
+
+### Major Changes
+
+- a5ba5cb: The app reads Deel's payslips, Italian and Spanish, and plugins teach it all the others. **SAP's and the TIM group's payslips now need one**: until it's installed, the app lists them as payslips that it can't read. The PDFs stay where they are, and come back with the plugin.
+
+  Both plugins are in this repository's `plugins` folder. For Olivetti's:
+
+  ```bash
+  gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/contents/plugins/tim.js > tim.js
+  buste-paga plugin add tim.js
+  ```
+
+  `sap.js` is the one for SAP's "Libro unico del lavoro".
+
+  A plugin is a JavaScript file that an AI assistant can write from the PDFs: point it at `skills/payslip-plugin` in this repository. `buste-paga plugin test` tries one and says what doesn't add up, and `buste-paga plugin add` installs it. An open window reads the payslips again by itself. Plugins have no access to files or to the network.
+
+### Minor Changes
+
+- a893384: "Previsione" goes on with the fiscal bonuses that are being taken back in installments, and stops them after the last one, or when the job ends: 8 installments for L.21/2020 and 10 for L.207/24. It also says when they should end. Before, it left them out, so the net was too high until then, and "Cosa è cambiato" showed them as a difference every month.
+- cf0a2f4: `buste-paga export` prints every line of every payslip as CSV, for a spreadsheet, and `--summary` has one row for each payslip instead. A year after the command keeps only that year. The amounts and the columns are written the way a spreadsheet set to Italian or Spanish reads them, or with `--english` the way one set to English does. `--out` writes a new file, which Excel opens with its accents.
+- 8bd1e02: "Cosa è cambiato" also compares a payslip with the forecast. A new card shows the net and the lines that the earlier payslips said to expect, next to the real ones, and explains the differences when it can: a raise, a refund, the tax return, a fiscal bonus to give back. A difference that was already there the month before is said not to be new. When every line is within 5 €, it only says "Come previsto".
+
+  It works from 2026 on, for a payslip that follows another one of the same employer.
+
+- 4b1c500: A notification says when automatic sync finds a new payslip on Deel, with its net and how it changed. A click opens it. With "Sincronizzazione automatica" on, the check now also runs once a day while the app is closed, and says so when the login to Deel has expired. macOS asks once to allow notifications, and "Notifiche" in the settings, under Deel, turns them off.
+
+  There is also a widget for the desktop, "Ultima busta paga", in two sizes: the latest net, the difference from the month before and the last months. It needs macOS 14.
+
+- 3bd98c5: "Previsione" works backwards too. Type the net you'd like in "Netto al mese", and the RAL becomes the one that gives it. When comparing with the other country, "A parità di" can also keep today's net, and then the app finds the salary that it takes there. A new figure says how much of 1.000 € more of RAL is left as net in 12 months, and how much goes to the pension fund.
+- 5ef959d: Each year has a page of its own, "Tutto l'anno", above its months in the sidebar. It shows the year's net, gross and taxes against the same months of the year before, the "Dal lordo al netto" diagram for all its payslips, what happened (a new job, one that ended, a raise, a change in the pension fund's share) and the months side by side. `↑` and `↓` move between the years, and `buste-paga open 2026-12 --view year` shows the year of a month.
+
+  In a Spanish payslip's "In breve", "Contributi" is now "Contributi alla Seguridad Social", so that a year with both countries tells them apart.
+
 ## 0.7.1
 
 ### Patch Changes
