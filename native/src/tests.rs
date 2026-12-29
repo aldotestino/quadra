@@ -345,6 +345,17 @@ esac"#,
     // Another name for the old file, which shows whether anything writes inside it.
     let old = exported.with_file_name("old.csv");
     std::fs::hard_link(&exported, &old).unwrap();
+    // Who can read it: its mode, and a list of who else.
+    let access = || {
+        let listed = std::process::Command::new("/bin/ls").arg("-le").arg(&exported).output().unwrap();
+        let listed = String::from_utf8(listed.stdout).unwrap();
+        (listed[..10].to_string(), listed.lines().skip(1).map(str::to_string).collect::<Vec<_>>())
+    };
+    for change in [["600"].as_slice(), &["+a", "group:staff allow read"]] {
+        assert!(std::process::Command::new("/bin/chmod").args(change).arg(&exported).status().unwrap().success());
+    }
+    let private = access();
+    assert_eq!((private.0.as_str(), private.1.len()), ("-rw-------", 1));
     let export = |id: u64| json!([{ "id": id, "type": "export", "name": "buste-paga.csv", "text": "Voce;Importo\n" }]);
     view.update_in(cx, |view, window, cx| view.apply(show(export(9)), window, cx));
     cx.simulate_new_path_selection(|_| None);
@@ -362,10 +373,19 @@ esac"#,
     // The new file took its place whole, so a write that fails halfway would have left it.
     assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
     assert_eq!(std::fs::read_dir(exported.parent().unwrap()).unwrap().count(), 2);
+    // And whoever couldn't read the old one can't read this one.
+    assert_eq!(access(), private);
     view.update_in(cx, |view, window, cx| view.apply(show(export(11)), window, cx));
     cx.simulate_new_path_selection(|_| Some(home.join("missing/voci.csv")));
     cx.run_until_parked();
     assert!(events.next("done")["error"].is_string());
+    // Where there was nothing, there is a new file.
+    let new = exported.with_file_name("new.csv");
+    view.update_in(cx, |view, window, cx| view.apply(show(export(12)), window, cx));
+    cx.simulate_new_path_selection(|_| Some(new.clone()));
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 12, "error": null }));
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "Voce;Importo\n");
 
     // A file already there stays as it is.
     assert!(library::import(&outside, "2026-12.pdf", false).is_err());

@@ -19,7 +19,7 @@ use effect_gpui::{
     },
 };
 use notify::{RecursiveMode, Watcher};
-use objc2_foundation::{NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL};
+use objc2_foundation::{NSFileManager, NSFileManagerItemReplacementOptions, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL};
 use serde_json::{Value, json};
 
 use crate::{
@@ -214,12 +214,15 @@ pub fn trash(path: &Path) -> Result<(), String> {
         .map_err(|error| error.localizedDescription().to_string())
 }
 
-/// Writes a file whole or not at all: one that was there stays as it is if this fails.
+/// Writes a file whole or not at all: one that was there stays as it is if this fails, and
+/// passes on who can read it if it doesn't.
 fn save(to: &Path, contents: &str) -> Result<(), String> {
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
+    let url_of = |path: &Path| NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let manager = NSFileManager::defaultManager();
+    let url = url_of(to);
     // macOS makes a new folder for this, on the same disk. A file beside `to` could need a
     // permission that the save dialog didn't give.
-    let staging = NSFileManager::defaultManager()
+    let staging = manager
         .URLForDirectory_inDomain_appropriateForURL_create_error(
             NSSearchPathDirectory::ItemReplacementDirectory,
             NSSearchPathDomainMask::UserDomainMask,
@@ -229,9 +232,23 @@ fn save(to: &Path, contents: &str) -> Result<(), String> {
         .map_err(|error| error.localizedDescription().to_string())?;
     let staging = PathBuf::from(staging.path().ok_or("nessuna cartella temporanea")?.to_string());
     let staged = staging.join("export");
-    let result = std::fs::write(&staged, contents).and_then(|()| std::fs::rename(&staged, to));
+    let result = std::fs::write(&staged, contents).map_err(|error| error.to_string()).and_then(|()| {
+        if !to.exists() {
+            return std::fs::rename(&staged, to).map_err(|error| error.to_string());
+        }
+        // Unlike a rename, this keeps the old file's permissions.
+        manager
+            .replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error(
+                &url,
+                &url_of(&staged),
+                None,
+                NSFileManagerItemReplacementOptions::empty(),
+                None,
+            )
+            .map_err(|error| error.localizedDescription().to_string())
+    });
     let _ = std::fs::remove_dir_all(&staging);
-    result.map_err(|error| error.to_string())
+    result
 }
 
 /// Copies `from` into the folder as `name`. A replaced file goes to the Trash.
