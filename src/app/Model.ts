@@ -143,6 +143,9 @@ export const Model = Schema.Struct({
     reading: Schema.Boolean,
   }),
   view: View,
+  /** Whether every figure is written as dots, to show the app to someone. Until the app
+   * is closed. */
+  hideAmounts: Schema.Boolean,
   /** The year whose recap is on screen. Null is the latest. */
   year: Schema.NullOr(Schema.Number),
   month: Schema.NullOr(Schema.String),
@@ -231,6 +234,7 @@ export const initial: Model = {
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",
+  hideAmounts: false,
   year: null,
   month: null,
   compareWith: null,
@@ -357,6 +361,7 @@ export const Message = UiSchema.TaggedEnum({
   RequestedFolder: {},
   ConfirmedReplacements: {},
   CancelledReplacements: {},
+  ToggledAmounts: {},
   DismissedNotices: {},
   DismissedChecks: {},
   RestoredChecks: {},

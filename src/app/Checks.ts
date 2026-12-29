@@ -1,4 +1,5 @@
 import type { Row } from "../domain/Analysis.ts";
+import { hide } from "../domain/Format.ts";
 import { Message, type Model } from "./Model.ts";
 import * as State from "./State.ts";
 import type { Theme } from "./Theme.ts";
@@ -26,18 +27,17 @@ const line = (h: H, theme: Theme, { files, key, text }: Row) => {
     py: 6,
     rounded: 8,
   } as const;
-  const said = h.column
-    .style({ flex_1: true, min_w: 0, gap: 2 })
-    .children(
-      h.div.children(text),
-      files.length > 1 &&
-        h.div.style({ ...small, text_color: theme.muted }).children(files.join(", ")),
-    );
+  const said = h.column.style({ flex_1: true, min_w: 0, gap: 2 }).children(
+    // Written when the folder was read, with its figures.
+    h.div.children(hide(text)),
+    files.length > 1 &&
+      h.div.style({ ...small, text_color: theme.muted }).children(files.join(", ")),
+  );
   return message === null
     ? h.div.key(text).style(style).children(said)
     : h.button
         .key(text)
-        .label(`${text} ${opens}`)
+        .label(`${hide(text)} ${opens}`)
         .tooltip(opens)
         .on("click", message)
         .hover({ bg: theme.hover })

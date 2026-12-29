@@ -49,8 +49,37 @@ export const ago = (milliseconds: number) => {
   return hours < 24 ? `${hours} ore fa` : "più di un giorno fa";
 };
 
+// The window can write every figure as dots while it draws, to show the app to someone.
+let hiding = false;
+
+/** What a figure is written as when figures are hidden. */
+export const HIDDEN = "•••";
+
+/** Whether figures are being written as dots. */
+export const hidden = () => hiding;
+
+/** Runs `draw` with every figure written as dots. Only the window does it, and only
+ * while it draws: what the app keeps, and what the command line prints, always have their
+ * figures. */
+export const withHidden = <A>(on: boolean, draw: () => A): A => {
+  const before = hiding;
+  hiding = on;
+  try {
+    return draw();
+  } finally {
+    hiding = before;
+  }
+};
+
+/** Hides the figures of a sentence that wasn't written just now, such as a note of the app
+ * or a line of "Da controllare": the amounts and the percentages. Years, codes and
+ * counts stay. */
+export const hide = (text: string) =>
+  hiding ? text.replace(/[+−-]?\d[\d.]*(?:,\d+)?(?=\s?[€%])/g, HIDDEN) : text;
+
 /** `1.234,5` with at most `decimals` decimals, or exactly that many when `fixed`. */
 export const number = (value: number, decimals = 2, fixed = false) => {
+  if (hiding) return HIDDEN;
   const text = Math.abs(value).toFixed(decimals);
   const [whole = "0", fraction = ""] = text.split(".");
   const kept = fixed ? fraction : fraction.replace(/0+$/, "");
@@ -64,7 +93,10 @@ export const euro = (value: number) => `${number(value, 2, true)} €`;
 /** `3.091 €` */
 export const euroRounded = (value: number) => `${number(value, 0)} €`;
 /** `+49,88 €` */
-export const euroSigned = (value: number) => (value > 0 ? "+" : "") + euro(value);
+export const euroSigned = (value: number) => (value > 0 && !hiding ? "+" : "") + euro(value);
+/** `+50 €`. Hidden, neither says which way the amount goes. */
+export const euroRoundedSigned = (value: number) =>
+  (Math.round(value) > 0 && !hiding ? "+" : "") + euroRounded(value);
 /** `12 mesi` */
 export const months = (count: number) => (count === 1 ? "1 mese" : `${count} mesi`);
 /** `151 ore` */

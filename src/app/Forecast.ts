@@ -6,7 +6,18 @@ import type { After } from "../domain/Expected.ts";
 import { costTotal, MOST_SALARY, netTotal, type Profile } from "../domain/Forecast.ts";
 import { type ItalianProfile, paydays, type PlannedFund, tfrOn } from "../domain/ForecastItaly.ts";
 import type { Regime, SpanishProfile } from "../domain/ForecastSpain.ts";
-import { euroRounded, inMonth, monthName, monthTitle, number, percent } from "../domain/Format.ts";
+import {
+  euroRounded,
+  euroRoundedSigned,
+  hidden,
+  HIDDEN,
+  hide,
+  inMonth,
+  monthName,
+  monthTitle,
+  number,
+  percent,
+} from "../domain/Format.ts";
 import { toFund } from "../domain/Funds.ts";
 import { Country, monthsIn, type Payslip } from "../domain/Payslip.ts";
 import { type Place, searchPlaces } from "../domain/Places.ts";
@@ -65,12 +76,17 @@ const field = (
         bg: theme.background,
       })
       .children(
-        h.input
-          .label(name)
-          .value(value)
-          .placeholder(placeholder ?? "")
-          .on("change", change)
-          .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
+        // A figure isn't shown while figures are hidden, nor typed.
+        unit !== undefined && hidden()
+          ? h.div
+              .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.muted })
+              .children(HIDDEN)
+          : h.input
+              .label(name)
+              .value(value)
+              .placeholder(placeholder ?? "")
+              .on("change", change)
+              .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
         unit !== undefined &&
           h.div.style({ text_size: 13, text_color: theme.muted }).children(unit),
       ),
@@ -98,12 +114,11 @@ const choice = (
 export const rangeOf = (amounts: ReadonlyArray<number>) => {
   const [lowest, highest] = [Math.min(...amounts), Math.max(...amounts)];
   if (lowest === highest) return "uguale ogni mese";
-  return euroRounded(lowest) === euroRounded(highest)
+  // By the amounts, not as they are written: hidden, they are all written the same.
+  return Math.round(lowest) === Math.round(highest)
     ? "quasi uguale ogni mese"
     : `da ${euroRounded(lowest)} a ${euroRounded(highest)}`;
 };
-
-const signed = (value: number) => (Math.round(value) > 0 ? "+" : "") + euroRounded(value);
 
 const placeName = (place: Place) => `${place.town} (${place.province})`;
 
@@ -294,7 +309,7 @@ const regimeChoice = (h: H, theme: Theme, { months }: Planned, { regime }: Spani
     theme,
     "Regime fiscale",
     regime === "special"
-      ? "Per chi si trasferisce: IRPF fissa al 24%"
+      ? hide("Per chi si trasferisce: IRPF fissa al 24%")
       : `Aliquota IRPF secondo il reddito${rate === null ? "" : `: ${percent(rate)}`}`,
     REGIMES.map(([value, name]) => ({
       name,
@@ -434,14 +449,14 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
             same
               ? "come oggi"
               : changed
-                ? `${signed(gain / months.length)} ${reference.text}`
+                ? `${euroRoundedSigned(gain / months.length)} ${reference.text}`
                 : rangeOf(nets),
             changed && !same ? toneOf(theme, gain) : theme.muted,
           ),
           tile(
             "Netto in 12 mesi",
             euroRounded(net),
-            same ? "come oggi" : comparable ? `${signed(gain)} ${reference.text}` : "",
+            same ? "come oggi" : comparable ? `${euroRoundedSigned(gain)} ${reference.text}` : "",
             same ? theme.muted : toneOf(theme, gain),
           ),
           tile(
@@ -451,7 +466,7 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
               ? `Il ${percent(Math.round((net / cost) * 100))} è il tuo netto`
               : Math.abs(extraCost) < 1
                 ? "come oggi"
-                : `${signed(extraCost)} rispetto a oggi`,
+                : `${euroRoundedSigned(extraCost)} rispetto a oggi`,
           ),
           tile(
             `Di ${euroRounded(raise.by)} di RAL in più`,
@@ -482,7 +497,8 @@ export const forecastView = (h: H, theme: Theme, model: Model) => {
       heading(h, theme, "Cosa tenere presente", ""),
       h.column
         .style({ gap: 6, text_size: 13, text_color: theme.muted })
-        .children(notes.map((note) => h.div.key(note).children(note))),
+        // Some are about the law, with its figures written in them.
+        .children(notes.map((note, i) => h.div.key(String(i)).children(hide(note)))),
     ),
   );
 };

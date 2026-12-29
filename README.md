@@ -104,6 +104,18 @@ beside "Panoramica".
 "Nascondi" puts the list away until the app is closed. What comes later shows by itself,
 without the rest. The command line and the assistants always get every sentence.
 
+## Hiding the figures
+
+The eye at the bottom of the sidebar writes every figure as `•••`, to show the app to
+someone: amounts, percentages and hours, on every page, in the charts' scales and in what a
+pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fields of
+"Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
+even with a figure in them. It lasts until the app is closed, and it doesn't reach the
+widget, the notifications or the command line.
+
+Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
+drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
+
 ## Two payslips in a month
 
 Whoever changes job, or has two, gets a payslip from each employer. The app keeps both,
