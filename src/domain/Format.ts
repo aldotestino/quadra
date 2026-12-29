@@ -99,8 +99,16 @@ export const euroRoundedSigned = (value: number) =>
   (Math.round(value) > 0 && !hiding ? "+" : "") + euroRounded(value);
 /** `12 mesi` */
 export const months = (count: number) => (count === 1 ? "1 mese" : `${count} mesi`);
-/** `151 ore` */
-export const hours = (value: number) => `${number(value, 0)} ore`;
+/** `151 ore`, and `1 ora`. */
+export const hours = (value: number) => {
+  const count = number(value, 0);
+  return `${count} ${count === "1" ? "ora" : "ore"}`;
+};
+/** `1,6 giorni`, and `1 giorno`. */
+export const days = (value: number) => {
+  const count = number(value, 1);
+  return `${count} ${count === "1" ? "giorno" : "giorni"}`;
+};
 /** `10%` */
 export const percent = (value: number) => `${number(value)}%`;
 
