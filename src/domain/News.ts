@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { before, lastMonths, type Library, monthsOf, netOf, rowsOf } from "./Analysis.ts";
+import { type Certificate, whereabouts } from "./Certificate.ts";
 import { nextChange, upcoming } from "./Forecast.ts";
 import {
   euro,
@@ -249,6 +250,19 @@ export const arrived = (
     };
   });
 };
+
+/** Says that a year's certificate has come. It has no figures to hide. `payslips` are the
+ * folder's, which say whether its year has a page. */
+export const certificatesArrived = (
+  certificates: ReadonlyArray<Certificate>,
+  payslips: ReadonlyArray<Payslip>,
+): ReadonlyArray<News> =>
+  certificates.map((certificate) => ({
+    id: `cu-${certificate.hash}`,
+    title: `Certificazione Unica ${certificate.year + 1}`,
+    body: `È arrivata quella di ${certificate.employer.name ?? certificate.employer.id}: ${whereabouts(certificate, payslips)}.`,
+    about: null,
+  }));
 
 /** Says that Deel has another PDF for payslips that are already there. */
 export const differs = (slips: ReadonlyArray<Payslip>): ReadonlyArray<News> =>

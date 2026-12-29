@@ -9,7 +9,7 @@ use std::{
 use objc2::{AnyThread, rc::Retained};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSRange, NSString, NSURL};
 use objc2_pdf_kit::{PDFDisplayBox, PDFDocument, PDFPage};
 use serde_json::{Value, json};
 
@@ -23,6 +23,8 @@ const SPACE_GAP: f64 = 1.2;
 const ROW_HEIGHT: f64 = 4.;
 /// Teamsystem payslips print an attendance calendar right of the amounts.
 const TEAMSYSTEM: (&str, f64) = ("teamsystem", 445.);
+/// What every "Certificazione Unica" says of itself, whoever prints it: the law it is for.
+const CERTIFICATE: &str = "COMMI 6-ter e 6-quater";
 
 struct Glyph {
     c: char,
@@ -73,6 +75,11 @@ fn is_teamsystem(text: &str) -> bool {
     text.to_lowercase().contains(TEAMSYSTEM.0)
 }
 
+/// A line can break anywhere in those words.
+fn is_certificate(text: &str) -> bool {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").contains(CERTIFICATE)
+}
+
 /// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
 fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let bytes = std::fs::read(path).ok()?;
@@ -88,11 +95,14 @@ fn lay_out(path: &Path, crop: bool) -> Option<Value> {
     let text = texts.join("\n");
     let crop = if crop && is_teamsystem(&text) { TEAMSYSTEM.1 } else { f64::INFINITY };
 
+    let certificate = is_certificate(&text);
     let rows: Vec<Value> = pages
         .iter()
         .zip(&texts)
         .enumerate()
-        .flat_map(|(index, (page, text))| rows(index, page, text, crop))
+        .flat_map(|(index, (page, text))| {
+            if certificate { words(index, page, text) } else { rows(index, page, text, crop) }
+        })
         .collect();
 
     Some(json!({
@@ -155,6 +165,55 @@ fn rows(index: usize, page: &PDFPage, text: &str, crop: f64) -> Vec<Value> {
                     tokens.into_iter().map(|(text, x0, x1)| json!({ "text": text, "x0": x0, "x1": x1 })).collect();
                 json!({ "page": index, "y": y, "tokens": tokens })
             })
+        })
+        .collect()
+}
+
+/// A form's rows, with a token for each word. PDFKit gives some characters of the tax
+/// office's forms the place of the words around them, so a figure loses its last digit to
+/// another row. The place of a whole word, as PDFKit selects it, is right. A form is read
+/// box by box, so its words aren't joined into longer tokens either.
+fn words(index: usize, page: &PDFPage, text: &str) -> Vec<Value> {
+    // A selection counts in UTF-16, line breaks too.
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let is_space = |i: usize| {
+        units.get(i).is_none_or(|unit| char::from_u32(u32::from(*unit)).is_some_and(char::is_whitespace))
+    };
+    let mut found: Vec<(String, f64, f64, f64)> = Vec::new();
+    let mut start = None;
+    for i in 0..=units.len() {
+        match (start, is_space(i)) {
+            (None, false) => start = Some(i),
+            (Some(from), true) => {
+                start = None;
+                let Some(selection) = (unsafe { page.selectionForRange(NSRange::new(from, i - from)) }) else {
+                    continue;
+                };
+                let b = unsafe { selection.boundsForPage(page) };
+                if b.size.width > 0. {
+                    let word = String::from_utf16_lossy(&units[from..i]);
+                    found.push((word, b.origin.x, b.origin.x + b.size.width, b.origin.y + b.size.height / 2.));
+                }
+            }
+            _ => {}
+        }
+    }
+    found.sort_by(|a, b| b.3.total_cmp(&a.3));
+
+    let mut lines: Vec<(f64, Vec<(String, f64, f64)>)> = Vec::new();
+    for (word, x0, x1, y) in found {
+        match lines.last_mut() {
+            Some((line, words)) if (*line - y).abs() < ROW_HEIGHT => words.push((word, x0, x1)),
+            _ => lines.push((y, vec![(word, x0, x1)])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(y, mut line)| {
+            line.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let tokens: Vec<Value> =
+                line.into_iter().map(|(text, x0, x1)| json!({ "text": text, "x0": x0, "x1": x1 })).collect();
+            json!({ "page": index, "y": y, "tokens": tokens })
         })
         .collect()
 }

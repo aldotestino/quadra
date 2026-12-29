@@ -14,5 +14,17 @@ export const titleOf = (key: string) => {
   return monthTitle({ month, year, tag: place > 1 ? String(place) : null });
 };
 
+/** A certificate's key, `cu-2026-01234567890`, which isn't a month. It is read here and not
+ * with the app's own code for it, which needs packages that the extension doesn't have. */
+const CERTIFICATE = /^cu-(\d{4})-/;
+export const isCertificate = (key: string) => CERTIFICATE.test(key);
+
+/** What `add` and `sync` brought, by its key: a payslip's month, or `CU 2026` for a
+ * certificate. */
+export const nameOf = (key: string) => {
+  const year = CERTIFICATE.exec(key)?.[1];
+  return year === undefined ? titleOf(key) : `CU ${year}`;
+};
+
 /** Text that Markdown would otherwise read as its own signs. */
 export const plain = (text: string) => text.replace(/[\\`*_{}[\]<>#|~]/g, "\\$&");

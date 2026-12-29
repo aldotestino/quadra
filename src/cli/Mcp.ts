@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
+import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Category } from "../domain/Payslip.ts";
@@ -92,9 +93,16 @@ const tools = Toolkit.make(
     success: FundYear,
     failure: Failure,
   }).annotateMerge(reads),
+  Tool.make("check_certificates", {
+    description:
+      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. `year` is the year of the income, one before the form's. Every year by default.",
+    parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
+    success: Schema.Struct({ certificates: Schema.Array(Checked) }),
+    failure: Failure,
+  }).annotateMerge(reads),
   Tool.make("add_payslips", {
     description:
-      "Copies payslip PDFs into the payslip folder, named by month. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
+      "Copies payslip PDFs into the payslip folder, named by month. A Certificazione Unica is copied too, named by its year and employer. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
     parameters: Schema.Struct({
       paths: Schema.NonEmptyArray(Schema.String).annotate({ description: "Absolute paths" }),
       replace: Schema.optionalKey(Schema.Boolean),
@@ -105,7 +113,7 @@ const tools = Toolkit.make(
   }).annotate(Tool.OpenWorld, false),
   Tool.make("sync_from_deel", {
     description:
-      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
+      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them, with the year's Certificazione Unica when Deel has it. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
     parameters: Schema.Struct({
       replace: Schema.optionalKey(Schema.Boolean),
       only: Schema.optionalKey(Only),
@@ -176,6 +184,11 @@ const handlers = tools.toLayer(
           failure,
         ),
       get_fund_status: ({ year }) => payslips.fund(optional(year)).pipe(failure),
+      check_certificates: ({ year }) =>
+        payslips.certificates(optional(year)).pipe(
+          Effect.map((certificates) => ({ certificates })),
+          failure,
+        ),
       add_payslips: ({ only, paths, replace }) =>
         payslips.add(paths, replace === true && only ? only : (replace ?? false)).pipe(failure),
       sync_from_deel: ({ only, replace }) =>
@@ -192,7 +205,7 @@ export const layer = (version: string) =>
     name: "buste-paga",
     version,
     instructions:
-      "Reads the Italian and Spanish payslips on this Mac and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
+      "Reads the Italian and Spanish payslips on this Mac, and Italy's yearly certificates (Certificazione Unica), and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
     protocols: [
       McpProtocol.v2025_11_25,
       McpProtocol.v2025_06_18,

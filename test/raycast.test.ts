@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem } from "effect";
+import { mark } from "../raycast/src/certified.ts";
 import {
   drawnAs,
   euro,
@@ -14,7 +15,9 @@ import {
   shares,
 } from "../raycast/src/figures.ts";
 import { latestOf, together } from "../raycast/src/placed.ts";
+import { nameOf } from "../raycast/src/words.ts";
 import type { Placed } from "../src/cli/Output.ts";
+import { certificateKey, isCertificateKey } from "../src/domain/Certificate.ts";
 
 const placed = (some: Partial<Placed>): Placed => ({
   added: [],
@@ -52,6 +55,65 @@ test("tells what was added before the yes with what was replaced after it", () =
   expect(latestOf(all)).toBe("2026-03");
   expect(latestOf(placed({}))).toBeUndefined();
 });
+
+test("names a certificate that came with the payslips, and doesn't open the app on it", () => {
+  // The keys as the app makes them: the extension reads them by itself.
+  const [cu25, cu26, cu27] = [2024, 2025, 2026].map((year) =>
+    certificateKey({ year, employer: { id: "01234567890", name: "Esempio" } }),
+  );
+  if (cu25 === undefined || cu26 === undefined || cu27 === undefined) throw new Error("no keys");
+  expect(isCertificateKey(cu26)).toBe(true);
+  const first = placed({ added: ["2026-03", cu26], waiting: [cu25] });
+  const all = together(first, placed({ replaced: [cu25], waiting: [cu27] }));
+  // A certificate's key isn't a month.
+  expect(all.messages).toEqual([
+    "Marzo 2026 aggiunta.",
+    "CU 2026 aggiunta.",
+    "CU 2025 sostituita. Il vecchio file è nel Cestino.",
+    "CU 2027: c'è un PDF diverso, non ancora sostituito.",
+  ]);
+  expect(all.messages.join(" ")).not.toMatch(/undefined|NaN/i);
+  expect(nameOf("2026-03-2")).toBe("Marzo 2026 (2)");
+  // The payslip is what the app opens, though a certificate's key sorts after every month.
+  expect(latestOf(all)).toBe("2026-03");
+  expect(latestOf(placed({ added: [cu26] }))).toBeUndefined();
+});
+
+test("only runs the app's code that needs no package, since the extension has its own", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    /** What a file loads when it runs: its imports that aren't of types alone. */
+    const loaded = (source: string) =>
+      [...source.matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gms)].flatMap(
+        ([, from]) => from ?? [],
+      );
+    const files = (yield* fs.readDirectory("raycast/src", { recursive: true })).filter((file) =>
+      /\.tsx?$/.test(file),
+    );
+    const taken = new Set<string>();
+    for (const file of files) {
+      const source = yield* fs.readFileString(`raycast/src/${file}`);
+      for (const from of loaded(source)) {
+        const at = /^(?:\.\.\/)+src\/(.+)$/.exec(from)?.[1];
+        if (at !== undefined) taken.add(`src/${at}`);
+      }
+    }
+    // What those load in turn, to the end.
+    const packages: Array<string> = [];
+    const seen = new Set<string>();
+    const queue = [...taken];
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const folder = file.slice(0, file.lastIndexOf("/"));
+      for (const from of loaded(yield* fs.readFileString(file))) {
+        if (from.startsWith("./")) queue.push(`${folder}/${from.slice(2)}`);
+        else packages.push(`${file} loads ${from}`);
+      }
+    }
+    expect([...taken].toSorted()).toEqual(["src/domain/Format.ts", "src/domain/Search.ts"]);
+    expect(packages).toEqual([]);
+  }).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 
 describe("the extension's figures", () => {
   const written = () => [
@@ -119,6 +181,20 @@ describe("the extension's figures", () => {
     expect(shares([1000, 2000, 1500])).toEqual([0.5, 1, 0.75]);
     expect(shares([0, 0])).toEqual([0, 0]);
     expect(shares([])).toEqual([]);
+  });
+
+  test("say how a certificate's amount compares, without the difference while hidden", () => {
+    const amount = { name: "IRPEF trattenuta", note: "" };
+    const off = { ...amount, certified: 650, payslips: 600.5, agrees: false };
+    follow(false);
+    expect(mark(off)).toBe("−49,50 € nelle buste paga");
+    expect(mark({ ...off, payslips: 650, agrees: true })).toBe("torna");
+    expect(mark({ ...off, payslips: null, agrees: null })).toBe("non c'è nelle buste paga");
+    expect(mark({ ...off, agrees: null })).toBe("solo in parte nelle buste paga");
+    // Hidden, neither how much nor which way.
+    follow(true);
+    expect(mark(off)).toBe("••• € nelle buste paga");
+    expect(mark({ ...off, payslips: 650, agrees: true })).toBe("torna");
   });
 
   test("are the only way the extension writes an amount", () =>

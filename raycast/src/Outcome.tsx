@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Placed } from "../../src/cli/Output.ts";
 import { ask, show } from "./cli.ts";
 import { latestOf, together } from "./placed.ts";
-import { plain, titleOf } from "./words.ts";
+import { nameOf, plain } from "./words.ts";
 
 /** Runs `add` or `sync`, says what happened, and only replaces the PDFs that got a yes. */
 export const Outcome = ({
@@ -38,7 +38,7 @@ export const Outcome = ({
   const confirm = async () => {
     const yes = await confirmAlert({
       title: waiting.length === 1 ? "Sostituire il PDF?" : `Sostituire ${waiting.length} PDF?`,
-      message: `${waiting.map(titleOf).join(", ")}. I vecchi PDF vanno nel Cestino.`,
+      message: `${waiting.map(nameOf).join(", ")}. I vecchi PDF vanno nel Cestino.`,
       primaryAction: { title: "Sostituisci", style: Alert.ActionStyle.Destructive },
       dismissAction: { title: "Annulla" },
     });
@@ -53,7 +53,7 @@ export const Outcome = ({
           "",
           plain(error.message),
           // The first run did its part, even when the second fails.
-          ...(agreed?.before.added ?? []).map((month) => `- ${titleOf(month)} aggiunta.`),
+          ...(agreed?.before.added ?? []).map((key) => `- ${nameOf(key)} aggiunta.`),
         ].join("\n")
       : [
           ...(data?.messages ?? []).map((message) => `- ${plain(message)}`),
