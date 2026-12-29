@@ -20,6 +20,7 @@ import { upcoming } from "../domain/Forecast.ts";
 import {
   euro,
   euroRounded,
+  euroRoundedSigned,
   euroSigned,
   hours,
   monthName,
@@ -95,7 +96,7 @@ export const nextChange = (next: Payslip, latest: Payslip) => {
   const note =
     effect === 0
       ? `come ${month.startsWith("a") ? "ad" : "a"} ${month}`
-      : `${effect > 0 ? "+" : ""}${euroRounded(effect)} su ${month}`;
+      : `${euroRoundedSigned(effect)} su ${month}`;
   return { note, effect };
 };
 

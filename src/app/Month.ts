@@ -1,6 +1,6 @@
 import { categoriesOf, causeOf, compare, netOf } from "../domain/Analysis.ts";
 import { Schema } from "effect";
-import { euro, euroSigned, monthTitle, percent } from "../domain/Format.ts";
+import { euro, euroRounded, euroSigned, hidden, monthTitle, percent } from "../domain/Format.ts";
 import { against, SMALL } from "../domain/Foreseen.ts";
 import { toFund } from "../domain/Funds.ts";
 import { type Item, type Payslip, sum } from "../domain/Payslip.ts";
@@ -136,7 +136,7 @@ const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
       h.div
         .style({ text_size: 13, line_height: "19px" })
         .children(
-          `Ogni voce è come ci si aspettava dalle buste paga precedenti, con meno di ${SMALL} € di differenza.`,
+          `Ogni voce è come ci si aspettava dalle buste paga precedenti, con meno di ${euroRounded(SMALL)} di differenza.`,
         ),
     );
   }
@@ -153,7 +153,12 @@ const againstForecast = (h: H, theme: Theme, model: Model, slip: Payslip) => {
         ),
       ),
       rest !== 0 &&
-        line(h, theme, [`Differenze sotto i ${SMALL} €`, "", "", euroSigned(rest)]).style({
+        line(h, theme, [
+          `Differenze sotto i ${euroRounded(SMALL)}`,
+          "",
+          "",
+          euroSigned(rest),
+        ]).style({
           text_color: theme.muted,
         }),
       line(h, theme, ["Netto", euro(netBefore), euro(netAfter), euroSigned(effect)], "net").style({
@@ -378,62 +383,84 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
     .style({ flex: true, flex_1: true, min_h: 0, border_t: 1, border_color: theme.line })
     .children(
       itemList(h, theme, model, slip),
-      h.column
-        .style({ flex_1: true, min_w: 0, h_full: true, border_l: 1, border_color: theme.line })
-        .children(
-          h.row
-            .style({
-              h: 46,
-              px: 12,
-              gap: 2,
-              flex_none: true,
-              border_b: 1,
-              border_color: theme.line,
-            })
-            .children(
-              tool("Riduci", "zoom-out", Message.Zoomed({ by: -1 }), {
-                tooltip: "Riduci (⌘−)",
-                disabled: model.scale <= MIN_SCALE,
-              }),
-              reading(percent(Math.round(model.scale * 100)), 44),
-              tool("Ingrandisci", "zoom-in", Message.Zoomed({ by: 1 }), {
-                tooltip: "Ingrandisci (⌘+)",
-                disabled: model.scale >= MAX_SCALE,
-              }),
-              divider(h, theme),
-              segments(h, theme, [
-                {
-                  name: "Pagina intera",
-                  icon: "fullscreen",
-                  tooltip: "Pagina intera (⌘0)",
-                  selected: model.fit === "page",
-                  message: Message.ChoseFit({ fit: "page" }),
-                },
-                {
-                  name: "Tutta la larghezza",
-                  icon: "move-horizontal",
-                  tooltip: "Tutta la larghezza (⌘9)",
-                  selected: model.fit === "width",
-                  message: Message.ChoseFit({ fit: "width" }),
-                },
-              ]),
-              ...(slip.pages.length > 1
-                ? [
-                    divider(h, theme),
-                    tool("Pagina precedente", "chevron-up", Message.TurnedPage({ by: -1 }), {
-                      disabled: model.page === 0,
-                    }),
-                    reading(`${model.page + 1} di ${slip.pages.length}`, 44),
-                    tool("Pagina successiva", "chevron-down", Message.TurnedPage({ by: 1 }), {
-                      disabled: model.page + 1 >= slip.pages.length,
-                    }),
-                  ]
-                : []),
-              h.div.style({ flex_1: true }),
-              tool("Apri in Anteprima", "external-link", Message.OpenedFile()),
-              tool("Mostra nel Finder", "folder-open", Message.RevealedFile()),
-            ),
-          pane,
-        ),
+      // The PDF has every figure, and can't be drawn without them.
+      hidden() &&
+        h.column
+          .key("hidden")
+          .style({
+            flex_1: true,
+            min_w: 0,
+            h_full: true,
+            items_center: true,
+            justify_center: true,
+            gap: 8,
+            border_l: 1,
+            border_color: theme.line,
+            bg: theme.sidebar,
+            text_size: 13,
+            text_color: theme.muted,
+          })
+          .children(
+            icon(h, "eye-off", theme.muted),
+            h.div.children("Il PDF è nascosto insieme agli importi."),
+          ),
+      !hidden() &&
+        h.column
+          .style({ flex_1: true, min_w: 0, h_full: true, border_l: 1, border_color: theme.line })
+          .children(
+            h.row
+              .style({
+                h: 46,
+                px: 12,
+                gap: 2,
+                flex_none: true,
+                border_b: 1,
+                border_color: theme.line,
+              })
+              .children(
+                tool("Riduci", "zoom-out", Message.Zoomed({ by: -1 }), {
+                  tooltip: "Riduci (⌘−)",
+                  disabled: model.scale <= MIN_SCALE,
+                }),
+                reading(percent(Math.round(model.scale * 100)), 44),
+                tool("Ingrandisci", "zoom-in", Message.Zoomed({ by: 1 }), {
+                  tooltip: "Ingrandisci (⌘+)",
+                  disabled: model.scale >= MAX_SCALE,
+                }),
+                divider(h, theme),
+                segments(h, theme, [
+                  {
+                    name: "Pagina intera",
+                    icon: "fullscreen",
+                    tooltip: "Pagina intera (⌘0)",
+                    selected: model.fit === "page",
+                    message: Message.ChoseFit({ fit: "page" }),
+                  },
+                  {
+                    name: "Tutta la larghezza",
+                    icon: "move-horizontal",
+                    tooltip: "Tutta la larghezza (⌘9)",
+                    selected: model.fit === "width",
+                    message: Message.ChoseFit({ fit: "width" }),
+                  },
+                ]),
+                ...(slip.pages.length > 1
+                  ? [
+                      divider(h, theme),
+                      tool("Pagina precedente", "chevron-up", Message.TurnedPage({ by: -1 }), {
+                        disabled: model.page === 0,
+                      }),
+                      reading(`${model.page + 1} di ${slip.pages.length}`, 44),
+                      tool("Pagina successiva", "chevron-down", Message.TurnedPage({ by: 1 }), {
+                        disabled: model.page + 1 >= slip.pages.length,
+                      }),
+                    ]
+                  : []),
+                h.div.style({ flex_1: true }),
+                tool("Apri in Anteprima", "external-link", Message.OpenedFile()),
+                tool("Mostra nel Finder", "folder-open", Message.RevealedFile()),
+              ),
+            pane,
+          ),
     );
 };

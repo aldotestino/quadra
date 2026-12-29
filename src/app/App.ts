@@ -3,7 +3,7 @@ import { Gpui } from "effect-gpui";
 import * as Desktop from "effect-gpui/desktop";
 import { netOf, yearsOf } from "../domain/Analysis.ts";
 import { DeelStatus } from "../domain/Deel.ts";
-import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
+import { euro, hide, monthName, monthShort, monthTitle, withHidden } from "../domain/Format.ts";
 import { monthKey, type Payslip, sum } from "../domain/Payslip.ts";
 import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
@@ -150,6 +150,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
 
   const shown = State.isMonthly(model.view) ? model.month : null;
   const recap = model.view === "year" ? State.shownYear(model) : undefined;
+  const hides = model.hideAmounts ? "Mostra gli importi" : "Nascondi gli importi";
   const toCheck = State.toCheck(model).rows.length;
 
   return h
@@ -286,13 +287,24 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
       h.column
         .style({ p: 12, gap: 8, flex_none: true, border_t: 1, border_color: theme.line })
         .children(
-          entry(
-            "settings",
-            "Impostazioni",
-            "",
-            model.view === "settings",
-            Message.ChoseView({ view: "settings" }),
-            "settings",
+          h.row.style({ gap: 4 }).children(
+            h.column
+              .style({ flex_1: true, min_w: 0 })
+              .children(
+                entry(
+                  "settings",
+                  "Impostazioni",
+                  "",
+                  model.view === "settings",
+                  Message.ChoseView({ view: "settings" }),
+                  "settings",
+                ),
+              ),
+            // To show the app to someone, or share the screen.
+            button(h, theme, hides, Message.ToggledAmounts(), { quiet: true })
+              .tooltip(hides)
+              .style({ w: 30, px: 0, ...(model.hideAmounts && { bg: theme.selected }) })
+              .children(icon(h, model.hideAmounts ? "eye-off" : "eye", theme.ink)),
           ),
           button(h, theme, "Aggiungi PDF", Message.RequestedFiles(), { primary: true }).children(
             h.row
@@ -370,7 +382,8 @@ const banners = (h: H, theme: Theme, model: Model) => {
         .children(
           h.column
             .style({ flex_1: true, min_w: 0, gap: 4 })
-            .children(model.notices.map((notice) => h.div.children(notice.text))),
+            // Written when it happened, with its figures.
+            .children(model.notices.map((notice) => h.div.children(hide(notice.text)))),
           button(h, theme, "Chiudi", Message.DismissedNotices()).children("OK"),
         ),
   ];
@@ -541,6 +554,52 @@ const main = (h: H, theme: Theme, model: Model) => {
   );
 };
 
+/** The whole window. Its "library" element is how the native side talks to the app. */
+const window = (h: H, model: Model) => {
+  const theme = themeOf(model.dark ?? false);
+  return h
+    .el("library")
+    .prop("style", { size_full: true })
+    .prop("actions", model.actions)
+    .prop("status", State.statusOf(model))
+    .on("appearance", onAppearance)
+    .on("settings", onSettings)
+    .on("library", onLibrary)
+    .on("offered", onOffered)
+    .on("deel", onDeel)
+    .on("deel-imported", onDeelImport)
+    .on("agents", onAgents)
+    .on("plugins", onPlugins)
+    .on("menu", onMenu)
+    .on("update", onUpdate)
+    .on("clock", onClock)
+    .on("done", onDone)
+    .on("control", onControl)
+    .on("news", onNews)
+    .children(
+      model.dark !== null &&
+        h.div
+          .id("finestra")
+          .tabStop(false)
+          .focused(true)
+          // The other shortcuts are in the menu bar.
+          .keys({ keys: ["up", "down"] })
+          .on("key_down", ({ keystroke }) =>
+            Message.SteppedMonth({ by: keystroke === "up" ? 1 : -1 }),
+          )
+          .style({
+            size_full: true,
+            flex: true,
+            bg: theme.background,
+            text_color: theme.ink,
+            font_family: ".SystemUIFont",
+            text_size: 14,
+            line_height: "20px",
+          })
+          .children(sidebar(h, theme, model), main(h, theme, model)),
+    );
+};
+
 export const App = Gpui.component({
   name: "BustePaga",
   model: Model,
@@ -628,6 +687,7 @@ export const App = Gpui.component({
     },
     ConfirmedReplacements: ($) => State.replace($.model),
     CancelledReplacements: ($) => State.decline($.model),
+    ToggledAmounts: ($) => $.evolve({ hideAmounts: !$.model.hideAmounts }),
     DismissedNotices: ($) => $.evolve({ notices: [] }),
     DismissedChecks: ($) => State.dismissChecks($.model),
     RestoredChecks: ($) => $.evolve({ dismissed: [] }),
@@ -641,48 +701,6 @@ export const App = Gpui.component({
     },
   },
 
-  view: (h, model) => {
-    const theme = themeOf(model.dark ?? false);
-    return h
-      .el("library")
-      .prop("style", { size_full: true })
-      .prop("actions", model.actions)
-      .prop("status", State.statusOf(model))
-      .on("appearance", onAppearance)
-      .on("settings", onSettings)
-      .on("library", onLibrary)
-      .on("offered", onOffered)
-      .on("deel", onDeel)
-      .on("deel-imported", onDeelImport)
-      .on("agents", onAgents)
-      .on("plugins", onPlugins)
-      .on("menu", onMenu)
-      .on("update", onUpdate)
-      .on("clock", onClock)
-      .on("done", onDone)
-      .on("control", onControl)
-      .on("news", onNews)
-      .children(
-        model.dark !== null &&
-          h.div
-            .id("finestra")
-            .tabStop(false)
-            .focused(true)
-            // The other shortcuts are in the menu bar.
-            .keys({ keys: ["up", "down"] })
-            .on("key_down", ({ keystroke }) =>
-              Message.SteppedMonth({ by: keystroke === "up" ? 1 : -1 }),
-            )
-            .style({
-              size_full: true,
-              flex: true,
-              bg: theme.background,
-              text_color: theme.ink,
-              font_family: ".SystemUIFont",
-              text_size: 14,
-              line_height: "20px",
-            })
-            .children(sidebar(h, theme, model), main(h, theme, model)),
-      );
-  },
+  // Every figure that is written while this runs is dots, when they are hidden.
+  view: (h, model) => withHidden(model.hideAmounts, () => window(h, model)),
 });
