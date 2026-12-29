@@ -126,6 +126,30 @@ test("answers the command line", () => {
   expect(State.statusOf(missing).error).toContain("2020-01");
 });
 
+test("doesn't compare a payslip with itself for the command line", () => {
+  const model = State.select(load(initial, autumn), "2026-11");
+  const same = State.controlled(model, 1, {
+    type: "show",
+    month: "2026-12",
+    view: "changes",
+    compareWith: "2026-12",
+  });
+  // Nothing moves, as when the month isn't there.
+  expect(same).toMatchObject({ answered: 1, month: "2026-11", compareWith: "2026-10" });
+  expect(same.view).toBe(model.view);
+  expect(State.statusOf(same).error).toBe("Una busta paga non si confronta con se stessa: 2026-12");
+  // Nor with the one on screen, when no month is asked for.
+  const shown = State.controlled(model, 2, { type: "show", compareWith: "2026-11" });
+  expect(shown).toMatchObject({ month: "2026-11", compareWith: "2026-10" });
+  expect(State.statusOf(shown).error).toContain("2026-11");
+  // Any other one is fine, and so is the same month again after it.
+  const other = State.controlled(model, 3, { type: "show", compareWith: "2026-12" });
+  expect(other).toMatchObject({ month: "2026-11", compareWith: "2026-12", controlError: null });
+  expect(
+    State.controlled(other, 4, { type: "show", month: "2026-12", compareWith: "2026-10" }),
+  ).toMatchObject({ month: "2026-12", compareWith: "2026-10", controlError: null });
+});
+
 test("answers a request once the payslips are read", () => {
   const early = State.controlled(initial, 1, { type: "show", month: "2026-11", view: "pdf" });
   expect(State.statusOf(early)).toMatchObject({ answered: 0, loaded: false });
@@ -328,6 +352,20 @@ test("notifies about what automatic sync adds, once, and about nothing else", ()
   // Someone who asked for an import is looking at the window.
   const asked = State.deelImported(checking(), result({ fetched }));
   expect(types(load(asked, slips))).not.toContain("notify");
+});
+
+test("notifies without figures while the window hides its own", () => {
+  const january = { ...simple("Gennaio 2027"), path: "/deel/new.pdf" };
+  const fetched = { ...nothing, total: 4, documents: [january] };
+  const hidden = State.hideAmounts(checking(), true);
+  const found = State.deelImported(hidden, result({ auto: true, fetched }));
+  const added = load(found, [...autumn, simple("Gennaio 2027", "january", "2027-01.pdf")]);
+  expect(added.actions.at(-1)).toMatchObject({
+    type: "notify",
+    news: [{ id: "new-january", title: "Busta paga di gennaio 2027", body: "È arrivata." }],
+  });
+  // The window's own note keeps its amount, and is drawn without it.
+  expect(added.notices.at(-1)?.text).toContain("800,00 €");
 });
 
 describe("the payslip of a notification", () => {

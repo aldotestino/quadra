@@ -199,10 +199,15 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       const { replacements } = plan(payslips, fetched, ignored);
       const { added } = yield* place(fetched, false);
       const after = (yield* library).payslips;
+      // A notification has no figures while the app hides its own. Not knowing counts as
+      // hiding them: one that says less is no harm.
+      const hides = yield* native.hidden.pipe(Effect.catch(() => Effect.succeed(true)));
       yield* native.notify([
-        ...arrived(
-          after,
-          after.filter((slip) => added.includes(slip.key)),
+        ...withHidden(hides, () =>
+          arrived(
+            after,
+            after.filter((slip) => added.includes(slip.key)),
+          ),
         ),
         ...differs(payslips.filter((slip) => replacements.some(({ key }) => key === slip.key))),
         ...unreadable(fetched.unreadable.length),
