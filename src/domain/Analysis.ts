@@ -100,26 +100,52 @@ export type Pace = typeof Pace.Type;
 export const Unit = Schema.Literals(["euro", "share"]);
 export type Unit = typeof Unit.Type;
 
+/** A month's payslips. There is more than one after a change of job, or with two jobs. */
+export interface Month {
+  /** `YYYY-MM` */
+  readonly key: string;
+  readonly year: number;
+  readonly month: number;
+  readonly payslips: ReadonlyArray<Payslip>;
+}
+
+/** The months that these payslips are about, in their order. What happens over time is
+ * told by month, whatever the number of payslips. */
+export const monthsOf = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<Month> => {
+  const months: Array<Month> = [];
+  for (const slip of payslips) {
+    const last = months.at(-1);
+    if (last !== undefined && last.key === monthKey(slip)) {
+      months[months.length - 1] = { ...last, payslips: [...last.payslips, slip] };
+    } else {
+      months.push({ key: monthKey(slip), year: slip.year, month: slip.month, payslips: [slip] });
+    }
+  }
+  return months;
+};
+
 export interface Point {
-  readonly slip: Payslip;
+  readonly month: Month;
   /** How many payslips it adds up, and how many months they are about. */
   readonly count: number;
   readonly months: number;
   readonly value: number;
 }
 
+/** An amount over time, with a point for each month. */
 export const trend = (
   payslips: ReadonlyArray<Payslip>,
   what: Measure,
   pace: Pace,
 ): ReadonlyArray<Point> => {
-  let sofar = 0;
-  return payslips.map((slip, i) => {
-    const value = measure(slip, what);
+  let [sofar, count] = [0, 0];
+  return monthsOf(payslips).map((month, i) => {
+    const value = sum(month.payslips.map((slip) => measure(slip, what)));
     sofar = round(sofar + value);
+    count += month.payslips.length;
     return pace === "total"
-      ? { slip, count: i + 1, months: monthsIn(payslips.slice(0, i + 1)), value: sofar }
-      : { slip, count: 1, months: 1, value };
+      ? { month, count, months: i + 1, value: sofar }
+      : { month, count: month.payslips.length, months: 1, value };
   });
 };
 

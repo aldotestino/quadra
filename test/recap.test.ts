@@ -110,9 +110,9 @@ describe("a year's recap", () => {
     const second = { ...at("2026-03", { employer: SECOND, net: 900 }), key: "2026-03-2" };
     const year = [at("2026-01"), at("2026-02", { net: 300 }), at("2026-03"), second];
     expect(recap(year, 2026)?.range).toEqual([
-      { year: 2026, month: 2, net: 300, payslips: 1 },
+      { year: 2026, month: 2, net: 300 },
       // Both of March's payslips.
-      { year: 2026, month: 3, net: 1700, payslips: 2 },
+      { year: 2026, month: 3, net: 1700 },
     ]);
     expect(recap([at("2026-01"), at("2026-02")], 2026)?.range).toBeUndefined();
   });

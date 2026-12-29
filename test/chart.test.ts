@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { flagPlaces, inShares, wholeOf } from "../src/app/Charts.ts";
 import { marksOf } from "../src/app/Overview.ts";
-import { read, trend } from "../src/domain/Analysis.ts";
+import { monthsOf, read, trend } from "../src/domain/Analysis.ts";
 import type { Employer, Payslip } from "../src/domain/Payslip.ts";
 import { moments } from "../src/domain/Recap.ts";
 import { simple } from "./fixtures.ts";
@@ -15,6 +15,40 @@ const at = (key: string, changes: Partial<Payslip> = {}): Payslip => {
   const [year = 0, month = 0] = key.split("-").map(Number);
   return { ...base, key, year, month, employer: FIRST, ...changes };
 };
+
+describe("a month with two payslips", () => {
+  const second = { ...at("2026-02", { employer: SECOND, net: 500 }), key: "2026-02-2" };
+  const all = [at("2026-01"), at("2026-02"), second, at("2026-03")];
+
+  test("is one month, with both of them", () => {
+    expect(
+      monthsOf(all).map(({ key, payslips }) => [key, payslips.map((slip) => slip.key)]),
+    ).toEqual([
+      ["2026-01", ["2026-01"]],
+      ["2026-02", ["2026-02", "2026-02-2"]],
+      ["2026-03", ["2026-03"]],
+    ]);
+    expect(monthsOf([])).toEqual([]);
+  });
+
+  test("is one point of an amount over time", () => {
+    const points = (pace: "month" | "total") =>
+      trend(all, "net", pace).map(({ count, month, months, value }) => [
+        month.key,
+        value,
+        count,
+        months,
+      ]);
+    expect(points("month")).toEqual([
+      ["2026-01", 800, 1, 1],
+      ["2026-02", 1300, 2, 1],
+      ["2026-03", 800, 1, 1],
+    ]);
+    expect(points("total").at(-1)).toEqual(["2026-03", 2900, 4, 3]);
+    // Its share is of both payslips together: 1.300 € of net, and 400 € that are taken.
+    expect(inShares(trend(all, "net", "month"), "month")[1]?.value).toBe(76.47);
+  });
+});
 
 describe("shares", () => {
   test("are of what a payslip is made of: the net and what is taken", () => {
@@ -45,12 +79,11 @@ describe("what happened, above a chart", () => {
     const ending = at("2026-02", { ended: true });
     const starting = { ...at("2026-02", abroad), key: "2026-02-2" };
     const all = [at("2026-01"), ending, starting, at("2026-03", abroad)];
-    expect(labels(all)).toEqual([
-      ["2026-02", null],
-      ["2026-02-2", "Nuovo lavoro in Spagna"],
-    ]);
+    // Both are in February, which is one column.
+    expect(labels(all)).toEqual([["2026-02", "Nuovo lavoro in Spagna"]]);
     // Hovering still tells both.
-    expect(marksOf(all, all).get("2026-02")?.note).toBe("È finito il lavoro con Prima.");
+    const { note = "" } = marksOf(all, all).get("2026-02") ?? {};
+    expect(note).toStartWith("È finito il lavoro con Prima. Hai iniziato a lavorare per Seconda");
     // The month beside it too, whichever comes first.
     const later = at("2026-03", abroad);
     expect(labels([at("2026-01"), ending, later]).map(([, label]) => label)).toEqual([
