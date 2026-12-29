@@ -90,7 +90,7 @@ the folder, or a replacement turned down, only comes back with "Importa buste pa
 
 ## Keys
 
-- `↑` `↓`: previous and next month. `⌘1` the overview, `⌘2` what changed,
+- `↑` `↓`: previous and next month, or year on a year's page. `⌘1` the overview, `⌘2` what changed,
   `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast. `⌘,`: settings.
 - On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
 - `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
@@ -101,6 +101,19 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 
 "In breve" adds up a payslip's lines into a few, says what each one is, and draws
 where the gross salary goes. Advances and their recoveries cancel out.
+
+"Tutto l'anno", above a year's months, is the year on one page: its net, gross and taxes,
+the same diagram for all its payslips, what happened and the months side by side
+(`src/domain/Recap.ts`).
+
+- The figures are compared with the same months of the year before, when it has them all.
+  So a year that isn't over is only compared with the part of the last one that was.
+- In the diagram, what one month gives and another takes back cancels out, like an advance
+  and its recovery in a payslip. A year in two countries keeps their lines apart, except
+  the ones with the same name.
+- What happened comes from the payslips: a new job, one that ended, a yearly salary that
+  changed by 1% or more, and the pension fund's share. The first payslip of all doesn't
+  say when its job began, so it's no news.
 
 "Previsione" works out the next 12 payslips the way payroll does, with the rules of the
 latest payslip's country. Any value can be changed to compare, the country too: then it's
@@ -158,6 +171,7 @@ buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF
 buste-paga sync                          # download new payslips from Deel
 buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
+buste-paga open 2026-12 --view year      # that month's year on one page
 buste-paga mcp                           # the same, as an MCP server over stdio
 ```
 
