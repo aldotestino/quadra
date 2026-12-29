@@ -3,6 +3,7 @@ import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, Layer, Logger, Option, Path, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
+import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
@@ -140,6 +141,25 @@ const fund = Command.make(
   Command.withDescription("Check pension fund contributions against the deductible limit"),
   // Its name when Fon.Te. was the only fund.
   Command.withAlias("fonte"),
+);
+
+const certificates = Command.make(
+  "cu",
+  {
+    year: Argument.Int("year").pipe(
+      Argument.withDescription("The year of the income, which is the one before the form's"),
+      Argument.optional,
+    ),
+    json,
+  },
+  Effect.fn("cli.cu")(function* ({ json, year }) {
+    const found = yield* (yield* Payslips).certificates(year);
+    yield* print(Schema.Array(Checked), found, json, Output.certificates);
+  }),
+).pipe(
+  Command.withDescription(
+    "Check each Certificazione Unica in the folder against the payslips of its year and employer",
+  ),
 );
 
 const exported = Command.make(
@@ -384,6 +404,7 @@ Command.make("buste-paga").pipe(
     compare,
     years,
     fund,
+    certificates,
     exported,
     add,
     sync,

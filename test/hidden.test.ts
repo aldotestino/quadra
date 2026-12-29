@@ -17,7 +17,7 @@ import {
   withHidden,
 } from "../src/domain/Format.ts";
 import type { Payslip } from "../src/domain/Payslip.ts";
-import { fonte, irpef, pay, zucchetti } from "./fixtures.ts";
+import { certificate, fonte, irpef, pay, zucchetti } from "./fixtures.ts";
 
 describe("hidden figures", () => {
   test("are dots, whatever the figure", () => {
@@ -147,6 +147,12 @@ describe("the window with its figures hidden", () => {
     ),
     // Its lines don't add up, so "Da controllare" has a sentence with amounts.
     zucchetti({ month: "Dicembre 2026", lines: [pay("2.357,91"), irpef("446,80")], net: "999,99" }),
+    // The year's certificate, with amounts in its table and in the sentences under it.
+    certificate({
+      year: 2026,
+      fiscal: { 1: "20.000,00", 21: "4.000,00", 22: "300,00", 27: "150,00", 29: "45,00" },
+      others: { 531: "5.000,00", 545: "900,00", 546: "80,00", 548: "40,00" },
+    }),
   ];
   const folder = (shown: ReadonlyArray<(typeof documents)[number]>) => ({
     documents: shown,

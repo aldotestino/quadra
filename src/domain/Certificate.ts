@@ -1,0 +1,485 @@
+import { Schema } from "effect";
+import { euro } from "./Format.ts";
+import { Employer, type Payslip, round, sum } from "./Payslip.ts";
+import type { Document } from "./Pdf.ts";
+
+// The "Certificazione Unica": what an employer tells the tax office, and the employee, about
+// a year. It is one form for everybody, drawn by whoever prints it, with a number in each
+// box. So it is read by those numbers, and by where things are on the page.
+
+/** What every certificate says of itself, whoever prints it: the law it is for. */
+const LAW = "COMMI 6-ter e 6-quater";
+
+/** The boxes whose numbers change with the year of the form, which is the year after the
+ * income's. A form that isn't here is one whose boxes the app doesn't know yet. */
+const FORMS: Readonly<
+  Record<
+    number,
+    {
+      /** What another employer paid and withheld, which this one counted too. */
+      readonly others: {
+        readonly income: ReadonlyArray<number>;
+        readonly irpef: number;
+        readonly regional: number;
+        readonly municipal: number;
+      };
+      /** The sum that isn't income, of the law 207/2024. Older forms don't have it. */
+      readonly exempt: number | null;
+    }
+  >
+> = {
+  2025: {
+    others: { income: [531, 532, 533, 534, 535], irpef: 543, regional: 544, municipal: 546 },
+    exempt: null,
+  },
+  2026: {
+    others: { income: [531, 532, 533, 534, 535, 536], irpef: 545, regional: 546, municipal: 548 },
+    exempt: 725,
+  },
+};
+
+const Amount = Schema.NullOr(Schema.Number);
+
+/** A year with an employer, as the employer certifies it. It has nothing about the person:
+ * the app has no use for a tax code or a date of birth. An amount is null when its box is
+ * empty. */
+export const Certificate = Schema.Struct({
+  /** The year of the income, which is the one before the form's. */
+  year: Schema.Number,
+  employer: Employer,
+  file: Schema.String,
+  path: Schema.String,
+  hash: Schema.String,
+  /** Whether the app knows the boxes of this year's form. Without it, only what every
+   * year's form has in the same place is read. */
+  known: Schema.Boolean,
+  /** Income that IRPEF is paid on. */
+  income: Schema.Number,
+  irpef: Amount,
+  regional: Amount,
+  /** The town's surtax on the year, and what was paid ahead for the year after. */
+  municipal: Amount,
+  municipalAhead: Amount,
+  /** The "trattamento integrativo" and the sum of the law 207/2024, as paid. */
+  integrative: Amount,
+  exempt: Amount,
+  /** What went to a pension fund from the employee and the employer. */
+  fund: Amount,
+  /** What another employer paid and withheld in the year, counted in the amounts above. */
+  others: Schema.NullOr(
+    Schema.Struct({ income: Schema.Number, irpef: Amount, regional: Amount, municipal: Amount }),
+  ),
+  /** INPS: what contributions are paid on, and the employee's own. */
+  socialBase: Amount,
+  social: Amount,
+  /** TFR: paid out, its tax, left with the employer, moved to a pension fund, and the tax
+   * on what it earned. */
+  tfrPaid: Amount,
+  tfrTax: Amount,
+  tfrKept: Amount,
+  tfrMoved: Amount,
+  tfrGrowthTax: Amount,
+});
+export type Certificate = typeof Certificate.Type;
+
+interface Word {
+  readonly text: string;
+  readonly page: number;
+  readonly x0: number;
+  readonly x1: number;
+  readonly y: number;
+}
+
+const flat = (text: string) => text.split(/\s+/).join(" ");
+
+export const isCertificate = (document: Document) => flat(document.text).includes(LAW);
+
+/** `13.755,99`, `29011,46`. */
+const AMOUNT = /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/;
+const amountOf = (text: string) =>
+  Number(text.replace("−", "-").replace(/\./g, "").replace(",", "."));
+
+/** A box's number is small, and above or beside what the box has. */
+const ABOVE = 16;
+const BELOW = 5;
+
+/** Reads a certificate, or returns `undefined` when the PDF isn't one that it can read. */
+export const parseCertificate = (document: Document): Certificate | undefined => {
+  if (!isCertificate(document)) return undefined;
+  const words: ReadonlyArray<Word> = document.rows.flatMap(({ page, tokens, y }) =>
+    tokens.map((token) => ({ ...token, page, y })),
+  );
+  // A native side from before certificates joins words into longer tokens, and loses
+  // digits of these forms.
+  if (words.some(({ text }) => /\s/.test(text))) return undefined;
+
+  const labels = words.filter(({ text }) => /^\d{1,3}$/.test(text));
+  /** The number of the box that an amount is in: the nearest one that starts on its left,
+   * on its line or just above. */
+  const boxOf = (amount: Word) => {
+    const near = labels
+      .filter(
+        (label) =>
+          label.page === amount.page &&
+          label.x0 <= amount.x0 + 2 &&
+          label.y - amount.y <= ABOVE &&
+          amount.y - label.y <= BELOW,
+      )
+      .toSorted((a, b) => amount.x0 - a.x0 - (amount.x0 - b.x0));
+    return near[0];
+  };
+  const amounts = words.flatMap((word) => {
+    if (!AMOUNT.test(word.text)) return [];
+    const box = boxOf(word);
+    return box === undefined
+      ? []
+      : [{ box: box.text, page: word.page, value: amountOf(word.text) }];
+  });
+  /** The pages that have all of these words, which are a part's title. */
+  const pagesWith = (...titles: ReadonlyArray<string>) =>
+    document.pages.flatMap((_, page) =>
+      titles.every((title) => words.some((word) => word.page === page && word.text === title))
+        ? [page]
+        : [],
+    );
+  /** What a box has, anywhere or on some pages. Numbers under 100 are used more than once. */
+  const box = (number: number, pages?: ReadonlyArray<number>) =>
+    amounts.find(
+      (amount) =>
+        amount.box === String(number) && (pages === undefined || pages.includes(amount.page)),
+    )?.value ?? null;
+
+  // "RELATIVA ALL'ANNO 2025": the year is the word beside those, wherever the text has it.
+  const said = words.find(({ text }) => /ALL.ANNO$/.test(text));
+  const beside =
+    said &&
+    words
+      .filter(
+        (word) =>
+          word.page === said.page &&
+          /^20\d\d$/.test(word.text) &&
+          Math.abs(word.y - said.y) < 8 &&
+          word.x0 >= said.x1 - 2,
+      )
+      .toSorted((a, b) => a.x0 - b.x0)[0];
+  const year = Number(beside?.text ?? /PERIODO D.IMPOSTA (20\d\d)/.exec(flat(document.text))?.[1]);
+  if (!Number.isInteger(year)) return undefined;
+
+  // The employer's tax number is the first of the form, with its name beside it.
+  const codes = words.filter(({ text }) => /^\d{11}$/.test(text));
+  const named = codes.flatMap((code) => {
+    const name = words
+      .filter(
+        (word) =>
+          word.page === code.page &&
+          Math.abs(word.y - code.y) < 4 &&
+          word.x0 > code.x1 &&
+          !/^\d{1,2}$/.test(word.text),
+      )
+      .toSorted((a, b) => a.x0 - b.x0)
+      .map(({ text }) => text)
+      .join(" ");
+    return name === "" ? [] : [{ id: code.text, name }];
+  });
+  const first = codes[0];
+  if (first === undefined) return undefined;
+  const employer = named.find(({ id }) => id === first.text) ?? { id: first.text, name: null };
+
+  const fiscal = pagesWith("FISCALI", "RITENUTE");
+  const inps = pagesWith("PREVIDENZIALI");
+  const incomes = [1, 2, 3, 4].flatMap((number) => box(number, fiscal) ?? []);
+  // A certificate of something else, such as a self-employed person's fees.
+  if (incomes.length === 0) return undefined;
+
+  const form = FORMS[year + 1];
+  const other = form && sum(form.others.income.flatMap((number) => box(number) ?? []));
+  const funds = [box(412), box(413)].flatMap((amount) => amount ?? []);
+  return {
+    year,
+    employer,
+    file: document.file,
+    path: document.path,
+    hash: document.hash,
+    known: form !== undefined,
+    income: sum(incomes),
+    irpef: box(21, fiscal),
+    regional: box(22, fiscal),
+    municipal: box(27, fiscal),
+    municipalAhead: box(29, fiscal),
+    integrative: box(391),
+    exempt: form === undefined || form.exempt === null ? null : box(form.exempt),
+    fund: funds.length === 0 ? null : sum(funds),
+    others:
+      form === undefined || other === undefined || other === 0
+        ? null
+        : {
+            income: other,
+            irpef: box(form.others.irpef),
+            regional: box(form.others.regional),
+            municipal: box(form.others.municipal),
+          },
+    socialBase: box(4, inps),
+    social: box(6, inps),
+    tfrPaid: box(801),
+    tfrTax: box(804),
+    tfrKept: box(810),
+    tfrMoved: box(813),
+    tfrGrowthTax: box(920),
+  };
+};
+
+/** Two certificates of the same year and employer are two versions of one. */
+export const sameCertificate = (a: Certificate, b: Certificate) =>
+  a.year === b.year && a.employer.id === b.employer.id;
+
+/** What tells a certificate from the others, and its file's name: `cu-2026-01234567890`,
+ * with the year of the form, as everybody calls it. */
+export const certificateKey = ({ employer, year }: Pick<Certificate, "employer" | "year">) =>
+  `cu-${year + 1}-${employer.id}`;
+
+/** Where the window has a certificate: on its year's page, which is there when the year
+ * has payslips. */
+export const whereabouts = (certificate: Certificate, payslips: ReadonlyArray<Payslip>) =>
+  payslips.some((slip) => slip.year === certificate.year)
+    ? `è nella pagina del ${certificate.year}`
+    : `è nella cartella: del ${certificate.year} non ci sono buste paga, quindi non ha una pagina`;
+
+/** Whether a key is a certificate's, not a payslip's month. */
+export const isCertificateKey = (key: string) => key.startsWith("cu-");
+
+/** `CU 2026 di Esempio`. */
+export const certificateTitle = ({ employer, year }: Pick<Certificate, "employer" | "year">) =>
+  `CU ${year + 1} di ${employer.name ?? employer.id}`;
+
+/** One amount as the certificate has it and as the payslips add it up. */
+export interface Certified {
+  readonly name: string;
+  readonly certified: number;
+  /** Null when the payslips don't say. */
+  readonly payslips: number | null;
+  /** Null when there is nothing to compare. */
+  readonly agrees: boolean | null;
+  /** What explains the two amounts, when it takes saying. */
+  readonly note: string;
+}
+
+/** Amounts are written to the cent, and a year of them is added up from months. */
+const CLOSE = 0.05;
+const close = (a: number, b: number) => Math.abs(round(a - b)) <= CLOSE;
+
+const of = (slips: ReadonlyArray<Payslip>, ...categories: ReadonlyArray<string>) =>
+  sum(
+    slips.flatMap(({ items }) =>
+      items.flatMap((item) => (categories.includes(item.category) ? item.amount : [])),
+    ),
+  );
+
+/** INPS's own contributions among the ones of a payslip, which has other funds' too. A
+ * discount on them is a line of its own, and the certificate has them before it. */
+const INPS = /\b(inps|ivs|cigs|fis)\b/i;
+const DISCOUNT = /\beson/i;
+
+/** A certificate beside the payslips of its employer in its year: each amount that both
+ * have, and whether they agree. */
+export const certified = (certificate: Certificate, payslips: ReadonlyArray<Payslip>) => {
+  const slips = payslips.filter(
+    (slip) => slip.year === certificate.year && slip.employer?.id === certificate.employer.id,
+  );
+  const { others } = certificate;
+  /** What is this employer's own, when it counted another one's too. */
+  const own = (all: number, other: number | null | undefined) => round(all - (other ?? 0));
+  const rows: Array<Certified> = [];
+  const row = (
+    name: string,
+    amount: number | null,
+    found: number | null,
+    /** Another amount that the payslips can have, and why. */
+    or?: { readonly amount: number; readonly note: string },
+  ) => {
+    if (amount === null) return;
+    if (found === null || slips.length === 0) {
+      rows.push({ name, certified: amount, payslips: null, agrees: null, note: "" });
+    } else if (!close(found, amount) && or !== undefined && close(found, or.amount)) {
+      rows.push({ name, certified: amount, payslips: found, agrees: true, note: or.note });
+    } else {
+      rows.push({
+        name,
+        certified: amount,
+        payslips: found,
+        agrees: close(found, amount),
+        note: "",
+      });
+    }
+  };
+
+  // Payslips have the income since January, so the year's is on the last one that says it.
+  const taxable = slips.findLast((slip) => slip.taxable !== null)?.taxable ?? null;
+  row(
+    "Reddito imponibile",
+    own(certificate.income, others?.income),
+    taxable,
+    // A second employer can count on from the first one's.
+    others === null ? undefined : { amount: certificate.income, note: "" },
+  );
+
+  // The tax on the TFR is a line among the others on a payslip, and apart on a certificate.
+  const onTfr = round((certificate.tfrTax ?? 0) + (certificate.tfrGrowthTax ?? 0));
+  row(
+    "IRPEF trattenuta",
+    certificate.irpef === null ? null : own(certificate.irpef, others?.irpef),
+    round(-of(slips, "irpef", "yearEnd")),
+    certificate.irpef === null || onTfr === 0
+      ? undefined
+      : {
+          amount: round(own(certificate.irpef, others?.irpef) + onTfr),
+          note: `Le buste paga hanno qui anche ${euro(onTfr)} di imposta sul TFR, che la CU certifica a parte.`,
+        },
+  );
+
+  const inps = slips.flatMap(({ items }) =>
+    items.filter(
+      (item) => item.category === "social" && INPS.test(item.label) && !DISCOUNT.test(item.label),
+    ),
+  );
+  row(
+    "Contributi INPS",
+    certificate.social,
+    inps.length === 0 ? null : round(-sum(inps.map((item) => item.amount))),
+  );
+
+  row(
+    "Fondo pensione, tu e l'azienda",
+    certificate.fund,
+    round(of(slips, "memoEmployer") - of(slips, "fund")),
+  );
+  row("TFR al fondo pensione", certificate.tfrMoved, of(slips, "memoTfr"));
+  row(
+    "TFR liquidato",
+    certificate.tfrPaid,
+    of(slips, "tfr"),
+    certificate.tfrPaid === null || (certificate.tfrGrowthTax ?? 0) === 0
+      ? undefined
+      : {
+          amount: round(certificate.tfrPaid + (certificate.tfrGrowthTax ?? 0)),
+          note: `Le buste paga hanno il TFR prima di togliere ${euro(certificate.tfrGrowthTax ?? 0)} di imposta sulla sua rivalutazione.`,
+        },
+  );
+
+  // Only what the employer says it paid: a bonus that wasn't due isn't certified, and
+  // comes back in the payslips of the year after.
+  const bonuses = [certificate.integrative, certificate.exempt].flatMap((amount) => amount ?? []);
+  row("Bonus fiscali", bonuses.length === 0 ? null : sum(bonuses), of(slips, "bonus"));
+
+  return { slips, rows, agrees: rows.every(({ agrees }) => agrees !== false) };
+};
+
+const payslipsOf = (count: number) =>
+  count === 1 ? "la sua busta paga" : `le sue ${count} buste paga`;
+
+/** What a certificate and its payslips say together, in a sentence. `good` is null when
+ * there is nothing to hold against it. */
+export const verdict = (
+  certificate: Certificate,
+  { rows, slips }: ReturnType<typeof certified>,
+): { readonly text: string; readonly good: boolean | null } => {
+  if (slips.length === 0) {
+    return {
+      text: `Nessuna busta paga di questo datore di lavoro nel ${certificate.year}: non c'è niente da confrontare.`,
+      good: null,
+    };
+  }
+  const compared = rows.filter(({ agrees }) => agrees !== null);
+  const off = compared.filter(({ agrees }) => agrees === false).length;
+  if (compared.length === 0) {
+    return { text: "Niente di quello che certifica è nelle buste paga.", good: null };
+  }
+  return off === 0
+    ? { text: `Torna con ${payslipsOf(slips.length)} del ${certificate.year}.`, good: true }
+    : {
+        text: `${off === 1 ? "Un importo non torna" : `${off} importi non tornano`} con ${payslipsOf(slips.length)} del ${certificate.year}.`,
+        good: false,
+      };
+};
+
+/** What the form says that payslips can't be held against. */
+export const asides = (certificate: Certificate): ReadonlyArray<string> => {
+  const { municipal, municipalAhead, others, regional, year } = certificate;
+  const own = (all: number | null, other: number | null | undefined) =>
+    all === null ? null : round(all - (other ?? 0));
+  const surtaxes = (
+    [
+      ["regionale", own(regional, others?.regional)],
+      ["comunale", own(municipal, others?.municipal)],
+    ] as const
+  ).flatMap(([name, amount]) => (amount !== null && amount !== 0 ? `${name} ${euro(amount)}` : []));
+  const ahead =
+    municipalAhead === null
+      ? ""
+      : `, e ${euro(municipalAhead)} di acconto comunale per il ${year + 1}`;
+  return [
+    ...(others === null
+      ? []
+      : [
+          `Conta anche ${euro(others.income)} di reddito da un altro datore di lavoro, già nella sua CU. Qui sopra c'è solo quello di questo.`,
+        ]),
+    ...(surtaxes.length === 0
+      ? []
+      : [
+          `Addizionali sul ${year}: ${surtaxes.join(", ")}${ahead}. Si trattengono a rate l'anno dopo, o tutte insieme a fine lavoro: qui non sono confrontate con le buste paga.`,
+        ]),
+    ...(certificate.known
+      ? []
+      : [
+          `L'app non conosce ancora il modello ${year + 1}: legge solo le caselle che non cambiano da un anno all'altro.`,
+        ]),
+  ];
+};
+
+/** A certificate held against its payslips, for the command line and the assistants. */
+export const Checked = Schema.Struct({
+  /** The year of the income, and the form's, which is the one after. */
+  year: Schema.Number,
+  form: Schema.Number,
+  employer: Employer,
+  file: Schema.String,
+  path: Schema.String,
+  /** A payslip of the year, whose page has the certificate. Null when the year has none. */
+  month: Schema.NullOr(Schema.String),
+  /** How many payslips of this employer the year has. */
+  payslips: Schema.Number,
+  /** Null when there is nothing to compare. */
+  agrees: Schema.NullOr(Schema.Boolean),
+  /** The same in a sentence, in Italian. */
+  verdict: Schema.String,
+  amounts: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      certified: Schema.Number,
+      /** Null when the payslips don't say. */
+      payslips: Schema.NullOr(Schema.Number),
+      agrees: Schema.NullOr(Schema.Boolean),
+      note: Schema.String,
+    }),
+  ),
+  /** What else the form says, in Italian. */
+  notes: Schema.Array(Schema.String),
+});
+export type Checked = typeof Checked.Type;
+
+export const checked = (certificate: Certificate, payslips: ReadonlyArray<Payslip>): Checked => {
+  const found = certified(certificate, payslips);
+  const { good, text } = verdict(certificate, found);
+  return {
+    year: certificate.year,
+    form: certificate.year + 1,
+    employer: certificate.employer,
+    file: certificate.file,
+    path: certificate.path,
+    month: payslips.findLast((slip) => slip.year === certificate.year)?.key ?? null,
+    payslips: found.slips.length,
+    agrees: good,
+    verdict: text,
+    amounts: found.rows,
+    notes: asides(certificate),
+  };
+};

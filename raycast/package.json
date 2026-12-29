@@ -52,10 +52,23 @@
       ]
     },
     {
+      "name": "certificates",
+      "title": "Certificazioni Uniche",
+      "subtitle": "Buste Paga",
+      "description": "Ogni CU accanto alle buste paga del suo anno: cosa torna e cosa no",
+      "mode": "view",
+      "keywords": [
+        "cu",
+        "certificazione",
+        "730",
+        "irpef"
+      ]
+    },
+    {
       "name": "add",
       "title": "Aggiungi buste paga",
       "subtitle": "Buste Paga",
-      "description": "Aggiunge i PDF selezionati nel Finder, o quelli che scegli",
+      "description": "Aggiunge i PDF selezionati nel Finder, o quelli che scegli: buste paga e Certificazioni Uniche",
       "mode": "view",
       "keywords": [
         "cedolino",
@@ -68,7 +81,7 @@
       "name": "sync",
       "title": "Sincronizza con Deel",
       "subtitle": "Buste Paga",
-      "description": "Scarica da Deel le buste paga che non hai ancora",
+      "description": "Scarica da Deel le buste paga che non hai ancora, e la Certificazione Unica dell'anno",
       "mode": "view",
       "keywords": [
         "importa",

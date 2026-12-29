@@ -217,7 +217,7 @@ export const sidebar = (h: H, theme: Theme, model: Model) => {
   return h
     .el("dropzone")
     .prop("title", "Rilascia qui i PDF")
-    .prop("note", "Ogni busta paga va da sola nel suo mese")
+    .prop("note", "Ogni busta paga va da sola nel suo mese, e una CU nel suo anno")
     .prop("accent", theme.net)
     .prop("background", theme.sidebar)
     .prop("muted", theme.muted)

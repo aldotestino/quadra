@@ -221,18 +221,39 @@ impl Cli {
     fn download(&self, worker: &str, payslip: &str, to: &Path) -> Result<(), Failure> {
         let kind = ["--worker-type", "eor", "--file-format", "pdf"];
         let reply = self.call(&[&["payroll", "payslips", "get", worker, payslip], &kind[..]].concat())?;
-        let url = reply["url"].as_str().unwrap_or_default();
-        if !url.starts_with("https://") || url.contains(|c: char| c == '"' || c == '\\' || c.is_control()) {
-            return Err(Failure::unexpected());
-        }
-        // The link opens the payslip for anyone, so it goes through standard
-        // input: other programs can see a command's arguments.
-        let mut curl = Command::new("/usr/bin/curl");
-        curl.args(["-q", "--silent", "--show-error", "--fail", "--location", "--proto", "=https"])
-            .args(["--max-filesize", "50000000", "--config", "-", "--output"])
-            .arg(to);
-        run(&mut curl, &format!("url = \"{url}\"\n"), PATIENCE).map(|_| ())
+        get(reply["url"].as_str().unwrap_or_default(), to)
     }
+
+    /// The tax documents that the app reads, which are Italy's "Certificazione Unica": each
+    /// one's ID, the year it is about, and the link to its PDF.
+    pub fn certificates(&self) -> Result<Vec<(String, String, String)>, Failure> {
+        let list = self.call(&["documents", "tax-documents", "list", "--worker-type", "eor", "--as", "worker"])?;
+        let is = |value: &Value, wanted: &str| value.as_str().is_some_and(|text| text.eq_ignore_ascii_case(wanted));
+        Ok(list
+            .as_array()
+            .ok_or_else(Failure::unexpected)?
+            .iter()
+            .filter(|document| is(&document["type"], "CU") && is(&document["country"], "IT"))
+            .filter_map(|document| {
+                let year = document["year"].as_u64().filter(|year| (2000..2100).contains(year))?;
+                Some((id(&document["id"]).ok()?, year.to_string(), document["url"].as_str()?.to_string()))
+            })
+            .collect())
+    }
+}
+
+/// Downloads what a link from Deel leads to.
+fn get(url: &str, to: &Path) -> Result<(), Failure> {
+    if !url.starts_with("https://") || url.contains(|c: char| c == '"' || c == '\\' || c.is_control()) {
+        return Err(Failure::unexpected());
+    }
+    // The link opens the PDF for anyone, so it goes through standard
+    // input: other programs can see a command's arguments.
+    let mut curl = Command::new("/usr/bin/curl");
+    curl.args(["-q", "--silent", "--show-error", "--fail", "--location", "--proto", "=https"])
+        .args(["--max-filesize", "50000000", "--config", "-", "--output"])
+        .arg(to);
+    run(&mut curl, &format!("url = \"{url}\"\n"), PATIENCE).map(|_| ())
 }
 
 /// What is installed and who is signed in.
@@ -285,7 +306,8 @@ fn remember(payslip: &str) {
     }
 }
 
-/// A download's name in the folder it waits in.
+/// A download's name in the folder it waits in: its month, or `CU-` and its year for a
+/// certificate, and then its ID. Both are as long before the ID, which `settle` counts on.
 fn waiting(month: &str, payslip: &str) -> String {
     format!("{month}-{payslip}.pdf")
 }
@@ -314,10 +336,8 @@ pub fn fetch(to: &Path, only_new: bool) -> Result<Value, Failure> {
 pub fn fetch_with(cli: &Cli, to: &Path, only_new: bool) -> Result<Value, Failure> {
     let (worker, mut payslips) = cli.payslips()?;
     let total = payslips.len();
-    if only_new {
-        let seen = seen();
-        payslips.retain(|(payslip, _)| !seen.contains(payslip));
-    }
+    let seen = if only_new { seen() } else { BTreeSet::new() };
+    payslips.retain(|(payslip, _)| !seen.contains(payslip));
 
     let _ = std::fs::remove_dir_all(to);
     std::fs::DirBuilder::new()
@@ -363,6 +383,27 @@ pub fn fetch_with(cli: &Cli, to: &Path, only_new: bool) -> Result<Value, Failure
             documents.push(document);
         } else {
             remember(payslip);
+            unreadable.push(file.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        }
+    }
+    // The year's certificate comes the same way. There are few of them, once a year: one
+    // at a time, and what goes wrong with them takes nothing from the payslips. They aren't
+    // counted among those either.
+    for (certificate, year, url) in cli.certificates().unwrap_or_default() {
+        if seen.contains(&certificate) {
+            continue;
+        }
+        let file = to.join(waiting(&format!("CU-{year}"), &certificate));
+        if get(&url, &file).is_err() {
+            continue;
+        }
+        if hash(&file).is_some_and(|hash| known.contains(&hash)) {
+            remember(&certificate);
+            let _ = std::fs::remove_file(file);
+        } else if let Some(document) = pdf::read(&file) {
+            documents.push(document);
+        } else {
+            remember(&certificate);
             unreadable.push(file.file_name().unwrap_or_default().to_string_lossy().into_owned());
         }
     }

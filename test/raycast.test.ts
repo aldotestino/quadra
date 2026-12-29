@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem } from "effect";
+import { mark } from "../raycast/src/certified.ts";
 import {
   drawnAs,
   euro,
@@ -119,6 +120,19 @@ describe("the extension's figures", () => {
     expect(shares([1000, 2000, 1500])).toEqual([0.5, 1, 0.75]);
     expect(shares([0, 0])).toEqual([0, 0]);
     expect(shares([])).toEqual([]);
+  });
+
+  test("say how a certificate's amount compares, without the difference while hidden", () => {
+    const amount = { name: "IRPEF trattenuta", note: "" };
+    const off = { ...amount, certified: 650, payslips: 600.5, agrees: false };
+    follow(false);
+    expect(mark(off)).toBe("−49,50 € nelle buste paga");
+    expect(mark({ ...off, payslips: 650, agrees: true })).toBe("torna");
+    expect(mark({ ...off, payslips: null, agrees: null })).toBe("non c'è nelle buste paga");
+    // Hidden, neither how much nor which way.
+    follow(true);
+    expect(mark(off)).toBe("••• € nelle buste paga");
+    expect(mark({ ...off, payslips: 650, agrees: true })).toBe("torna");
   });
 
   test("are the only way the extension writes an amount", () =>

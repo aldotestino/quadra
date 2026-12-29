@@ -9,6 +9,7 @@ import {
 } from "../domain/Format.ts";
 import { round } from "../domain/Payslip.ts";
 import { type MonthNet, type Recap, recap, type Totals } from "../domain/Recap.ts";
+import { certificates } from "./Certificates.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import { summaryOf } from "./Summary.ts";
@@ -125,6 +126,7 @@ export const yearView = (h: H, theme: Theme, model: Model, year: number) => {
     .children(
       figures(h, theme, found),
       summaryOf(h, theme, found.payslips),
+      certificates(h, theme, model, year),
       found.moments.length > 0 && happened(h, theme, found),
       found.months > 1 && byMonth(h, theme, found),
     );

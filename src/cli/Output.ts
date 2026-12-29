@@ -10,6 +10,7 @@ import {
   split,
   type YearTotals,
 } from "../domain/Analysis.ts";
+import { type Checked, certificateTitle } from "../domain/Certificate.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import {
   euro,
@@ -276,3 +277,30 @@ export const fundYear = (value: FundYear) =>
           value.over > 0 ? `Superato di ${euro(value.over)}.` : `Restano ${euro(-value.over)}.`
         } Il TFR non conta.`,
   ].join("\n");
+
+/** Each certificate with what it says beside what its payslips add up to. */
+export const certificates = (found: ReadonlyArray<Checked>) =>
+  found.length === 0
+    ? "Nessuna Certificazione Unica nella cartella per quest'anno, o per nessuno. Aggiungila con `buste-paga add`."
+    : found
+        .map((one) =>
+          [
+            `${certificateTitle(one)} (${one.file}). ${one.verdict}`,
+            table([
+              ["", "Nella CU", "Nelle buste paga", ""],
+              ...one.amounts.map((amount) => [
+                amount.name,
+                euro(amount.certified),
+                maybe(amount.payslips, euro),
+                amount.agrees === null || amount.payslips === null
+                  ? ""
+                  : amount.agrees
+                    ? "torna"
+                    : euroSigned(sum([amount.payslips, -amount.certified])),
+              ]),
+            ]),
+            ...new Set(one.amounts.flatMap(({ note }) => (note === "" ? [] : note))),
+            ...one.notes,
+          ].join("\n"),
+        )
+        .join("\n\n");

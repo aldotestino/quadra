@@ -329,6 +329,14 @@ esac"#,
     cx.run_until_parked();
     assert!(!declined.exists() && outside.exists());
     assert_eq!(deel::seen().into_iter().collect::<Vec<_>>(), ["x-p"]);
+    // A certificate that was turned down is remembered by its ID too.
+    let certificate = deel::downloads().join("CU-2025-vg41.pdf");
+    std::fs::write(&certificate, sample("Dicembre 2026")).unwrap();
+    let decline = json!([{ "id": 41, "type": "decline", "from": certificate }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(decline), window, cx));
+    cx.run_until_parked();
+    assert!(!certificate.exists());
+    assert_eq!(deel::seen().into_iter().collect::<Vec<_>>(), ["vg41", "x-p"]);
     let fetched = deel::fetch_with(&cli, &downloads, true).unwrap();
     assert_eq!((&fetched["total"], &fetched["same"]), (&json!(1), &json!(1)));
     // Asking for an import still tries everything.
@@ -616,6 +624,54 @@ esac"#,
     // An ID that could pass for an option is refused.
     let cli = fake_deel("deel-odd", r#"echo '{"data":{"hris_profile_id":"--env=demo"}}'"#);
     assert_eq!(cli.payslips().unwrap_err().code, "unexpected");
+}
+
+#[test]
+fn lists_the_certificates_on_deel() {
+    // Italy's certificate is the one the app reads. Another country's, another kind of
+    // document, and one with an ID or a year that can't be one, are left where they are.
+    let cli = fake_deel(
+        "deel-tax",
+        r#"case "$*" in
+    "documents tax-documents list --worker-type eor --as worker --json") echo '{"data":[
+        {"id":"cu25","url":"https://example.com/a.pdf","type":"CU","year":2025,"country":"IT"},
+        {"id":"cu24","url":"https://example.com/b.pdf","type":"cu","year":2024,"country":"it"},
+        {"id":"es25","url":"https://example.com/c.pdf","type":"CERTIFICADO","year":2025,"country":"ES"},
+        {"id":"w2","url":"https://example.com/d.pdf","type":"W2","year":2025,"country":"IT"},
+        {"id":"cuxx","url":"https://example.com/g.pdf","type":"CU","year":2025,"country":"XX"},
+        {"id":"--env=demo","url":"https://example.com/e.pdf","type":"CU","year":2025,"country":"IT"},
+        {"id":"old","url":"https://example.com/f.pdf","type":"CU","year":25,"country":"IT"}]}' ;;
+    *) exit 1 ;;
+esac"#,
+    );
+    let found = cli.certificates().unwrap();
+    assert_eq!(
+        found,
+        [
+            ("cu25".to_string(), "2025".to_string(), "https://example.com/a.pdf".to_string()),
+            ("cu24".to_string(), "2024".to_string(), "https://example.com/b.pdf".to_string()),
+        ]
+    );
+    // A command from before tax documents has no such list, which is no certificates.
+    assert!(fake_deel("deel-old", "exit 1").certificates().is_err());
+}
+
+#[test]
+fn reads_a_certificate_word_by_word() {
+    // A form is read box by box: each word is a token of its own, where it is on the page.
+    let path = folder("pdf-cu").join("cu.pdf");
+    std::fs::write(&path, sample("COMMI 6-ter e 6-quater 21 2.172,99")).unwrap();
+    let document = pdf::read(&path).unwrap();
+    let tokens = document["rows"][0]["tokens"].as_array().unwrap();
+    let words: Vec<&str> = tokens.iter().map(|token| token["text"].as_str().unwrap()).collect();
+    assert_eq!(words, ["COMMI", "6-ter", "e", "6-quater", "21", "2.172,99"]);
+    let starts: Vec<f64> = tokens.iter().map(|token| token["x0"].as_f64().unwrap()).collect();
+    assert!(starts.windows(2).all(|pair| pair[0] < pair[1]) && (starts[0] - 50.).abs() < 2., "{starts:?}");
+    assert!(tokens.iter().all(|token| token["x1"].as_f64() > token["x0"].as_f64()));
+
+    // Anything else keeps the words that are close in one token, as payslips need them.
+    std::fs::write(&path, sample("COMMI 6-ter 21")).unwrap();
+    assert_eq!(pdf::read(&path).unwrap()["rows"][0]["tokens"][0]["text"], "COMMI 6-ter 21");
 }
 
 #[test]

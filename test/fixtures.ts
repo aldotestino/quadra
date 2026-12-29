@@ -321,3 +321,119 @@ export const simpleSpanish = (month: string) =>
     lines: [spanishPay("1000 00"), pagaExtra, irpf("200,00", "18.18")],
     net: "900,00",
   });
+
+/** Where a box's figure is from its number, which each printer of the form does its own
+ * way: beside it, under it on the right, or just under and further right. */
+const PLACES = { beside: [19, 0], under: [60, -8], right: [50, -4] } as const;
+
+/** A made-up "Certificazione Unica", with a token for each word, as the native side reads a
+ * form. Boxes are by their numbers: the ones of the income's page, the ones of INPS, which
+ * start from 1 again, and the others, whose numbers are theirs alone. */
+export const certificate = (options: {
+  /** The year of the income. The form is the year after's. */
+  readonly year: number;
+  /** The employer's tax number and name. */
+  readonly employer?: string;
+  readonly name?: string;
+  readonly fiscal?: Readonly<Record<number, string>>;
+  readonly inps?: Readonly<Record<number, string>>;
+  readonly others?: Readonly<Record<number, string>>;
+  readonly place?: keyof typeof PLACES;
+  readonly file?: string;
+  readonly hash?: string;
+  /** Where the year is in the text. Some printers have it far from "ALL'ANNO". */
+  readonly yearInText?: "beside" | "elsewhere" | "sheet";
+}): Document => {
+  const { employer = "01234567890", name = "ESEMPIO S.P.A.", place = "beside", year } = options;
+  const [dx, dy] = PLACES[place];
+  const words: Array<{ page: number; y: number; text: string; x: number }> = [];
+  const say = (page: number, y: number, x: number, ...texts: ReadonlyArray<string>) =>
+    texts.forEach((text, i) => words.push({ page, y, text, x: x + i * 42 }));
+  /** A box's number, and what it has. */
+  const box = (page: number, y: number, x: number, number: number, value?: string) => {
+    say(page, y, x, String(number));
+    if (value !== undefined) say(page, y + dy, x + dx, value);
+  };
+
+  // The first page: whose it is. The person's own details are there too.
+  say(0, 800, 100, "COMMI", "6-ter", "e", "6-quater,");
+  say(0, 780, 100, "RELATIVA", "ALL’ANNO");
+  // The year is beside those words, and a printer can have something else between them.
+  if (options.yearInText === "elsewhere") say(0, 780, 184, "N.", String(year));
+  else if (options.yearInText !== "sheet") say(0, 780, 184, String(year));
+  say(0, 740, 60, "1");
+  say(0, 740, 80, employer);
+  say(0, 740, 300, "2");
+  say(0, 740, 320, ...name.split(" "));
+  say(0, 740, 560, "3");
+  say(0, 700, 60, "1");
+  say(0, 700, 80, "RSSMRA80A01H501U");
+  say(0, 700, 320, "ROSSI", "MARIO");
+  say(0, 680, 80, "27", "09", "1980");
+  say(0, 640, 80, "11", "03", String(year + 1));
+
+  // The income and what was withheld on it.
+  const fiscal = options.fiscal ?? {};
+  say(1, 790, 27, "DATI", "FISCALI");
+  [1, 2, 3, 4].forEach((number, i) => box(1, 740, 120 + i * 113, number, fiscal[number]));
+  // The days, and the day the job began: figures that aren't amounts, beside their numbers.
+  say(1, 700, 120, "5");
+  say(1, 700, 224, "6", "185");
+  say(1, 700, 322, "8");
+  say(1, 700, 336, "09", "12", String(year - 1));
+  say(1, 650, 27, "RITENUTE");
+  say(1, 637, 137, "Ritenute", "Irpef");
+  // A year in a box's own caption, between its number and its figure.
+  say(1, 636, 354, "Saldo");
+  say(1, 636, 396, String(year));
+  [21, 22, 26, 27, 29].forEach((number, i) => box(1, 630, 118 + i * 90, number, fiscal[number]));
+  [361, 362, 367, 368].forEach((number, i) => box(1, 236, 118 + i * 111, number, fiscal[number]));
+  say(1, 88, 118, "390", "1");
+  box(1, 88, 210, 391, fiscal[391]);
+  say(1, 88, 330, "392");
+
+  // Every other box, each with an empty one beside it.
+  say(2, 790, 27, "PREVIDENZA", "COMPLEMENTARE");
+  Object.entries(options.others ?? {}).forEach(([number, value], i) => {
+    box(2, 760 - i * 30, 118, Number(number), value);
+    say(2, 760 - i * 30, 330, String(Number(number) + 1));
+  });
+
+  // INPS, whose boxes start from 1 again.
+  const inps = options.inps ?? {};
+  say(3, 790, 27, "DATI", "PREVIDENZIALI");
+  say(3, 740, 27, "SEZIONE", "1");
+  say(3, 740, 120, "1");
+  say(3, 740, 132, "7012345678");
+  say(3, 740, 230, "2", "X");
+  say(3, 740, 300, "3");
+  box(3, 740, 340, 4, inps[4]);
+  say(3, 740, 440, "5");
+  box(3, 740, 470, 6, inps[6]);
+
+  const pages = [0, 1, 2, 3];
+  const rows = pages.flatMap((page) =>
+    [...new Set(words.filter((word) => word.page === page).map((word) => word.y))].map((y) => ({
+      page,
+      y,
+      tokens: words
+        .filter((word) => word.page === page && word.y === y)
+        .toSorted((a, b) => a.x - b.x)
+        .map(({ text, x }) => ({ text, x0: x, x1: x + text.length * 5 })),
+    })),
+  );
+  const where =
+    options.yearInText === "elsewhere"
+      ? `RELATIVA ALL'ANNO\nDATI ANAGRAFICI\n${employer}\n${year}`
+      : options.yearInText === "sheet"
+        ? `RELATIVA ALL’ANNO\nPERIODO D’IMPOSTA ${year}`
+        : `RELATIVA ALL’ANNO ${year}`;
+  return {
+    file: options.file ?? "cu.pdf",
+    path: `/tmp/${options.file ?? "cu.pdf"}`,
+    hash: options.hash ?? `cu ${year} ${employer}`,
+    pages: pages.map(() => ({ width: 595, height: 842 })),
+    text: `CERTIFICAZIONE DI CUI ALL’ART. 4, COMMI 6-ter e\n6-quater, DEL D.P.R. 22 LUGLIO 1998, n. 322, ${where}`,
+    rows,
+  };
+};

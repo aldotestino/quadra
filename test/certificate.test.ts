@@ -1,0 +1,698 @@
+import { describe, expect, test } from "bun:test";
+import { App } from "../src/app/App.ts";
+import { initial, Message, type Model } from "../src/app/Model.ts";
+import * as State from "../src/app/State.ts";
+import { read } from "../src/domain/Analysis.ts";
+import {
+  asides,
+  type Certificate,
+  certificateKey,
+  certificateTitle,
+  certified,
+  checked,
+  parseCertificate,
+  verdict,
+} from "../src/domain/Certificate.ts";
+import { summary } from "../src/domain/Deel.ts";
+import { plan } from "../src/domain/Import.ts";
+import { certificatesArrived } from "../src/domain/News.ts";
+import type { Employer, Payslip } from "../src/domain/Payslip.ts";
+import { certificate, simple } from "./fixtures.ts";
+
+const FIRST = "01234567890";
+const SECOND = "09876543210";
+
+/** A year with one employer, as its form says it: every box that the app reads. */
+const whole = (place?: "beside" | "under" | "right") =>
+  certificate({
+    year: 2025,
+    employer: FIRST,
+    name: "ESEMPIO S.P.A.",
+    ...(place !== undefined && { place }),
+    fiscal: {
+      1: "13.000,50",
+      21: "2.100,00",
+      22: "180,25",
+      27: "90,10",
+      29: "27,03",
+      391: "600,00",
+    },
+    inps: { 4: "15.000,00", 6: "1.378,50" },
+    others: {
+      412: "300,00",
+      413: "38,71",
+      725: "650,00",
+      801: "1.180,00",
+      804: "200,00",
+      810: "1.180,00",
+      813: "202,56",
+      920: "0,31",
+    },
+  });
+
+const read1 = (document: ReturnType<typeof certificate>) => {
+  const found = parseCertificate(document);
+  if (found === undefined) throw new Error("not read");
+  return found;
+};
+
+describe("a Certificazione Unica", () => {
+  test("is read box by box, by the number that each one has", () => {
+    expect(read1(whole())).toEqual({
+      year: 2025,
+      employer: { id: FIRST, name: "ESEMPIO S.P.A." },
+      file: "cu.pdf",
+      path: "/tmp/cu.pdf",
+      hash: `cu 2025 ${FIRST}`,
+      known: true,
+      income: 13000.5,
+      irpef: 2100,
+      regional: 180.25,
+      municipal: 90.1,
+      municipalAhead: 27.03,
+      integrative: 600,
+      exempt: 650,
+      fund: 338.71,
+      others: null,
+      socialBase: 15000,
+      social: 1378.5,
+      tfrPaid: 1180,
+      tfrTax: 200,
+      tfrKept: 1180,
+      tfrMoved: 202.56,
+      tfrGrowthTax: 0.31,
+    });
+  });
+
+  test("is the same wherever its printer puts a figure in its box", () => {
+    // Beside the box's number, under it on the right, or just under and further right.
+    expect(read1(whole("under"))).toEqual(read1(whole("beside")));
+    expect(read1(whole("right"))).toEqual(read1(whole("beside")));
+  });
+
+  test("has an empty box as nothing, and a figure without thousands as it is", () => {
+    const little = read1(
+      certificate({ year: 2024, fiscal: { 2: "3200,00", 21: "736,00" }, place: "under" }),
+    );
+    // The income is of a contract with an end, in the second box.
+    expect(little).toMatchObject({ year: 2024, income: 3200, irpef: 736 });
+    expect(little).toMatchObject({
+      regional: null,
+      municipal: null,
+      integrative: null,
+      fund: null,
+      others: null,
+      social: null,
+      tfrPaid: null,
+    });
+    // More than one kind of income adds up.
+    expect(read1(certificate({ year: 2024, fiscal: { 1: "1.000,00", 2: "500,50" } })).income).toBe(
+      1500.5,
+    );
+  });
+
+  test("doesn't take a day, a code or a year for a figure, nor for a box's number", () => {
+    // The fixture has the days worked, a date, the form's code and the years of the surtaxes
+    // beside the boxes. None of them is an amount, and none is taken for the number of one.
+    const found = read1(whole());
+    expect(Object.values(found)).not.toContain(185);
+    expect(found.irpef).toBe(2100);
+    expect(found.municipal).toBe(90.1);
+  });
+
+  test("says which year it is of, wherever the text has it", () => {
+    for (const yearInText of ["beside", "elsewhere", "sheet"] as const) {
+      const found = read1(certificate({ year: 2025, fiscal: { 1: "100,00" }, yearInText }));
+      expect([yearInText, found.year]).toEqual([yearInText, 2025]);
+    }
+  });
+
+  test("keeps nothing about the person", () => {
+    const kept = JSON.stringify(read1(whole()));
+    for (const personal of ["RSSMRA80A01H501U", "ROSSI", "MARIO", "1980"]) {
+      expect(kept).not.toContain(personal);
+    }
+  });
+
+  test("takes what another employer paid from the boxes of its year's form", () => {
+    const boxes = {
+      531: "13.000,50",
+      543: "111,11",
+      544: "22,22",
+      545: "2.100,00",
+      546: "180,25",
+      548: "90,10",
+    };
+    // The form of 2026 has what was withheld elsewhere in 545, 546 and 548.
+    const now = read1(certificate({ year: 2025, fiscal: { 1: "29.000,00" }, others: boxes }));
+    expect(now.others).toEqual({ income: 13000.5, irpef: 2100, regional: 180.25, municipal: 90.1 });
+    // The one of 2025 had it in 543, 544 and 546, and no sum of the law 207/2024.
+    const before = read1(
+      certificate({ year: 2024, fiscal: { 1: "29.000,00" }, others: { ...boxes, 725: "650,00" } }),
+    );
+    expect(before.others).toEqual({
+      income: 13000.5,
+      irpef: 111.11,
+      regional: 22.22,
+      municipal: 180.25,
+    });
+    expect(before.exempt).toBeNull();
+    // A form that the app doesn't know says so, and those boxes aren't guessed.
+    const later = read1(
+      certificate({ year: 2030, fiscal: { 1: "29.000,00", 21: "5,00" }, others: boxes }),
+    );
+    expect(later).toMatchObject({
+      known: false,
+      others: null,
+      exempt: null,
+      income: 29000,
+      irpef: 5,
+    });
+    expect(asides(later).at(-1)).toContain("modello 2031");
+  });
+
+  test("isn't read from what isn't one, or can't be trusted", () => {
+    expect(parseCertificate(simple("Gennaio 2026"))).toBeUndefined();
+    // No income of an employee: another kind of certificate.
+    expect(parseCertificate(certificate({ year: 2025, fiscal: { 21: "100,00" } }))).toBeUndefined();
+    // The same boxes without the law that every certificate names: some other form.
+    expect(
+      parseCertificate({ ...whole(), text: "Un altro modulo, con le stesse caselle" }),
+    ).toBeUndefined();
+    // A native side from before certificates joins the words that are close, and loses
+    // digits of these forms: a token with two words is its mark, whatever else it has right.
+    const joined = whole();
+    const old = {
+      ...joined,
+      rows: [
+        ...joined.rows,
+        { page: 1, y: 600, tokens: [{ text: "Ritenute Irpef", x0: 137, x1: 190 }] },
+      ],
+    };
+    expect(parseCertificate(old)).toBeUndefined();
+  });
+});
+
+const employer = (id: string, name: string): Employer => ({ id, name });
+const [base] = read([simple("Gennaio 2025")], []).payslips as [Payslip];
+const [line] = base.items as [Payslip["items"][number]];
+const item = (category: Payslip["items"][number]["category"], label: string, amount: number) => ({
+  ...line,
+  category,
+  label,
+  amount,
+});
+/** A payslip of an employer, with these lines. */
+const slip = (
+  key: string,
+  who: Employer,
+  items: ReadonlyArray<ReturnType<typeof item>>,
+  taxable: number | null = null,
+): Payslip => {
+  const [year = 0, month = 0] = key.split("-").map(Number);
+  return { ...base, key, year, month, employer: who, items, taxable } as Payslip;
+};
+
+describe("a certificate beside its payslips", () => {
+  const acme = employer(FIRST, "Esempio");
+  const found = read1(whole());
+  /** Two months that add up to what the certificate says. */
+  const months = [
+    slip(
+      "2025-06",
+      acme,
+      [
+        item("pay", "Retribuzione", 7500),
+        item("social", "Contributi INPS", -700),
+        item("social", "Ctr fondo sanitario", -50),
+        item("irpef", "Ritenute IRPEF", -1000),
+        item("bonus", "Bonus", 600),
+        item("fund", "Fondo", -150),
+        item("memoEmployer", "Fondo azienda", 19.35),
+        item("memoTfr", "TFR al fondo", 100),
+      ],
+      6500.25,
+    ),
+    slip(
+      "2025-07",
+      acme,
+      [
+        item("pay", "Retribuzione", 7500),
+        item("social", "Contributi INPS", -678.5),
+        item("social", "Esonero contr. IVS", 40),
+        item("irpef", "Ritenute IRPEF", -1200.31),
+        item("yearEnd", "Conguaglio IRPEF", -100),
+        item("bonus", "Somma L.207/24", 650),
+        item("fund", "Fondo", -150),
+        item("memoEmployer", "Fondo azienda", 19.36),
+        item("memoTfr", "TFR al fondo", 102.56),
+        item("tfr", "Liquidazione TFR", 1180.31),
+      ],
+      13000.5,
+    ),
+  ];
+  const rows = (certificate: Certificate, payslips: ReadonlyArray<Payslip>) =>
+    Object.fromEntries(
+      certified(certificate, payslips).rows.map(
+        ({ agrees, certified: said, name, note, payslips: sum }) => [
+          name,
+          [said, sum, agrees, note],
+        ],
+      ),
+    );
+
+  test("agrees on each amount that both have", () => {
+    expect(rows(found, months)).toEqual({
+      // The income since January is on the last payslip.
+      "Reddito imponibile": [13000.5, 13000.5, true, ""],
+      // The payslips have the tax on the TFR among the others: 200,00 € and 0,31 €.
+      "IRPEF trattenuta": [
+        2100,
+        2300.31,
+        true,
+        "Le buste paga hanno qui anche 200,31 € di imposta sul TFR, che la CU certifica a parte.",
+      ],
+      // INPS's own lines, before a discount on them, and without another fund's.
+      "Contributi INPS": [1378.5, 1378.5, true, ""],
+      "Fondo pensione, tu e l'azienda": [338.71, 338.71, true, ""],
+      "TFR al fondo pensione": [202.56, 202.56, true, ""],
+      // The payslips have the TFR before the tax on what it earned.
+      "TFR liquidato": [
+        1180,
+        1180.31,
+        true,
+        "Le buste paga hanno il TFR prima di togliere 0,31 € di imposta sulla sua rivalutazione.",
+      ],
+      "Bonus fiscali": [1250, 1250, true, ""],
+    });
+    expect(certified(found, months).agrees).toBe(true);
+    expect(verdict(found, certified(found, months))).toEqual({
+      text: "Torna con le sue 2 buste paga del 2025.",
+      good: true,
+    });
+  });
+
+  test("says which amounts differ, and by how much it is told apart", () => {
+    const less = months.map((month, i) =>
+      i === 0
+        ? {
+            ...month,
+            items: month.items.map((one) =>
+              one.category === "irpef" ? { ...one, amount: -990 } : one,
+            ),
+          }
+        : month,
+    );
+    expect(rows(found, less)["IRPEF trattenuta"]).toEqual([2100, 2290.31, false, ""]);
+    expect(verdict(found, certified(found, less))).toEqual({
+      text: "Un importo non torna con le sue 2 buste paga del 2025.",
+      good: false,
+    });
+    // Five cents are how far a year of months can be from its certificate.
+    const near = (cents: number) =>
+      months.map((month, i) =>
+        i === 0
+          ? { ...month, items: [...month.items, item("irpef", "Altra IRPEF", -cents / 100)] }
+          : month,
+      );
+    expect(rows(found, near(5))["IRPEF trattenuta"]?.[2]).toBe(true);
+    expect(rows(found, near(6))["IRPEF trattenuta"]?.[2]).toBe(false);
+    const two = months.map((month) => ({
+      ...month,
+      items: month.items.filter((one) => one.category !== "bonus" && one.category !== "fund"),
+    }));
+    expect(verdict(found, certified(found, two)).text).toBe(
+      "2 importi non tornano con le sue 2 buste paga del 2025.",
+    );
+  });
+
+  test("only counts the payslips of its employer in its year", () => {
+    const other = employer(SECOND, "Altra");
+    const around = [
+      slip("2024-12", acme, [item("irpef", "Ritenute IRPEF", -999)], 999),
+      ...months,
+      slip("2025-07-2", other, [item("irpef", "Ritenute IRPEF", -999)], 999),
+      slip("2026-01", acme, [item("irpef", "Ritenute IRPEF", -999)], 999),
+    ];
+    expect(certified(found, around).slips.map(({ key }) => key)).toEqual(["2025-06", "2025-07"]);
+    expect(rows(found, around)).toEqual(rows(found, months));
+  });
+
+  test("has only the certificate's amounts when there are no payslips to hold against it", () => {
+    const alone = certified(found, [slip("2025-06", employer(SECOND, "Altra"), [], 1)]);
+    expect(alone.slips).toEqual([]);
+    expect(alone.rows.every(({ agrees, payslips }) => agrees === null && payslips === null)).toBe(
+      true,
+    );
+    expect(alone.rows.map(({ name }) => name)).toContain("IRPEF trattenuta");
+    expect(verdict(found, alone)).toEqual({
+      text: "Nessuna busta paga di questo datore di lavoro nel 2025: non c'è niente da confrontare.",
+      good: null,
+    });
+  });
+
+  test("leaves out what payslips don't say, and what the employer didn't certify", () => {
+    // No income since January on the payslips, and no line that is INPS's by its name.
+    const quiet = months.map((month) => ({
+      ...month,
+      taxable: null,
+      items: month.items.map((one) =>
+        one.category === "social" ? { ...one, label: "Ctr previdenza" } : one,
+      ),
+    }));
+    const said = rows(found, quiet);
+    expect(said["Reddito imponibile"]).toEqual([13000.5, null, null, ""]);
+    expect(said["Contributi INPS"]).toEqual([1378.5, null, null, ""]);
+    // The rest still agrees, and nothing counts against the certificate.
+    expect(certified(found, quiet).agrees).toBe(true);
+    // A bonus that the employer doesn't certify isn't held against the payslips': it wasn't
+    // due, and comes back the year after.
+    const without = read1(
+      certificate({ year: 2025, employer: FIRST, fiscal: { 1: "13.000,50", 21: "2.300,31" } }),
+    );
+    expect(Object.keys(rows(without, months))).toEqual(["Reddito imponibile", "IRPEF trattenuta"]);
+  });
+
+  test("takes away what another employer paid, which the second one counted too", () => {
+    const second = employer(SECOND, "Seconda");
+    const both = read1(
+      certificate({
+        year: 2025,
+        employer: SECOND,
+        fiscal: { 1: "29.000,00", 21: "4.900,00", 22: "400,00", 27: "200,00", 29: "60,00" },
+        others: { 531: "13.000,50", 545: "2.100,00", 546: "180,25", 548: "90,10" },
+      }),
+    );
+    const own = [slip("2025-12", second, [item("irpef", "Ritenute IRPEF", -2800)], 15999.5)];
+    expect(rows(both, own)).toEqual({
+      "Reddito imponibile": [15999.5, 15999.5, true, ""],
+      "IRPEF trattenuta": [2800, 2800, true, ""],
+    });
+    // A payslip can count on from the first employer's income.
+    const onward = [slip("2025-12", second, [item("irpef", "Ritenute IRPEF", -2800)], 29000)];
+    expect(rows(both, onward)["Reddito imponibile"]).toEqual([15999.5, 29000, true, ""]);
+    expect(asides(both)).toEqual([
+      "Conta anche 13.000,50 € di reddito da un altro datore di lavoro, già nella sua CU. Qui sopra c'è solo quello di questo.",
+      "Addizionali sul 2025: regionale 219,75 €, comunale 109,90 €, e 60,00 € di acconto comunale per il 2026. Si trattengono a rate l'anno dopo, o tutte insieme a fine lavoro: qui non sono confrontate con le buste paga.",
+    ]);
+    expect(asides(read1(certificate({ year: 2025, fiscal: { 1: "100,00" } })))).toEqual([]);
+  });
+
+  test("is told to the command line and the assistants with its year, its form and its file", () => {
+    expect(checked(found, months)).toMatchObject({
+      year: 2025,
+      form: 2026,
+      employer: { id: FIRST },
+      file: "cu.pdf",
+      payslips: 2,
+      agrees: true,
+      verdict: "Torna con le sue 2 buste paga del 2025.",
+    });
+    expect(checked(found, months).amounts).toHaveLength(7);
+    // Where its PDF is, and a payslip of its year to open the year's page with.
+    expect(checked(found, months)).toMatchObject({ path: "/tmp/cu.pdf", month: "2025-07" });
+    expect(checked(found, []).month).toBeNull();
+    expect(certificateKey(found)).toBe(`cu-2026-${FIRST}`);
+    expect(certificateTitle(found)).toBe("CU 2026 di ESEMPIO S.P.A.");
+  });
+});
+
+describe("certificates in the folder", () => {
+  const first = whole();
+  const again = { ...whole(), file: "copia.pdf", path: "/tmp/copia.pdf", hash: "another" };
+  const other = certificate({
+    year: 2025,
+    employer: SECOND,
+    name: "ALTRA S.R.L.",
+    fiscal: { 1: "5,00" },
+    file: "b.pdf",
+  });
+  const before = certificate({ year: 2024, employer: FIRST, fiscal: { 1: "5,00" }, file: "a.pdf" });
+
+  test("are told apart from payslips, and aren't PDFs that were left out", () => {
+    const found = read([simple("Gennaio 2026"), other, first, before], []);
+    expect(found.payslips.map(({ key }) => key)).toEqual(["2026-01"]);
+    // By year, then by employer.
+    expect(found.certificates.map(({ file }) => file)).toEqual(["a.pdf", "cu.pdf", "b.pdf"]);
+    expect(found.ignored).toEqual([]);
+    expect(found.problems).toEqual([]);
+  });
+
+  test("are in the order of the year's jobs, and last the one of a job without payslips", () => {
+    const third = certificate({
+      year: 2025,
+      employer: "05555555555",
+      name: "TERZA S.R.L.",
+      fiscal: { 1: "5,00" },
+      file: "c.pdf",
+    });
+    const found = read(
+      [
+        third,
+        first,
+        other,
+        // The second employer's payslips come before the first one's.
+        simple("Marzo 2025", "march", "03.pdf", `${SECOND} \nAltra S.R.L.`),
+        simple("Aprile 2025", "april", "04.pdf", `${SECOND} \nAltra S.R.L.`),
+        simple("Maggio 2025", "may", "05.pdf", `${FIRST} \nEsempio S.P.A.`),
+      ],
+      [],
+    );
+    expect(found.payslips.map(({ employer }) => employer?.id)).toEqual([SECOND, SECOND, FIRST]);
+    expect(found.certificates.map(({ file }) => file)).toEqual(["b.pdf", "cu.pdf", "c.pdf"]);
+    // A payslip of another year says nothing about this one's order.
+    const later = read(
+      [first, other, simple("Gennaio 2026", "next", "01.pdf", `${SECOND} \nAltra S.R.L.`)],
+      [],
+    );
+    expect(later.certificates.map(({ file }) => file)).toEqual(["cu.pdf", "b.pdf"]);
+  });
+
+  test("are one for a year and an employer", () => {
+    const found = read([first, again], []);
+    expect(found.certificates.map(({ file }) => file)).toEqual(["cu.pdf"]);
+    expect(found.ignored).toEqual(["copia.pdf"]);
+    expect(found.problems).toEqual([
+      "copia.pdf: stessa certificazione di cu.pdf, quindi è stato ignorato.",
+    ]);
+  });
+
+  test("are copied by the form's year and the employer, and asked about before replacing", () => {
+    const files = (...documents: ReadonlyArray<ReturnType<typeof certificate>>) => ({
+      documents,
+      unreadable: [],
+    });
+    expect(plan([], files(first, other))).toEqual({
+      copies: [
+        { key: `cu-2026-${FIRST}`, from: "/tmp/cu.pdf", name: `cu-2026-${FIRST}.pdf` },
+        { key: `cu-2026-${SECOND}`, from: "/tmp/b.pdf", name: `cu-2026-${SECOND}.pdf` },
+      ],
+      replacements: [],
+      notes: [],
+    });
+    const known = read([first], []).certificates;
+    // The same PDF is there already. Another PDF of the same certificate is a newer one.
+    expect(plan([], files(first), [], known).notes).toEqual([
+      { ok: true, text: "La CU 2026 di ESEMPIO S.P.A. è già presente." },
+    ]);
+    expect(plan([], files(again), [], known)).toMatchObject({
+      copies: [],
+      replacements: [{ key: `cu-2026-${FIRST}`, from: "/tmp/copia.pdf", name: "cu.pdf" }],
+    });
+    // Two of the same in one go: the second is left out.
+    expect(plan([], files(first, again)).notes).toEqual([
+      { ok: false, text: "copia.pdf: stessa certificazione di cu.pdf, quindi è stato ignorato." },
+    ]);
+    // A name that is taken gets a number, as a payslip's does.
+    expect(plan([], files(first), [`CU-2026-${FIRST}.pdf`]).copies[0]?.name).toBe(
+      `cu-2026-${FIRST}-2.pdf`,
+    );
+  });
+
+  test("aren't counted among Deel's payslips", () => {
+    const fetched = { documents: [first], unreadable: [], total: 3, same: 3, failed: [] };
+    expect(summary(fetched, plan([], fetched))).toBe(
+      "Su Deel ci sono 3 buste paga: le hai già tutte. C'è anche una Certificazione Unica.",
+    );
+    const more = { ...fetched, documents: [first, other, simple("Gennaio 2026")], same: 2 };
+    expect(summary(more, plan([], more))).toBe(
+      "Buste paga su Deel: 3. 1 nuove, 2 già presenti. Ci sono anche 2 Certificazioni Uniche.",
+    );
+    const none = { ...fetched, total: 0, same: 0 };
+    expect(summary(none, plan([], none))).toBe(
+      "Su Deel non ci sono ancora buste paga. C'è anche una Certificazione Unica.",
+    );
+    expect(summary({ ...fetched, documents: [] }, plan([], { ...fetched, documents: [] }))).toBe(
+      "Su Deel ci sono 3 buste paga: le hai già tutte.",
+    );
+  });
+});
+
+/** Every word that the window writes for a model. */
+const said = (model: Model): ReadonlyArray<string> => {
+  const found: Array<string> = [];
+  const walk = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    if ("_tag" in value && value._tag === "Text" && "text" in value) found.push(String(value.text));
+    if ("children" in value && Array.isArray(value.children)) value.children.forEach(walk);
+  };
+  walk((App.view as (model: Model, props: object) => unknown)({ ...model, dark: false }, {}));
+  return found;
+};
+
+describe("certificates in the window", () => {
+  const OLD = `${FIRST} \nEsempio S.p.A.`;
+  const slips = ["Ottobre 2025", "Novembre 2025", "Dicembre 2025"].map((month) =>
+    simple(month, month, `${month}.pdf`, OLD),
+  );
+  const cu = certificate({
+    year: 2025,
+    employer: FIRST,
+    fiscal: { 1: "3.000,00", 21: "600,00" },
+    file: "cu.pdf",
+  });
+  const load = (model: Model, documents: ReadonlyArray<(typeof slips)[number]>) =>
+    State.loaded(model, { documents, unreadable: [], folder: "/tmp", error: null });
+  const types = (model: Model) => model.actions.map(({ type }) => type);
+
+  test("are on the page of the year of their income", () => {
+    const model = load(initial, [...slips, cu]);
+    expect(model.certificates.map(({ file }) => file)).toEqual(["cu.pdf"]);
+    const year = said(State.showYear(model, 2025));
+    expect(year).toContain("Certificazione Unica 2026");
+    expect(year).toContain("Torna con le sue 3 buste paga del 2025.");
+    // Three payslips of 200,00 € of tax each.
+    const at = year.indexOf("IRPEF trattenuta");
+    expect(year.slice(at, at + 4)).toEqual(["IRPEF trattenuta", "600,00 €", "600,00 €", "torna"]);
+    // The payslips don't have the income since January, so there is nothing beside it.
+    const income = year.indexOf("Reddito imponibile");
+    expect(year.slice(income, income + 4)).toEqual(["Reddito imponibile", "3.000,00 €", "–", "–"]);
+    // A year that is over, with Italian payslips and no certificate, says that one can be
+    // added. The latest year doesn't: its form isn't out yet.
+    const asks =
+      "Aggiungi il PDF della CU del 2025 come fai con una busta paga: l'app la mette accanto alle buste paga, importo per importo.";
+    const over = load(initial, [...slips, simple("Gennaio 2026", "next", "next.pdf", OLD)]);
+    expect(said(State.showYear(over, 2025))).toContain(asks);
+    expect(said(State.showYear(over, 2026)).join(" ")).not.toContain("Certificazione Unica");
+    expect(said(State.showYear(load(initial, slips), 2025)).join(" ")).not.toContain(
+      "Aggiungi il PDF della CU",
+    );
+    // Another year's page doesn't have it, nor a folder without one.
+    const next = load(initial, [...slips, simple("Gennaio 2026", "next", "next.pdf", OLD), cu]);
+    expect(said(State.showYear(next, 2025))).toContain("Certificazione Unica 2026");
+    expect(said(State.showYear(next, 2026)).join(" ")).not.toContain("Certificazione Unica");
+    const none = load(initial, slips);
+    expect(said(State.showYear(none, 2025))).not.toContain("Certificazione Unica 2026");
+    // A certificate of a year without payslips has no page to be on, and says so.
+    const early = certificate({
+      year: 2023,
+      employer: FIRST,
+      fiscal: { 1: "5,00" },
+      file: "old.pdf",
+    });
+    expect(load(load(initial, slips), [...slips, early]).notices).toEqual([
+      {
+        tone: "good",
+        text: "La CU 2024 di ESEMPIO S.P.A. è nella cartella: del 2023 non ci sono buste paga, quindi non ha una pagina.",
+      },
+    ]);
+  });
+
+  test("say what differs, and open their PDF", () => {
+    const off = certificate({
+      year: 2025,
+      employer: FIRST,
+      fiscal: { 1: "3.000,00", 21: "650,00" },
+      file: "cu.pdf",
+    });
+    const model = State.showYear(load(initial, [...slips, off]), 2025);
+    const year = said(model);
+    expect(year).toContain("Un importo non torna con le sue 3 buste paga del 2025.");
+    const at = year.indexOf("IRPEF trattenuta");
+    expect(year.slice(at, at + 4)).toEqual([
+      "IRPEF trattenuta",
+      "650,00 €",
+      "600,00 €",
+      "−50,00 €",
+    ]);
+    const opened = (
+      App.update as (model: Model, message: Message, props: object) => { model: Model }
+    )(model, Message.OpenedCertificate({ file: "cu.pdf" }), {}).model;
+    expect(opened.actions.at(-1)).toMatchObject({ type: "open", path: "/tmp/cu.pdf" });
+  });
+
+  test("hide their figures with the rest of the window", () => {
+    const both = certificate({
+      year: 2025,
+      employer: FIRST,
+      fiscal: { 1: "3.000,00", 21: "650,00", 22: "55,00", 27: "33,00" },
+      others: { 531: "1.000,00" },
+      file: "cu.pdf",
+    });
+    const model = State.showYear(load(initial, [...slips, both]), 2025);
+    const amount = /\d[\d.]*,\d\d €/;
+    expect(said(model).filter((text) => amount.test(text)).length).toBeGreaterThan(8);
+    const hidden = said({ ...model, hideAmounts: true });
+    expect(hidden.filter((text) => amount.test(text))).toEqual([]);
+    // The table, the difference without its sign, and the sentences under it.
+    const at = hidden.indexOf("IRPEF trattenuta");
+    expect(hidden.slice(at, at + 4)).toEqual(["IRPEF trattenuta", "••• €", "••• €", "••• €"]);
+    expect(hidden.some((text) => text.startsWith("Conta anche ••• € di reddito"))).toBe(true);
+  });
+
+  test("say that they came, in the window and with a notification when nobody asked", () => {
+    const loaded = load(initial, slips);
+    // The first reading of a folder isn't news.
+    expect(load(initial, [...slips, cu]).notices).toEqual([]);
+    const added = load(loaded, [...slips, cu]);
+    expect(added.notices).toEqual([
+      { tone: "good", text: "La CU 2026 di ESEMPIO S.P.A. è nella pagina del 2025." },
+    ]);
+    // Dropped on the window or chosen: no notification, the person is there.
+    expect(types(added)).not.toContain("notify");
+    // Brought by automatic sync: a notification too, once.
+    const syncing: Model = {
+      ...loaded,
+      deel: { ...loaded.deel, arriving: [`cu-2026-${FIRST}.pdf`] },
+    };
+    const named = { ...cu, file: `cu-2026-${FIRST}.pdf` };
+    const brought = load(syncing, [...slips, named]);
+    expect(brought.actions.findLast(({ type }) => type === "notify")).toMatchObject({
+      news: certificatesArrived(brought.certificates, brought.payslips),
+    });
+    expect(certificatesArrived(brought.certificates, brought.payslips)).toEqual([
+      {
+        id: `cu-cu 2025 ${FIRST}`,
+        title: "Certificazione Unica 2026",
+        body: "È arrivata quella di ESEMPIO S.P.A.: è nella pagina del 2025.",
+        about: null,
+      },
+    ]);
+    expect(brought.deel.arriving).toEqual([]);
+    expect(types(load({ ...brought, actions: [] }, [...slips, named]))).not.toContain("notify");
+    // Another folder has other certificates, even when it can't be read.
+    const moved = State.loaded(added, {
+      documents: [],
+      unreadable: [],
+      folder: "/other",
+      error: "Permesso negato",
+    });
+    expect(moved.certificates).toEqual([]);
+  });
+
+  test("are offered to the folder like payslips, and named in the question about replacing", () => {
+    const loaded = load(initial, [...slips, cu]);
+    const newer = { ...cu, file: "nuova.pdf", path: "/tmp/nuova.pdf", hash: "newer" };
+    const offered = State.offered(loaded, { documents: [newer], unreadable: [] });
+    expect(offered.replacements).toEqual([
+      { key: `cu-2026-${FIRST}`, from: "/tmp/nuova.pdf", name: "cu.pdf" },
+    ]);
+    expect(said(offered).join(" ")).toContain("CU 2026 di ESEMPIO S.P.A.: c'è già un PDF diverso.");
+    const fresh = State.offered(load(initial, slips), { documents: [cu], unreadable: [] });
+    expect(fresh.actions.at(-1)).toMatchObject({
+      type: "import",
+      from: "/tmp/cu.pdf",
+      name: `cu-2026-${FIRST}.pdf`,
+    });
+  });
+});
