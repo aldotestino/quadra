@@ -1,6 +1,6 @@
 import { total } from "../domain/Analysis.ts";
 import { type Brief, briefOf } from "../domain/Brief.ts";
-import { euro } from "../domain/Format.ts";
+import { euro, euroRounded } from "../domain/Format.ts";
 import { type Payslip, sum } from "../domain/Payslip.ts";
 import { flow } from "./Charts.ts";
 import type { Theme } from "./Theme.ts";
@@ -26,7 +26,8 @@ export const summaryOf = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>) 
   const tfr = sum(payslips.map((slip) => total(slip, "memoTfr")));
   const notes = [
     ...cancelled.map(
-      (line) => `${line.name}: ${rows(line.count)} che si annullano tra loro, quindi 0 €.`,
+      (line) =>
+        `${line.name}: ${rows(line.count)} che si annullano tra loro, quindi ${euroRounded(0)}.`,
     ),
     ...(employer + tfr > 0
       ? [

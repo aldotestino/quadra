@@ -148,6 +148,9 @@ export const Model = Schema.Struct({
   view: View,
   /** What is typed to look for a line, and the line that was chosen. Null is the first. */
   lines: Schema.Struct({ search: Schema.String, chosen: Schema.NullOr(Schema.String) }),
+  /** Whether every figure is written as dots, to show the app to someone. Until the app
+   * is closed. */
+  hideAmounts: Schema.Boolean,
   /** The year whose recap is on screen. Null is the latest. */
   year: Schema.NullOr(Schema.Number),
   month: Schema.NullOr(Schema.String),
@@ -237,6 +240,7 @@ export const initial: Model = {
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",
   lines: NO_LINES,
+  hideAmounts: false,
   year: null,
   month: null,
   compareWith: null,
@@ -368,6 +372,7 @@ export const Message = UiSchema.TaggedEnum({
   RequestedFolder: {},
   ConfirmedReplacements: {},
   CancelledReplacements: {},
+  ToggledAmounts: {},
   DismissedNotices: {},
   DismissedChecks: {},
   RestoredChecks: {},

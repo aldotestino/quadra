@@ -2,7 +2,7 @@ import { netOf } from "./Analysis.ts";
 import { forecastItaly, type ItalianProfile, italianProfile } from "./ForecastItaly.ts";
 import { forecastSpain, type SpanishProfile, spanishProfile } from "./ForecastSpain.ts";
 import type { After, Expected } from "./Expected.ts";
-import { euroRounded, monthOnly } from "./Format.ts";
+import { euroRoundedSigned, monthOnly } from "./Format.ts";
 import { type Country, type Payslip, round, salaried, sum } from "./Payslip.ts";
 
 // What the next payslips should say, worked out the way each country's payroll does it.
@@ -104,7 +104,7 @@ export const nextChange = (next: Payslip, latest: Payslip) => {
   const note =
     effect === 0
       ? `come ${month.startsWith("a") ? "ad" : "a"} ${month}`
-      : `${effect > 0 ? "+" : ""}${euroRounded(effect)} su ${month}`;
+      : `${euroRoundedSigned(effect)} su ${month}`;
   return { note, effect };
 };
 
