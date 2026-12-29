@@ -12,7 +12,7 @@ import {
   salaryGiving,
   sameProfile,
 } from "../domain/Forecast.ts";
-import { euro, monthName, monthTitle } from "../domain/Format.ts";
+import { euro, monthName, monthTitle, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { kindsOf, linesOf, search } from "../domain/Lines.ts";
 import { arrived, differs, findSubject, glance, type Subject, unreadable } from "../domain/News.ts";
@@ -283,7 +283,8 @@ const moved = (model: Model, folder: string): Model =>
         payslips: [],
         problems: [],
         checks: [],
-        dismissed: [],
+        // The first folder comes after the settings, which have what was put away.
+        dismissed: model.loaded ? [] : model.dismissed,
         ignored: [],
         lines: NO_LINES,
         year: null,
@@ -294,6 +295,10 @@ const moved = (model: Model, folder: string): Model =>
         splitYear: null,
         replacements: [],
       };
+
+/** Keeps the list of what was put away, also for the next time the app opens. */
+const putAway = (model: Model, dismissed: ReadonlyArray<string>): Model =>
+  act({ ...model, dismissed }, { type: "dismissed", texts: dismissed });
 
 const refreshed = (before: Model, library: Folder): Model => {
   const { documents } = library;
@@ -309,11 +314,13 @@ const refreshed = (before: Model, library: Folder): Model => {
     return { ...model, loaded: true, folder: library.folder, folderError: library.error };
   }
   const found = read(documents, library.unreadable);
+  // One that went away and is back shows again, next time too.
+  const dismissed = model.dismissed.filter((text) => found.problems.includes(text));
+  const kept = dismissed.length === before.dismissed.length ? model : putAway(model, dismissed);
   const next: Model = {
-    ...model,
+    ...kept,
     ...found,
-    // One that went away and is back shows again.
-    dismissed: model.dismissed.filter((text) => found.problems.includes(text)),
+    dismissed,
     seen: documents.map((document) => document.hash),
     loaded: true,
     folder: library.folder,
@@ -354,12 +361,24 @@ const refreshed = (before: Model, library: Folder): Model => {
 };
 
 /** Takes in the folder's contents, then answers a request that waited for them. */
+/** What the widget shows: the latest payslip, without its figures while the app hides them. */
+const glanceOf = (model: Model) => withHidden(model.hideAmounts, () => glance(model.payslips));
+
+/** Hides every figure or shows them again: in the window, in the widget, and next time. */
+export const hideAmounts = (model: Model, on: boolean): Model => {
+  const hidden = act({ ...model, hideAmounts: on }, { type: "hide-amounts", on });
+  // A folder that wasn't read says nothing to the widget.
+  return model.loaded && model.folderError === null
+    ? act(hidden, { type: "widget", glance: glanceOf(hidden) })
+    : hidden;
+};
+
 export const loaded = (model: Model, library: Folder): Model => {
   const { waiting, ...next } = refreshed(model, library);
   const read = { ...next, waiting: null };
   // A folder that can't be read says nothing about the latest payslip.
   const ready =
-    library.error === null ? act(read, { type: "widget", glance: glance(read.payslips) }) : read;
+    library.error === null ? act(read, { type: "widget", glance: glanceOf(read) }) : read;
   const answered = waiting === null ? ready : controlled(ready, waiting.seq, waiting.request);
   return next.clicked === null
     ? autoSync(answered)
@@ -427,6 +446,8 @@ export const restored = (model: Model, settings: Settings): Model =>
   autoSync({
     ...model,
     theme: settings.theme,
+    hideAmounts: settings.hideAmounts ?? false,
+    dismissed: settings.dismissed ?? [],
     deel: { ...model.deel, auto: settings.autoSync, notifications: settings.notifications },
   });
 
@@ -645,10 +666,14 @@ export const toCheck = ({ checks, dismissed }: Model) => {
 };
 
 /** Hides what there is to check now. What comes later shows by itself. */
-export const dismissChecks = (model: Model): Model => ({
-  ...model,
-  dismissed: model.checks.map(({ text }) => text),
-});
+export const dismissChecks = (model: Model): Model =>
+  putAway(
+    model,
+    model.checks.map(({ text }) => text),
+  );
+
+/** Shows again everything there is to check. */
+export const restoreChecks = (model: Model): Model => putAway(model, []);
 
 export const statusOf = (model: Model): Status => ({
   answered: model.answered,

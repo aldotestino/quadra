@@ -3,7 +3,7 @@ import { before, compare, fundYear, read, years } from "../domain/Analysis.ts";
 import type { Request } from "../domain/Control.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
 import { summary } from "../domain/Deel.ts";
-import { monthTitle } from "../domain/Format.ts";
+import { monthTitle, withHidden } from "../domain/Format.ts";
 import { type Copy, plan } from "../domain/Import.ts";
 import { arrived, differs, glance, SIGNED_OUT, unreadable } from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
@@ -128,7 +128,12 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       }
       const after = yield* library;
       // The payslips are in the folder by now, whatever happens to the widget.
-      yield* native.widget(glance(after.payslips)).pipe(Effect.ignore);
+      yield* native
+        .widget(
+          glance(after.payslips),
+          withHidden(true, () => glance(after.payslips)),
+        )
+        .pipe(Effect.ignore);
       // A month's payslips are numbered in order, so a new one can change the others' keys.
       const placed = ({ name }: Copy) => after.payslips.find((known) => known.file === name);
       const keyOf = (copy: Copy) => placed(copy)?.key ?? copy.key;

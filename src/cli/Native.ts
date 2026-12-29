@@ -104,9 +104,13 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       yield* run(binary, ["notify", json]);
     });
 
-    const widget = Effect.fn("Native.widget")(function* (glance: Glance | null) {
+    const widget = Effect.fn("Native.widget")(function* (
+      glance: Glance | null,
+      hidden: Glance | null,
+    ) {
       const json = yield* encodeGlance(glance).pipe(Effect.mapError(unexpected));
-      yield* run(binary, ["widget", json]);
+      const without = yield* encodeGlance(hidden).pipe(Effect.mapError(unexpected));
+      yield* run(binary, ["widget", json, without]);
     });
 
     return {
@@ -117,7 +121,8 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       fetchDeel,
       /** Sends notifications as the app. */
       notify,
-      /** Changes what the widget shows. */
+      /** Changes what the widget shows: the first glance, or the second, which has no
+       * figures, while the app hides them. Only the native side knows which. */
       widget,
       folder: run(binary, ["folder"]),
       /** Where the plugins are, and which ones are on. */

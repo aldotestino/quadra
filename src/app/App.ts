@@ -682,10 +682,10 @@ export const App = Gpui.component({
     },
     ConfirmedReplacements: ($) => State.replace($.model),
     CancelledReplacements: ($) => State.decline($.model),
-    ToggledAmounts: ($) => $.evolve({ hideAmounts: !$.model.hideAmounts }),
+    ToggledAmounts: ($) => State.hideAmounts($.model, !$.model.hideAmounts),
     DismissedNotices: ($) => $.evolve({ notices: [] }),
     DismissedChecks: ($) => State.dismissChecks($.model),
-    RestoredChecks: ($) => $.evolve({ dismissed: [] }),
+    RestoredChecks: ($) => State.restoreChecks($.model),
     RevealedFile: ($) => {
       const slip = State.selected($.model);
       return slip ? State.act($.model, { type: "reveal", path: slip.path }) : $.model;

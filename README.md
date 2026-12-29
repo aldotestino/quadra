@@ -101,8 +101,9 @@ PDFs left out for the same reason share a line. A click on a line opens its pays
 the folder with the PDFs. On every other page the sidebar says how many lines there are,
 beside "Panoramica".
 
-"Nascondi" puts the list away until the app is closed. What comes later shows by itself,
-without the rest. The command line and the assistants always get every sentence.
+"Nascondi" puts the list away, also the next time the app opens. What comes later shows
+by itself, without the rest, and so does what went away and came back. The command line
+and the assistants always get every sentence.
 
 ## Every line
 
@@ -123,8 +124,8 @@ The eye at the bottom of the sidebar writes every figure as `•••`, to show
 someone: amounts, percentages and hours, on every page, in the charts' scales and in what a
 pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fields of
 "Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
-even with a figure in them. It lasts until the app is closed, and it doesn't reach the
-widget, the notifications or the command line.
+even with a figure in them. It is in the menu too, under "Vista", and it stays that way the
+next time the app opens. The widget follows it. Notifications and the command line don't.
 
 Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
 drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
@@ -176,12 +177,14 @@ Login Items. Before deleting the app, turn the automatic sync off, or that check
 a medium size. It needs macOS 14: right-click the desktop, choose Edit Widgets and look for
 Buste Paga. The app and the command write what it shows in
 `~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved in Finder while the app
-is closed only counts once it's opened.
+is closed only counts once it's opened. While the app [hides the figures](#hiding-the-figures)
+the widget has dots too, and its columns.
 
 ## Keys
 
 - `↑` `↓`: previous and next month, year on a year's page, or line on "Voci". `⌘1` the overview, `⌘2` what changed,
-  `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast. `⌘,`: settings.
+  `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast, `⌘6` every line. `⌘,`: settings.
+- `⇧⌘H`: hide the figures, or show them again.
 - On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
 - `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
 

@@ -127,9 +127,13 @@ fn parse(arguments: &[String]) -> Result<Value, String> {
     serde_json::from_str(text).map_err(|error| error.to_string())
 }
 
-/// `widget <json>`: changes what the widget shows.
+/// `widget <json> [<json>]`: changes what the widget shows. The second one is the same
+/// without its figures, for when the app hides them: only the settings know.
 fn widget(arguments: &[String]) -> Result<(), String> {
-    if widget::show(&parse(arguments)?)? {
+    let hidden = arguments.get(1).map(|text| serde_json::from_str(text).map_err(|error| error.to_string()));
+    let hides = settings::Settings::load().hide_amounts;
+    let Some(glance) = widget::pick(parse(arguments)?, hidden.transpose()?, hides) else { return Ok(()) };
+    if widget::show(&glance)? {
         // The request to draw it again leaves in the background.
         std::thread::sleep(std::time::Duration::from_secs(1));
     }

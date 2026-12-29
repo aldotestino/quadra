@@ -30,7 +30,7 @@ actions!(buste_paga, [About, Hide, HideOthers, ShowAll, Close, Minimize, Zoom]);
 const NAME: &str = "Buste Paga";
 
 /// The first shortcut of an item is the one its menu shows.
-const SHORTCUTS: [(&str, &str); 14] = [
+const SHORTCUTS: [(&str, &str); 16] = [
     ("cmd-,", "settings"),
     ("cmd-o", "add"),
     ("cmd-1", "overview"),
@@ -38,6 +38,8 @@ const SHORTCUTS: [(&str, &str); 14] = [
     ("cmd-3", "pdf"),
     ("cmd-4", "summary"),
     ("cmd-5", "forecast"),
+    ("cmd-6", "lines"),
+    ("cmd-shift-h", "hide"),
     ("cmd-+", "zoom-in"),
     ("cmd-=", "zoom-in"),
     ("cmd-shift-=", "zoom-in"),
@@ -76,6 +78,10 @@ fn menus() -> [Menu; 5] {
             choose("PDF e voci", "pdf"),
             choose("In breve", "summary"),
             choose("Previsione", "forecast"),
+            choose("Voci", "lines"),
+            MenuItem::separator(),
+            // One item for both ways: the menu doesn't know which one the window is in.
+            choose("Nascondi o mostra gli importi", "hide"),
             MenuItem::separator(),
             choose("Ingrandisci", "zoom-in"),
             choose("Riduci", "zoom-out"),
