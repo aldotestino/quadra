@@ -308,8 +308,36 @@ esac"#,
     assert!(plugin.starts_with(&home));
     std::fs::write(&plugin, "export default { matches: () => true, read: () => 1 };").unwrap();
     assert_eq!(events.next("library")["documents"][0]["plugin"]["reading"], 1);
-    std::fs::remove_file(&plugin).unwrap();
+
+    // Turned off, it stays there and reads nothing. It's the same for the command line.
+    events.skipped.clear();
+    let switch = |id: u64, name: &str, on: bool| json!([{ "id": id, "type": "plugin", "name": name, "on": on }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(switch(6, "mine.js", false)), window, cx));
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 6, "error": null }));
+    assert_eq!(events.next("plugins"), json!([{ "file": "mine.js", "on": false }]));
     assert_eq!(events.next("library")["documents"][0]["plugin"], Value::Null);
+    assert!(plugin.exists() && plugins::active().is_empty());
+    view.update_in(cx, |view, window, cx| view.apply(show(switch(7, "mine.js", true)), window, cx));
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 7, "error": null }));
+    assert_eq!(events.next("plugins"), json!([{ "file": "mine.js", "on": true }]));
+    assert_eq!(events.next("library")["documents"][0]["plugin"]["reading"], 1);
+    assert!(plugins::switch("other.js", false).is_err());
+
+    // Taken away, it also forgets that it was off. The app uses the Trash, which tests leave alone.
+    plugins::switch("mine.js", false).unwrap();
+    let delete = |path: &Path| std::fs::remove_file(path).map_err(|error| error.to_string());
+    assert!(plugins::remove("../settings.json", delete).is_err());
+    assert!(plugins::remove("mine.js", |_| Err("no".into())).is_err() && plugin.exists());
+    plugins::remove("mine.js", delete).unwrap();
+    assert_eq!(std::fs::read_to_string(plugins::folder().join("disabled.json")).unwrap(), "[]");
+    let remove = json!([{ "id": 8, "type": "plugin-remove", "name": "mine.js" }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(remove), window, cx));
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 8, "error": "il plugin mine.js non è installato" }));
+    while events.next("plugins") != json!([]) {}
+    while events.next("library")["documents"][0]["plugin"] != Value::Null {}
 
     // A file already there stays as it is.
     assert!(library::import(&outside, "2026-12.pdf", false).is_err());

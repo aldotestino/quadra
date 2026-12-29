@@ -4,7 +4,7 @@ import { nodeWorks } from "../src/domain/Deel.ts";
 import * as State from "../src/app/State.ts";
 import { arrived } from "../src/domain/News.ts";
 import type { Document } from "../src/domain/Pdf.ts";
-import { simple } from "./fixtures.ts";
+import { plug, simple } from "./fixtures.ts";
 
 /** Reads the folder, and leaves out what that asks of the widget. */
 const load = (model: Model, documents: ReadonlyArray<Document>): Model => {
@@ -102,6 +102,47 @@ test("starts over when another folder is chosen", () => {
     notices: [],
   });
   expect(move([], "denied")).toMatchObject({ payslips: [], month: null, folderError: "denied" });
+});
+
+test("turns a plugin off and on, and removes it, without leaving the settings", () => {
+  const others = [simple("Gennaio 2027"), simple("Febbraio 2027")].map((slip) => ({
+    ...slip,
+    text: "",
+    rows: [],
+  }));
+  const line = { label: "Paga", amount: 1000, page: 0, y: 0, category: "pay" };
+  const plugged = others.map((document, i) =>
+    plug(document, {
+      format: 1,
+      country: "it",
+      matches: () => true,
+      read: () => ({ year: 2027, month: i + 1, employer: null, net: 1000, lines: [line] }),
+    }),
+  );
+  const installed = [{ file: "mine.js", on: true }];
+  const start: Model = { ...initial, plugins: { ...initial.plugins, installed } };
+  const on: Model = { ...load(start, [...autumn, ...plugged]), view: "settings" };
+  expect(on.payslips).toHaveLength(5);
+  expect(on.plugins.uses).toEqual([{ file: "mine.js", read: 2, failed: 0, error: null }]);
+
+  const switched = State.switchPlugin(on, "mine.js", false);
+  expect(switched.plugins).toMatchObject({
+    installed: [{ file: "mine.js", on: false }],
+    reading: true,
+  });
+  expect(switched.actions.at(-1)).toMatchObject({ type: "plugin", name: "mine.js", on: false });
+  const off = load(switched, [...autumn, ...others]);
+  expect(off).toMatchObject({ view: "settings", month: "2026-12", plugins: { reading: false } });
+  expect(off.payslips).toHaveLength(3);
+
+  // Its PDFs were there all along, so they aren't news.
+  const again = load(State.switchPlugin(off, "mine.js", true), [...autumn, ...plugged]);
+  expect(again).toMatchObject({ view: "settings", month: "2026-12", notices: [] });
+  expect(again.payslips).toHaveLength(5);
+
+  const removed = State.removePlugin(again, "mine.js");
+  expect(removed.plugins).toMatchObject({ installed: [], reading: true });
+  expect(removed.actions.at(-1)).toMatchObject({ type: "plugin-remove", name: "mine.js" });
 });
 
 test("zooms in steps from a fitted page", () => {

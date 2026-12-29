@@ -30,13 +30,13 @@ use objc2_foundation::{NSBundle, ns_string};
 use serde_json::{Value, json};
 
 /// `extract [--plugin <js> | --whole] <pdf or folder>...`: prints what each PDF contains, as
-/// JSON. `--plugin` tries a plugin that isn't installed, instead of those that are, and
+/// JSON. `--plugin` tries a plugin that isn't installed, instead of those that are on, and
 /// `--whole` prints what plugins get.
 fn extract(arguments: &[String]) -> Result<(), String> {
     let (plugins, whole, arguments) = match arguments {
         [flag, path, rest @ ..] if flag == "--plugin" => (vec![plugins::Plugin::load(Path::new(path))?], false, rest),
         [flag, rest @ ..] if flag == "--whole" => (Vec::new(), true, rest),
-        _ => (plugins::installed(), false, arguments),
+        _ => (plugins::active(), false, arguments),
     };
     let mut paths = Vec::new();
     for argument in arguments {
@@ -85,12 +85,19 @@ fn folder() -> Result<(), String> {
     Ok(())
 }
 
-/// `plugins`: prints where the plugins are, after making sure it exists.
-fn plugins() -> Result<(), String> {
-    let folder = plugins::folder();
-    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    println!("{}", folder.display());
-    Ok(())
+/// `plugins`: prints where the plugins are, after making sure it exists, and which ones are on.
+/// `plugins on <file>` turns one on.
+fn plugins(arguments: &[String]) -> Result<(), String> {
+    match arguments {
+        [] => {
+            let folder = plugins::folder();
+            std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+            println!("{}", json!({ "folder": folder, "installed": plugins::installed() }));
+            Ok(())
+        }
+        [command, file] if command == "on" => plugins::switch(file, true),
+        _ => Err("usage: plugins [on <file>]".into()),
+    }
 }
 
 /// `control <json>`: sends a request to the open window and prints its reply.
@@ -149,7 +156,7 @@ fn main() {
         Some("control") => Some(control),
         Some("deel") => Some(deel),
         Some("folder") => Some(|_| folder()),
-        Some("plugins") => Some(|_| plugins()),
+        Some("plugins") => Some(plugins),
         Some("notify") => Some(|arguments| news::send(&parse(arguments)?)),
         Some("widget") => Some(widget),
         Some("background") => Some(|_| daily::check()),

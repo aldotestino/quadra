@@ -4,6 +4,7 @@ import { Measure, Pace, Unit } from "../domain/Analysis.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
+import { Installed, Use } from "../domain/Plugin.ts";
 import { Copy } from "../domain/Import.ts";
 import { Glance, News, Subject } from "../domain/News.ts";
 import { Regime } from "../domain/ForecastSpain.ts";
@@ -44,6 +45,8 @@ export const Action = Schema.Struct({
     "deel-import",
     "auto-sync",
     "notifications",
+    "plugin",
+    "plugin-remove",
     "decline",
     "agents-check",
     "agent-connect",
@@ -126,6 +129,15 @@ export const Model = Schema.Struct({
   problems: Schema.Array(Schema.String),
   /** Names of the folder's PDFs that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
+  /** Hashes of the folder's PDFs, payslips or not. */
+  seen: Schema.Array(Schema.String),
+  plugins: Schema.Struct({
+    installed: Installed,
+    /** What each one did when the folder was last read. */
+    uses: Schema.Array(Use),
+    /** Whether the folder is being read again, after turning one on or off. */
+    reading: Schema.Boolean,
+  }),
   view: View,
   /** The year whose recap is on screen. Null is the latest. */
   year: Schema.NullOr(Schema.Number),
@@ -210,6 +222,8 @@ export const initial: Model = {
   payslips: [],
   problems: [],
   ignored: [],
+  seen: [],
+  plugins: { installed: [], uses: [], reading: false },
   view: "overview",
   year: null,
   month: null,
@@ -284,6 +298,7 @@ export const Message = UiSchema.TaggedEnum({
   FetchedFromDeel: DeelImport.fields,
   FinishedAction: FinishedAction.fields,
   FoundAgents: { agents: Agents },
+  FoundPlugins: { installed: Installed },
   FinishedUpdate: UpdateCheck.fields,
   ToldTime: { now: Schema.Number },
   Controlled: Controlled.fields,
@@ -328,6 +343,8 @@ export const Message = UiSchema.TaggedEnum({
   ConnectedAgent: { id: AgentId },
   ChoseAutoSync: { on: Schema.Boolean },
   ChoseNotifications: { on: Schema.Boolean },
+  SwitchedPlugin: { file: Schema.String, on: Schema.Boolean },
+  RemovedPlugin: { file: Schema.String },
   OpenedNodeSite: {},
   CopiedText: { text: Schema.String },
   RequestedFiles: {},

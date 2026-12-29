@@ -110,6 +110,36 @@ export const readPlugin = (
   );
 };
 
+/** The plugins in the folder. The ones that are off read nothing. */
+export const Installed = Schema.Array(Schema.Struct({ file: Schema.String, on: Schema.Boolean }));
+export type Installed = typeof Installed.Type;
+
+/** What a plugin does with the PDFs in the payslip folder. */
+export const Use = Schema.Struct({
+  file: Schema.String,
+  /** How many it reads, and how many it wants and can't read. */
+  read: Schema.Number,
+  failed: Schema.Number,
+  /** Why it breaks before saying which ones it wants. */
+  error: Schema.NullOr(Schema.String),
+});
+export type Use = typeof Use.Type;
+
+export const useOf = (file: string, documents: ReadonlyArray<Document>): Use => {
+  const answers = documents.flatMap(({ plugin }) => (plugin?.file === file ? [plugin] : []));
+  const read = answers.filter((answer) => Result.isSuccess(readPlugin(answer))).length;
+  const start = `${file}: `;
+  const error = documents
+    .flatMap(({ pluginErrors = [] }) => pluginErrors)
+    .find((text) => text.startsWith(start));
+  return {
+    file,
+    read,
+    failed: answers.length - read,
+    error: error === undefined ? null : error.slice(start.length),
+  };
+};
+
 /** Why a PDF isn't among the payslips, after its name. */
 export const refusal = ({ plugin, pluginErrors = [] }: Document) => {
   const failed = plugin === undefined ? undefined : readPlugin(plugin);

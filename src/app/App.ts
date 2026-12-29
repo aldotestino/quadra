@@ -6,6 +6,7 @@ import { DeelStatus } from "../domain/Deel.ts";
 import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
 import { sum } from "../domain/Payslip.ts";
 import { Subject } from "../domain/News.ts";
+import { Installed } from "../domain/Plugin.ts";
 import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
@@ -37,6 +38,7 @@ const onSettings = receive(Settings, (saved) => Message.LoadedSettings(saved));
 const onDeel = receive(DeelStatus, (status) => Message.LoadedDeel(status));
 const onDeelImport = receive(DeelImport, (result) => Message.FetchedFromDeel(result));
 const onAgents = receive(Agents, (agents) => Message.FoundAgents({ agents }));
+const onPlugins = receive(Installed, (installed) => Message.FoundPlugins({ installed }));
 const onMenu = receive(MenuItem, (item) => messageOf[item]);
 const onUpdate = receive(UpdateCheck, (check) => Message.FinishedUpdate(check));
 const onClock = receive(Schema.Number, (now) => Message.ToldTime({ now }));
@@ -347,13 +349,14 @@ const main = (h: H, theme: Theme, model: Model) => {
   const first = model.payslips[0];
   const last = model.payslips.at(-1);
   const good = model.payslips.filter((known) => known.reconciles).length;
-  if (first === undefined || last === undefined) {
+  // The settings are the same without payslips, and long enough to scroll.
+  if (first === undefined && model.view !== "settings") {
     return h.column
       .style({ flex_1: true, min_w: 0, h_full: true, px: space.page, gap: space.cards })
       .children(
         titlebar(h, { h: 52, flex_none: true }),
         ...banners(h, theme, model),
-        model.view === "settings" ? settings(h, theme, model) : empty(h, theme, model),
+        empty(h, theme, model),
       );
   }
   const header = titlebar(h, {
@@ -376,12 +379,14 @@ const main = (h: H, theme: Theme, model: Model) => {
             month
               ? `Netto ${euro(netOf(month))} · ${month.reconciles ? "le voci tornano al centesimo" : "le voci non tornano con il netto"}`
               : model.view === "settings"
-                ? "Cartella, aspetto e collegamenti"
+                ? "Cartella, aspetto, plugin e collegamenti"
                 : model.view === "forecast"
                   ? "Una stima delle prossime buste paga, dalle tue e dalle regole fiscali"
                   : year !== undefined
                     ? yearNote(model.payslips.filter((known) => known.year === year))
-                    : `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
+                    : first !== undefined &&
+                      last !== undefined &&
+                      `Da ${monthName(first)} a ${monthName(last)} · ${good} su ${model.payslips.length} tornano al centesimo`,
           ),
       ),
     month &&
@@ -462,6 +467,7 @@ export const App = Gpui.component({
     LoadedDeel: ($, status) => State.deelChecked($.model, status),
     FetchedFromDeel: ($, result) => State.deelImported($.model, result),
     FoundAgents: ($, { agents }) => $.evolve({ agents, connecting: null }),
+    FoundPlugins: ($, { installed }) => $.evolve({ plugins: { ...$.model.plugins, installed } }),
     FinishedUpdate: ($, check) => State.updateFinished($.model, check),
     ToldTime: ($, { now }) => State.told($.model, now),
     FinishedAction: ($, { error, id }) => State.finished($.model, id, error),
@@ -511,6 +517,8 @@ export const App = Gpui.component({
     ConnectedAgent: ($, { id }) => State.connectAgent($.model, id),
     ChoseAutoSync: ($, { on }) => State.setAutoSync($.model, on),
     ChoseNotifications: ($, { on }) => State.setNotifications($.model, on),
+    SwitchedPlugin: ($, { file, on }) => State.switchPlugin($.model, file, on),
+    RemovedPlugin: ($, { file }) => State.removePlugin($.model, file),
     OpenedNodeSite: ($) => State.act($.model, { type: "open", path: "https://nodejs.org" }),
     CopiedText: ($, { text }) => State.act({ ...$.model, copied: text }, { type: "copy", text }),
     RequestedFiles: ($) => State.act($.model, { type: "choose" }),
@@ -550,6 +558,7 @@ export const App = Gpui.component({
       .on("deel", onDeel)
       .on("deel-imported", onDeelImport)
       .on("agents", onAgents)
+      .on("plugins", onPlugins)
       .on("menu", onMenu)
       .on("update", onUpdate)
       .on("clock", onClock)

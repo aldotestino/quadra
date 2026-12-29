@@ -152,7 +152,7 @@ const setup = (h: H, theme: Theme, model: Model, status: DeelStatus) => {
   );
 };
 
-/** A choice that is on or off. */
+/** A choice that is on or off. `remove` adds a button that moves it to the Trash. */
 const toggle = (
   h: H,
   theme: Theme,
@@ -161,9 +161,10 @@ const toggle = (
     readonly note: string;
     readonly on: boolean;
     readonly change: (on: boolean) => Message;
+    readonly remove?: Message;
   },
 ) => {
-  const { change, name, note, on } = options;
+  const { change, name, note, on, remove } = options;
   return h.row
     .key(name)
     .style({
@@ -175,11 +176,15 @@ const toggle = (
     })
     .children(
       h.column
-        .style({ gap: 3, min_w: 0 })
+        .style({ gap: 3, min_w: 0, flex_1: true })
         .children(
           h.div.style({ text_size: 13, font_medium: true }).children(name),
           h.div.style({ ...small, text_color: theme.muted }).children(note),
         ),
+      remove !== undefined &&
+        button(h, theme, `Sposta ${name} nel Cestino`, remove, { quiet: true })
+          .tooltip("Sposta nel Cestino")
+          .children(icon(h, "trash", theme.muted)),
       // The toolkit's switch works but has no look of its own.
       h.switch
         .label(name)
@@ -260,6 +265,46 @@ const deel = (h: H, theme: Theme, model: Model) => {
     );
 };
 
+/** What a plugin does, under its name. */
+const pluginNote = (model: Model, file: string, on: boolean) => {
+  if (!on) return "Disattivato. I PDF restano nella cartella.";
+  if (model.plugins.reading) return "Rileggo le buste paga…";
+  const use = model.plugins.uses.find((known) => known.file === file);
+  if (use !== undefined && use.error !== null) {
+    // The rest is where in the code.
+    return `Non funziona: ${use.error.split("\n")[0]}`;
+  }
+  if (use === undefined || use.read + use.failed === 0)
+    return "Nessun PDF nella cartella è per questo plugin.";
+  const read = use.read === 1 ? "Legge una busta paga." : `Legge ${use.read} buste paga.`;
+  return use.failed === 0 ? read : `${read} PDF che non riesce a leggere: ${use.failed}.`;
+};
+
+const plugins = (h: H, theme: Theme, model: Model) => {
+  const { installed } = model.plugins;
+  return card(h, theme)
+    .key("plugins")
+    .children(
+      heading(
+        h,
+        theme,
+        "Plugin",
+        installed.length === 0
+          ? "Leggono le buste paga che l'app non conosce. Non ne hai: si aggiungono dal Terminale, con buste-paga plugin add."
+          : "Leggono le buste paga che l'app non conosce. Se ne disattivi uno, l'app fa senza finché non lo riattivi.",
+      ),
+      ...installed.map(({ file, on }) =>
+        toggle(h, theme, {
+          name: file,
+          note: pluginNote(model, file, on),
+          on,
+          change: (next) => Message.SwitchedPlugin({ file, on: next }),
+          remove: Message.RemovedPlugin({ file }),
+        }),
+      ),
+    );
+};
+
 export const settings = (h: H, theme: Theme, model: Model) =>
   h.column
     .key("settings")
@@ -268,6 +313,7 @@ export const settings = (h: H, theme: Theme, model: Model) =>
       folder(h, theme, model),
       appearance(h, theme, model),
       deel(h, theme, model),
+      plugins(h, theme, model),
       assistants(h, theme, model),
       terminal(h, theme, model),
     );

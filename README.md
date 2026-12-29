@@ -87,9 +87,11 @@ buste-paga plugin list
 ```
 
 Plugins are JavaScript files in `~/Library/Application Support/Buste Paga/plugins`, and
-deleting one removes it. They go before the app's own readers. Each runs in a QuickJS of its
-own, without files or network (`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks
-what it returns.
+deleting one removes it. The settings list them, say how many payslips each one reads, turn
+them on and off, and move them to the Trash. `disabled.json`, in the same folder, has the
+ones that are off, and `plugin add` turns on the one it installs. They go before the app's
+own readers. Each runs in a QuickJS of its own, without files or network
+(`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks what it returns.
 
 ## Two payslips in a month
 

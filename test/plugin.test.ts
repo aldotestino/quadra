@@ -7,6 +7,7 @@ import { forecast, profileOf } from "../src/domain/Forecast.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
 import type { Document } from "../src/domain/Pdf.ts";
+import { useOf } from "../src/domain/Plugin.ts";
 import { type Plugin, plug, sap, simple, simpleSpanish, teamsystem, tim } from "./fixtures.ts";
 
 const line = { label: "Stipendio", amount: 1000, category: "pay", page: 0, y: 700 };
@@ -119,6 +120,15 @@ describe("a plugin", () => {
       parse(simple("Marzo 2027")),
     );
   });
+});
+
+test("the settings say what each plugin does with the folder", () => {
+  const good = plug(unknown, mine({}));
+  const failed = plug(unknown, mine({ month: 13 }));
+  const broken = { ...unknown, pluginErrors: ["other.js: SyntaxError"] };
+  const documents = [good, good, failed, broken, unknown];
+  expect(useOf("mine.js", documents)).toEqual({ file: "mine.js", read: 2, failed: 1, error: null });
+  expect(useOf("other.js", documents)).toMatchObject({ read: 0, error: "SyntaxError" });
 });
 
 test("the forecast settles the year whatever a plugin calls the income tax", () => {

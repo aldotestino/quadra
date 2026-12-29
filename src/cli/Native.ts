@@ -5,6 +5,7 @@ import type { Copy } from "../domain/Import.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Glance, News } from "../domain/News.ts";
 import { Extraction } from "../domain/Pdf.ts";
+import { Installed } from "../domain/Plugin.ts";
 
 const APP_ID = "ai.aldotestino.buste-paga";
 
@@ -18,6 +19,9 @@ export class NativeError extends Schema.TaggedError<
 const decodeExtraction = Schema.decodeEffect(Schema.fromJsonString(Extraction));
 const decodeDeel = Schema.decodeEffect(Schema.fromJsonString(DeelStatus));
 const decodeFetched = Schema.decodeEffect(Schema.fromJsonString(Fetched));
+const decodePlugins = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ folder: Schema.String, installed: Installed })),
+);
 const decodeReply = Schema.decodeEffect(Schema.fromJsonString(Schema.NullOr(Reply)));
 const encodeNews = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(News)));
 const encodeGlance = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Glance)));
@@ -58,7 +62,7 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       Effect.catchTag("PlatformError", unexpected),
     );
 
-    /** `plugin` tries a plugin that isn't installed, instead of those that are. */
+    /** `plugin` tries a plugin that isn't installed, instead of those that are on. */
     const extract = Effect.fn("Native.extract")(function* (
       paths: ReadonlyArray<string>,
       plugin?: string,
@@ -90,6 +94,11 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       return yield* decodeFetched(json).pipe(Effect.mapError(unexpected));
     });
 
+    const plugins = Effect.fn("Native.plugins")(function* () {
+      const json = yield* run(binary, ["plugins"]);
+      return yield* decodePlugins(json).pipe(Effect.mapError(unexpected));
+    });
+
     const notify = Effect.fn("Native.notify")(function* (news: ReadonlyArray<News>) {
       const json = yield* encodeNews(news).pipe(Effect.mapError(unexpected));
       yield* run(binary, ["notify", json]);
@@ -111,8 +120,9 @@ export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
       /** Changes what the widget shows. */
       widget,
       folder: run(binary, ["folder"]),
-      /** Where the plugins are. */
-      plugins: run(binary, ["plugins"]),
+      /** Where the plugins are, and which ones are on. */
+      plugins: plugins(),
+      turnOn: (plugin: string) => run(binary, ["plugins", "on", plugin]).pipe(Effect.asVoid),
       extract,
       whole,
       copy: ({ from, name }: Copy, replace: boolean) =>

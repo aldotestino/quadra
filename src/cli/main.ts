@@ -292,12 +292,17 @@ const pluginList = Command.make(
   "list",
   {},
   Effect.fn("cli.plugin.list")(function* () {
-    const { folder, names } = yield* (yield* Plugins).list;
+    const { folder, installed } = yield* (yield* Plugins).list;
+    const names = installed.map(({ file, on }) => (on ? file : `${file} (disattivato)`));
     yield* Console.log(
       names.length === 0 ? `Nessun plugin in ${folder}` : [`${folder}:`, ...names].join("\n"),
     );
   }),
-).pipe(Command.withDescription("List the installed plugins. To remove one, delete its file"));
+).pipe(
+  Command.withDescription(
+    "List the installed plugins. The app's settings turn them on and off, and remove them",
+  ),
+);
 
 const plugin = Command.make("plugin").pipe(
   Command.withDescription("Teach the app to read other payslips"),
