@@ -17,6 +17,7 @@ import {
 import { latestOf, together } from "../raycast/src/placed.ts";
 import { nameOf } from "../raycast/src/words.ts";
 import type { Placed } from "../src/cli/Output.ts";
+import { certificateKey, isCertificateKey } from "../src/domain/Certificate.ts";
 
 const placed = (some: Partial<Placed>): Placed => ({
   added: [],
@@ -56,14 +57,14 @@ test("tells what was added before the yes with what was replaced after it", () =
 });
 
 test("names a certificate that came with the payslips, and doesn't open the app on it", () => {
-  const first = placed({
-    added: ["2026-03", "cu-2026-01234567890"],
-    waiting: ["cu-2025-01234567890"],
-  });
-  const all = together(
-    first,
-    placed({ replaced: ["cu-2025-01234567890"], waiting: ["cu-2027-0"] }),
+  // The keys as the app makes them: the extension reads them by itself.
+  const [cu25, cu26, cu27] = [2024, 2025, 2026].map((year) =>
+    certificateKey({ year, employer: { id: "01234567890", name: "Esempio" } }),
   );
+  if (cu25 === undefined || cu26 === undefined || cu27 === undefined) throw new Error("no keys");
+  expect(isCertificateKey(cu26)).toBe(true);
+  const first = placed({ added: ["2026-03", cu26], waiting: [cu25] });
+  const all = together(first, placed({ replaced: [cu25], waiting: [cu27] }));
   // A certificate's key isn't a month.
   expect(all.messages).toEqual([
     "Marzo 2026 aggiunta.",
@@ -75,8 +76,44 @@ test("names a certificate that came with the payslips, and doesn't open the app 
   expect(nameOf("2026-03-2")).toBe("Marzo 2026 (2)");
   // The payslip is what the app opens, though a certificate's key sorts after every month.
   expect(latestOf(all)).toBe("2026-03");
-  expect(latestOf(placed({ added: ["cu-2026-01234567890"] }))).toBeUndefined();
+  expect(latestOf(placed({ added: [cu26] }))).toBeUndefined();
 });
+
+test("only runs the app's code that needs no package, since the extension has its own", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    /** What a file loads when it runs: its imports that aren't of types alone. */
+    const loaded = (source: string) =>
+      [...source.matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gms)].flatMap(
+        ([, from]) => from ?? [],
+      );
+    const files = (yield* fs.readDirectory("raycast/src", { recursive: true })).filter((file) =>
+      /\.tsx?$/.test(file),
+    );
+    const taken = new Set<string>();
+    for (const file of files) {
+      const source = yield* fs.readFileString(`raycast/src/${file}`);
+      for (const from of loaded(source)) {
+        const at = /^(?:\.\.\/)+src\/(.+)$/.exec(from)?.[1];
+        if (at !== undefined) taken.add(`src/${at}`);
+      }
+    }
+    // What those load in turn, to the end.
+    const packages: Array<string> = [];
+    const seen = new Set<string>();
+    const queue = [...taken];
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const folder = file.slice(0, file.lastIndexOf("/"));
+      for (const from of loaded(yield* fs.readFileString(file))) {
+        if (from.startsWith("./")) queue.push(`${folder}/${from.slice(2)}`);
+        else packages.push(`${file} loads ${from}`);
+      }
+    }
+    expect([...taken].toSorted()).toEqual(["src/domain/Format.ts", "src/domain/Search.ts"]);
+    expect(packages).toEqual([]);
+  }).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 
 describe("the extension's figures", () => {
   const written = () => [

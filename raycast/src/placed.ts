@@ -1,6 +1,5 @@
 import type { Placed } from "../../src/cli/Output.ts";
-import { isCertificateKey } from "../../src/domain/Certificate.ts";
-import { nameOf } from "./words.ts";
+import { isCertificate, nameOf } from "./words.ts";
 
 /** What the runs did together: the ones before a yes, and the one after it. The second
  * finds what the first added, and says it's already there. */
@@ -27,6 +26,6 @@ export const together = (first: Placed, second: Placed): Placed => {
  * app has no page to open by its key. */
 export const latestOf = ({ added, replaced }: Placed) =>
   [...added, ...replaced]
-    .filter((key) => !isCertificateKey(key))
+    .filter((key) => !isCertificate(key))
     .toSorted()
     .at(-1);

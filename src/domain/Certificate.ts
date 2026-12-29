@@ -247,9 +247,6 @@ export const whereabouts = (certificate: Certificate, payslips: ReadonlyArray<Pa
 /** Whether a key is a certificate's, not a payslip's month. */
 export const isCertificateKey = (key: string) => key.startsWith("cu-");
 
-/** A certificate by its key alone, which hasn't the employer's name: `CU 2026`. */
-export const certificateName = (key: string) => `CU ${key.split("-")[1] ?? ""}`;
-
 /** `CU 2026 di Esempio`. */
 export const certificateTitle = ({ employer, year }: Pick<Certificate, "employer" | "year">) =>
   `CU ${year + 1} di ${employer.name ?? employer.id}`;
