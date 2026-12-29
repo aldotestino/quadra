@@ -39,8 +39,8 @@ define_class!(
     unsafe impl UNUserNotificationCenterDelegate for Listener {
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn clicked(&self, _: &UNUserNotificationCenter, response: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
-            let hash = response.notification().request().content().targetContentIdentifier();
-            library::open_news(json!(hash.map(|hash| hash.to_string())));
+            let file = response.notification().request().content().targetContentIdentifier();
+            library::open_news(json!(file.map(|file| file.to_string())));
             done.call(());
         }
     }
@@ -107,7 +107,7 @@ pub fn send(news: &Value) -> Result<(), String> {
         content.setTitle(&NSString::from_str(text("title")));
         content.setBody(&NSString::from_str(text("body")));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
-        content.setTargetContentIdentifier(one["hash"].as_str().map(NSString::from_str).as_deref());
+        content.setTargetContentIdentifier(one["file"].as_str().map(NSString::from_str).as_deref());
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(text("id")),
             &content,

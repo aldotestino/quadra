@@ -199,7 +199,7 @@ test("adds what automatic sync finds, and asks before replacing", () => {
   const found = State.deelImported(checking(), result({ auto: true, fetched }));
   expect(found.actions.slice(-2)).toMatchObject([
     { type: "import", from: january.path },
-    { type: "notify", news: [{ id: "other-Dicembre 2026", hash: "Dicembre 2026" }] },
+    { type: "notify", news: [{ id: "other-Dicembre 2026", file: "cedolino.pdf" }] },
   ]);
   expect(found.replacements).toMatchObject([{ key: "2026-12", from: december.path }]);
   // The next check would delete the file the question is about.
@@ -218,7 +218,7 @@ test("notifies about what automatic sync adds, once, and about nothing else", ()
   const added = load(found, slips);
   expect(added.actions.at(-1)).toMatchObject({
     type: "notify",
-    news: [{ id: "new-january", body: "Netto 800,00 €. Come a dicembre.", hash: "january" }],
+    news: [{ id: "new-january", body: "Netto 800,00 €. Come a dicembre.", file: "2027-01.pdf" }],
   });
   const later = load({ ...added, actions: [] }, [...slips, simple("Febbraio 2027")]);
   expect(later.month).toBe("2027-02");
@@ -247,7 +247,11 @@ test("opens the right payslip when the month's keys have changed since", () => {
     ["2026-12", "old"],
     ["2026-12-2", "new"],
   ]);
-  expect(State.openNews(both, "new").month).toBe("2026-12-2");
+  expect(State.openNews(both, "new.pdf").month).toBe("2026-12-2");
+  // A corrected PDF takes the file's name.
+  const corrected = load(sent, [simple("Dicembre 2026", "corrected", "new.pdf", NEW)]);
+  const elsewhere: Model = { ...corrected, view: "overview", month: null };
+  expect(State.openNews(elsewhere, "new.pdf")).toMatchObject({ view: "changes", month: "2026-12" });
   const ids = arrived(both.payslips, both.payslips).map(({ id }) => id);
   expect(ids).toEqual(["new-before", "new-old", "new-new"]);
 });
@@ -262,12 +266,36 @@ test("remembers whether to send notifications", () => {
 });
 
 test("opens the payslip of a notification, before or after reading the folder", () => {
-  const model = State.openNews(load(initial, autumn), "Novembre 2026");
+  const slips = autumn.map((slip) => ({ ...slip, file: `${slip.hash}.pdf` }));
+  const model = State.openNews(load(initial, slips), "Novembre 2026.pdf");
   expect(model).toMatchObject({ view: "changes", month: "2026-11" });
-  const early = load(State.openNews(initial, "Novembre 2026"), autumn);
+  const early = load(State.openNews(initial, "Novembre 2026.pdf"), slips);
   expect(early).toMatchObject({ view: "changes", month: "2026-11", clicked: null });
-  expect(State.openNews(model, "deleted")).toBe(model);
-  expect(State.openNews(model, null)).toBe(model);
+  expect(State.openNews(model, "deleted.pdf")).toEqual(model);
+  expect(State.openNews(model, null)).toEqual(model);
+});
+
+test("asks about a PDF that the daily check found, when its notification is clicked", () => {
+  const checked = State.deelImported(checking(), result({ auto: true, fetched: nothing, at: 5 }));
+  // Its next check isn't due for a day.
+  const idle: Model = { ...State.told(checked, HOUR), actions: [] };
+  expect(idle.actions).toEqual([]);
+  const clicked = State.openNews(idle, "cedolino.pdf");
+  expect(clicked.actions).toMatchObject([{ type: "deel-import", auto: true }]);
+
+  const december = { ...simple("Dicembre 2026"), path: "/deel/other.pdf", hash: "other" };
+  const fetched = { ...nothing, documents: [december] };
+  const asking = State.deelImported(clicked, result({ auto: true, fetched, at: HOUR }));
+  expect(asking.replacements).toMatchObject([{ from: december.path }]);
+  // Another click leaves the question, and its download, alone.
+  const again = State.openNews(asking, "cedolino.pdf");
+  expect(again.replacements).toEqual(asking.replacements);
+  expect(again.actions).toEqual(asking.actions);
+});
+
+test("reads the folder again without looking on Deel before it's due", () => {
+  const checked = State.deelImported(checking(), result({ auto: true, fetched: nothing, at: 5 }));
+  expect(load({ ...checked, actions: [] }, autumn).actions).toEqual([]);
 });
 
 test("keeps the widget up to date, unless the folder can't be read", () => {

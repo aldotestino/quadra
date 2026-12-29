@@ -310,7 +310,9 @@ export const loaded = (model: Model, library: Folder): Model => {
   const ready =
     library.error === null ? act(read, { type: "widget", glance: glance(read.payslips) }) : read;
   const answered = waiting === null ? ready : controlled(ready, waiting.seq, waiting.request);
-  return autoSync(openNews({ ...answered, clicked: null }, next.clicked));
+  return next.clicked === null
+    ? autoSync(answered)
+    : openNews({ ...answered, clicked: null }, next.clicked);
 };
 
 /** Copies PDFs dropped on the window or chosen in the dialog into the folder. */
@@ -540,11 +542,13 @@ export const controlled = (model: Model, seq: number, request: Request): Model =
   };
 };
 
-/** Shows the payslip that a notification is about, once the payslips are read. */
-export const openNews = (model: Model, hash: string | null): Model => {
-  if (!model.loaded) return { ...model, clicked: hash };
-  const slip = model.payslips.find((known) => known.hash === hash);
-  return slip === undefined ? model : select(model, slip.key);
+/** Shows the payslip that a notification is about, once the payslips are read. The daily
+ * check keeps no PDFs that need an answer, so this also looks for them on Deel again. */
+export const openNews = (before: Model, file: string | null): Model => {
+  const model = { ...before, deel: { ...before.deel, next: 0 } };
+  if (!model.loaded) return { ...model, clicked: file };
+  const slip = model.payslips.find((known) => known.file === file);
+  return autoSync(slip === undefined ? model : select(model, slip.key));
 };
 
 export const statusOf = (model: Model): Status => ({
