@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Measure, Pace, Unit } from "../domain/Analysis.ts";
+import { Check, Measure, Pace, Unit } from "../domain/Analysis.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -127,6 +127,10 @@ export const Model = Schema.Struct({
   folderError: Schema.NullOr(Schema.String),
   payslips: Schema.Array(Payslip),
   problems: Schema.Array(Schema.String),
+  /** What `problems` says, each with its PDF or its payslip. */
+  checks: Schema.Array(Check),
+  /** The things to check that were hidden, by their sentence. Until the app is closed. */
+  dismissed: Schema.Array(Schema.String),
   /** Names of the folder's PDFs that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
   /** Hashes of the folder's PDFs, payslips or not. */
@@ -221,6 +225,8 @@ export const initial: Model = {
   folderError: null,
   payslips: [],
   problems: [],
+  checks: [],
+  dismissed: [],
   ignored: [],
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
@@ -352,6 +358,8 @@ export const Message = UiSchema.TaggedEnum({
   ConfirmedReplacements: {},
   CancelledReplacements: {},
   DismissedNotices: {},
+  DismissedChecks: {},
+  RestoredChecks: {},
   RevealedFile: {},
   OpenedFile: {},
   OpenedFolder: {},

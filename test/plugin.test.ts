@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import sapPlugin from "../plugins/sap.js";
 import timPlugin from "../plugins/tim.js";
 import { check, checkAll } from "../src/cli/Plugins.ts";
-import { read } from "../src/domain/Analysis.ts";
+import { read, rowsOf } from "../src/domain/Analysis.ts";
 import { forecast, profileOf } from "../src/domain/Forecast.ts";
 import { plan } from "../src/domain/Import.ts";
 import { parse } from "../src/domain/Parse.ts";
@@ -109,6 +109,17 @@ describe("a plugin", () => {
       expect(problems[0]).toContain("il plugin mine.js non riesce a leggerla");
       expect(problems[0]).toContain(reason);
     }
+  });
+
+  test("that can't read several PDFs is named once, for all of them", () => {
+    const documents = ["uno.pdf", "due.pdf"].map((file) =>
+      plug(simple("Marzo 2027", file, file), mine({ month: 13 })),
+    );
+    const [row, ...others] = rowsOf(read(documents, []).checks);
+    expect(others).toEqual([]);
+    expect(row?.files).toEqual(["uno.pdf", "due.pdf"]);
+    expect(row?.text).toStartWith("2 PDF ignorati: il plugin mine.js non riesce a leggerli (");
+    expect(row?.text).toContain("month");
   });
 
   test("that broke is named where a payslip is refused", () => {

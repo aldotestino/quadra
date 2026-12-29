@@ -7,6 +7,7 @@ import { euro, monthName, monthShort, monthTitle } from "../domain/Format.ts";
 import { monthKey, type Payslip, sum } from "../domain/Payslip.ts";
 import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
+import { checkCount, checks } from "./Checks.ts";
 import { forecastView } from "./Forecast.ts";
 import { MenuItem, messageOf } from "./Menu.ts";
 import {
@@ -30,7 +31,7 @@ import * as State from "./State.ts";
 import { summary } from "./Summary.ts";
 import { type Theme, themeOf } from "./Theme.ts";
 import { yearNote, yearView } from "./Year.ts";
-import { button, card, type H, icon, segments, small, space } from "./Widgets.ts";
+import { button, type H, icon, segments, small, space } from "./Widgets.ts";
 import { Extraction } from "../domain/Pdf.ts";
 
 const onAppearance = receive(Schema.Boolean, (dark) => Message.ChangedAppearance({ dark }));
@@ -59,10 +60,12 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
     selected: boolean,
     message: Message,
     glyph?: string,
-  ) =>
-    h.button
+    /** What the value warns about, in words. */
+    warning?: string,
+  ) => {
+    const row = h.button
       .key(key)
-      .label(`${name} ${value}`)
+      .label(warning === undefined ? `${name} ${value}` : `${name}, ${warning}`)
       .on("click", message)
       .hover({ bg: selected ? theme.selected : theme.hover })
       .style({
@@ -86,8 +89,17 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
             glyph !== undefined && icon(h, glyph, selected ? theme.ink : theme.muted),
             h.div.style({ min_w: 0, flex_1: true, truncate: true }).children(name),
           ),
-        h.div.style({ ...small, flex_none: true, pl: 6, text_color: theme.muted }).children(value),
+        h.div
+          .style({
+            ...small,
+            flex_none: true,
+            pl: 6,
+            text_color: warning === undefined ? theme.muted : theme.down,
+          })
+          .children(value),
       );
+    return warning === undefined ? row : row.tooltip(warning);
+  };
 
   /** A payslip of a month that has more than one. The month is written once, on the first,
    * and each has its employer. */
@@ -137,6 +149,7 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
 
   const shown = State.isMonthly(model.view) ? model.month : null;
   const recap = model.view === "year" ? State.shownYear(model) : undefined;
+  const toCheck = State.toCheck(model).rows.length;
 
   return h
     .el("dropzone")
@@ -161,13 +174,15 @@ const sidebar = (h: H, theme: Theme, model: Model) => {
         .id("mesi")
         .style({ flex_1: true, min_h: 0, overflow_y_scroll: true, px: 12, pb: 12, gap: 1 })
         .children(
+          // The overview has the list, whatever page is on screen.
           entry(
             "overview",
             "Panoramica",
-            "",
+            toCheck === 0 ? "" : `⚠︎ ${toCheck}`,
             model.view === "overview",
             Message.ChoseView({ view: "overview" }),
             "layout-dashboard",
+            toCheck === 0 ? undefined : checkCount(toCheck),
           ),
           entry(
             "forecast",
@@ -349,14 +364,6 @@ const banners = (h: H, theme: Theme, model: Model) => {
             .children(model.notices.map((notice) => h.div.children(notice.text))),
           button(h, theme, "Chiudi", Message.DismissedNotices()).children("OK"),
         ),
-    model.problems.length > 0 &&
-      card(h, theme)
-        .key("problems")
-        .style({ border_color: theme.down, gap: 4, p: space.parts, text_size: 13 })
-        .children(
-          h.div.style({ font_semibold: true }).children("Da controllare"),
-          ...model.problems.map((problem) => h.div.children(problem)),
-        ),
   ];
 };
 
@@ -409,6 +416,8 @@ const main = (h: H, theme: Theme, model: Model) => {
       .children(
         titlebar(h, { h: 52, flex_none: true }),
         ...banners(h, theme, model),
+        // The overview that would say what was left out isn't there.
+        checks(h, theme, model),
         empty(h, theme, model),
       );
   }
@@ -587,6 +596,8 @@ export const App = Gpui.component({
     ConfirmedReplacements: ($) => State.replace($.model),
     CancelledReplacements: ($) => State.decline($.model),
     DismissedNotices: ($) => $.evolve({ notices: [] }),
+    DismissedChecks: ($) => State.dismissChecks($.model),
+    RestoredChecks: ($) => $.evolve({ dismissed: [] }),
     RevealedFile: ($) => {
       const slip = State.selected($.model);
       return slip ? State.act($.model, { type: "reveal", path: slip.path }) : $.model;

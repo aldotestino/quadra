@@ -1,4 +1,4 @@
-import { before, netOf, read, total, yearsOf } from "../domain/Analysis.ts";
+import { before, netOf, read, rowsOf, total, yearsOf } from "../domain/Analysis.ts";
 import type { Request, Status } from "../domain/Control.ts";
 import { type DeelStatus, summary } from "../domain/Deel.ts";
 import {
@@ -247,6 +247,8 @@ const moved = (model: Model, folder: string): Model =>
         loaded: false,
         payslips: [],
         problems: [],
+        checks: [],
+        dismissed: [],
         ignored: [],
         year: null,
         month: null,
@@ -270,9 +272,12 @@ const refreshed = (before: Model, library: Folder): Model => {
   if (library.error !== null) {
     return { ...model, loaded: true, folder: library.folder, folderError: library.error };
   }
+  const found = read(documents, library.unreadable);
   const next: Model = {
     ...model,
-    ...read(documents, library.unreadable),
+    ...found,
+    // One that went away and is back shows again.
+    dismissed: model.dismissed.filter((text) => found.problems.includes(text)),
     seen: documents.map((document) => document.hash),
     loaded: true,
     folder: library.folder,
@@ -593,6 +598,21 @@ export const openNews = (before: Model, about: Subject | null): Model => {
   const slip = about === null ? undefined : findSubject(model.payslips, about);
   return autoSync(slip === undefined ? model : select(model, slip.key));
 };
+
+/** What there is to check that wasn't hidden, and how many lines were. */
+export const toCheck = ({ checks, dismissed }: Model) => {
+  const hidden = checks.filter(({ text }) => dismissed.includes(text));
+  return {
+    rows: rowsOf(checks.filter((check) => !hidden.includes(check))),
+    hidden: rowsOf(hidden).length,
+  };
+};
+
+/** Hides what there is to check now. What comes later shows by itself. */
+export const dismissChecks = (model: Model): Model => ({
+  ...model,
+  dismissed: model.checks.map(({ text }) => text),
+});
 
 export const statusOf = (model: Model): Status => ({
   answered: model.answered,

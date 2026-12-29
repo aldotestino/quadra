@@ -140,13 +140,14 @@ export const useOf = (file: string, documents: ReadonlyArray<Document>): Use => 
   };
 };
 
-/** Why a PDF isn't among the payslips, after its name. */
-export const refusal = ({ plugin, pluginErrors = [] }: Document) => {
+/** Why a PDF isn't among the payslips, after its name. `many` is for several PDFs with
+ * the same reason, after their number. */
+export const refusal = ({ plugin, pluginErrors = [] }: Document, many = false) => {
   const failed = plugin === undefined ? undefined : readPlugin(plugin);
   if (plugin !== undefined && failed !== undefined && Result.isFailure(failed)) {
-    return `il plugin ${plugin.file} non riesce a leggerla (${failed.failure})`;
+    return `il plugin ${plugin.file} non riesce a ${many ? "leggerli" : "leggerla"} (${failed.failure})`;
   }
   const broken =
     pluginErrors.length === 0 ? "" : ` (plugin che non funzionano: ${pluginErrors.join("; ")})`;
-  return `non è una busta paga che l'app sa leggere senza un plugin${broken}`;
+  return `${many ? "non sono buste paga" : "non è una busta paga"} che l'app sa leggere senza un plugin${broken}`;
 };
