@@ -82,14 +82,19 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  windows:
+  windows-tests:
     needs: version
     if: needs.version.outputs.version != ''
     uses: ./.github/workflows/windows.yml
 
-  # Last, so that a release never lacks one of the two.
+  windows-installer:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/windows-installer.yml
+
+  # Last, so that a release never lacks one of the two, and their tests have passed.
   publish:
-    needs: [version, dmg, windows]
+    needs: [version, dmg, windows-tests, windows-installer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

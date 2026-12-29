@@ -1,0 +1,65 @@
+name: Windows installer
+
+# Builds the installer for Windows, and tries it: for each release, and for a pull request
+# that changes how it is made or what only it tries. For any other branch, start it by hand:
+# `gh workflow run windows-installer.yml --ref <branch>`.
+on:
+  pull_request:
+    paths:
+      - "scripts/installer*"
+      - "scripts/pdfium.sh"
+      - "src/cli/Native.ts"
+      - "build.ts"
+      - "native/build.rs"
+      - "native/windows.manifest"
+      - "assets/icon.*"
+      - ".github/workflows/windows-installer.yml"
+  workflow_call:
+  workflow_dispatch:
+
+# Only a pull request's older run is stopped. A release never waits for another run.
+concurrency:
+  group: windows-installer-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Its scripts expect the line endings that they were written with.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+          # Building it all takes most of the time, whatever happens after.
+          cache-on-failure: true
+      - run: bun install --frozen-lockfile
+      - run: scripts/installer.sh
+      - name: Install, open, update and remove the app
+        run: scripts/installer-test.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screenshots
+          path: dist/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          # It is compressed already.
+          compression-level: 0
+          retention-days: 7
