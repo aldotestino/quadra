@@ -819,6 +819,32 @@ fn a_menu_sends_the_choice_made_with_the_keyboard(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_menu_can_be_pressed_by_voiceover_and_says_what_is_chosen(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (sender, _receiver) = channel();
+    let mut registry = Registry::default();
+    registry.insert("select", select::element);
+    let (view, cx) = cx.add_window_view(|_, _| EffectView::new(sender, Rc::new(registry)));
+    let show = serde_json::from_value(json!({
+        "root": [1],
+        "upsert": [{ "id": 1, "tag": "select", "style": { "w": 200, "h": 32 }, "events": ["choose"], "props": {
+            "label": "Dove lavori",
+            "options": [{ "name": "Italia", "selected": true }, { "name": "Spagna", "selected": false }],
+        } }],
+    }))
+    .unwrap();
+    view.update_in(cx, |view, window, cx| view.apply(show, window, cx));
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json()).unwrap();
+    let tree: Value = serde_json::from_str(&tree).unwrap();
+    let button = tree["nodes"].as_object().unwrap().values().find(|node| node["aria"]["role"] == "Button").unwrap();
+    assert_eq!(button["aria"]["label"], "Dove lavori, Italia");
+    let actions = button["aria"]["on_action"].as_array().unwrap();
+    assert!(actions.contains(&json!("Click")), "{actions:?}");
+}
+
+#[gpui_kit::test]
 fn the_arrows_change_a_number_and_not_its_field(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let (sender, receiver) = channel();

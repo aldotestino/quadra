@@ -43,7 +43,17 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         .hover(color("hover"))
         .hover_foreground(color("color"))
         .active(color("hover"));
-    let button = custom.style(Button::new(custom.id.clone()).custom(looks)).accessibility_label(label.clone());
+    // What is chosen is only drawn, so VoiceOver has to be told.
+    let named = match options.iter().find(|(_, selected)| *selected) {
+        Some((name, _)) => format!("{label}, {name}").into(),
+        None => label.clone(),
+    };
+    let button = custom
+        .style(Button::new(custom.id.clone()).custom(looks))
+        .accessibility_label(named)
+        // The menu opens when the mouse goes down. VoiceOver can only press what has a click,
+        // and gpui makes a mouse press of it.
+        .on_click(|_, _, _| {});
     let menu = button.children(custom.children).dropdown_menu(move |menu, _, cx| {
         let width: Pixels = *width.read(cx);
         options.iter().enumerate().fold(
