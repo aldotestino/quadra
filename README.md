@@ -187,6 +187,9 @@ What is known about the two not saying things the same way:
   a job ends, so they are told and not compared.
 - A bonus is compared when the employer certifies it. One that wasn't due isn't on the
   certificate, and comes back in the payslips of the year after.
+- A line that no payslip has isn't a zero: the amount is left without a mark. So is the
+  pension fund's when the payslips print only your share, or only the employer's, and that
+  alone isn't what the certificate says.
 
 The form is one for everybody, drawn by whoever prints it, with a number in each box
 (`src/domain/Certificate.ts`). The app reads it by those numbers and by where things are on

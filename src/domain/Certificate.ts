@@ -247,6 +247,9 @@ export const whereabouts = (certificate: Certificate, payslips: ReadonlyArray<Pa
 /** Whether a key is a certificate's, not a payslip's month. */
 export const isCertificateKey = (key: string) => key.startsWith("cu-");
 
+/** A certificate by its key alone, which hasn't the employer's name: `CU 2026`. */
+export const certificateName = (key: string) => `CU ${key.split("-")[1] ?? ""}`;
+
 /** `CU 2026 di Esempio`. */
 export const certificateTitle = ({ employer, year }: Pick<Certificate, "employer" | "year">) =>
   `CU ${year + 1} di ${employer.name ?? employer.id}`;
@@ -257,7 +260,7 @@ export interface Certified {
   readonly certified: number;
   /** Null when the payslips don't say. */
   readonly payslips: number | null;
-  /** Null when there is nothing to compare. */
+  /** Null when there is nothing to compare, or the payslips only have a part of it. */
   readonly agrees: boolean | null;
   /** What explains the two amounts, when it takes saying. */
   readonly note: string;
@@ -267,12 +270,16 @@ export interface Certified {
 const CLOSE = 0.05;
 const close = (a: number, b: number) => Math.abs(round(a - b)) <= CLOSE;
 
-const of = (slips: ReadonlyArray<Payslip>, ...categories: ReadonlyArray<string>) =>
-  sum(
-    slips.flatMap(({ items }) =>
-      items.flatMap((item) => (categories.includes(item.category) ? item.amount : [])),
-    ),
+/** What the payslips have of these kinds of line together, or null when none has one: a
+ * line that isn't there doesn't say zero. */
+const said = (slips: ReadonlyArray<Payslip>, ...categories: ReadonlyArray<string>) => {
+  const amounts = slips.flatMap(({ items }) =>
+    items.flatMap((item) => (categories.includes(item.category) ? item.amount : [])),
   );
+  return amounts.length === 0 ? null : sum(amounts);
+};
+
+const less = (amount: number | null) => (amount === null ? null : round(-amount));
 
 /** INPS's own contributions among the ones of a payslip, which has other funds' too. A
  * discount on them is a line of its own, and the certificate has them before it. */
@@ -295,12 +302,17 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
     found: number | null,
     /** Another amount that the payslips can have, and why. */
     or?: { readonly amount: number; readonly note: string },
+    /** What the payslips leave out of theirs, when they only have a part of it. */
+    part?: string,
   ) => {
     if (amount === null) return;
     if (found === null || slips.length === 0) {
       rows.push({ name, certified: amount, payslips: null, agrees: null, note: "" });
     } else if (!close(found, amount) && or !== undefined && close(found, or.amount)) {
       rows.push({ name, certified: amount, payslips: found, agrees: true, note: or.note });
+    } else if (!close(found, amount) && part !== undefined) {
+      // A part that differs from the whole says nothing against it.
+      rows.push({ name, certified: amount, payslips: found, agrees: null, note: part });
     } else {
       rows.push({
         name,
@@ -327,7 +339,7 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
   row(
     "IRPEF trattenuta",
     certificate.irpef === null ? null : own(certificate.irpef, others?.irpef),
-    round(-of(slips, "irpef", "yearEnd")),
+    less(said(slips, "irpef", "yearEnd")),
     certificate.irpef === null || onTfr === 0
       ? undefined
       : {
@@ -347,16 +359,25 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
     inps.length === 0 ? null : round(-sum(inps.map((item) => item.amount))),
   );
 
+  // The employer's share is beside the pay, on the payslips that print it.
+  const yours = said(slips, "fund");
+  const theirs = said(slips, "memoEmployer");
   row(
     "Fondo pensione, tu e l'azienda",
     certificate.fund,
-    round(of(slips, "memoEmployer") - of(slips, "fund")),
+    yours === null && theirs === null ? null : round((theirs ?? 0) - (yours ?? 0)),
+    undefined,
+    theirs === null
+      ? "Le buste paga non dicono quanto ha versato l'azienda al fondo pensione."
+      : yours === null
+        ? "Le buste paga non dicono quanto hai versato tu al fondo pensione."
+        : undefined,
   );
-  row("TFR al fondo pensione", certificate.tfrMoved, of(slips, "memoTfr"));
+  row("TFR al fondo pensione", certificate.tfrMoved, said(slips, "memoTfr"));
   row(
     "TFR liquidato",
     certificate.tfrPaid,
-    of(slips, "tfr"),
+    said(slips, "tfr"),
     certificate.tfrPaid === null || (certificate.tfrGrowthTax ?? 0) === 0
       ? undefined
       : {
@@ -368,7 +389,7 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
   // Only what the employer says it paid: a bonus that wasn't due isn't certified, and
   // comes back in the payslips of the year after.
   const bonuses = [certificate.integrative, certificate.exempt].flatMap((amount) => amount ?? []);
-  row("Bonus fiscali", bonuses.length === 0 ? null : sum(bonuses), of(slips, "bonus"));
+  row("Bonus fiscali", bonuses.length === 0 ? null : sum(bonuses), said(slips, "bonus"));
 
   return { slips, rows, agrees: rows.every(({ agrees }) => agrees !== false) };
 };

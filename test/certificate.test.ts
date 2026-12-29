@@ -319,7 +319,11 @@ describe("a certificate beside its payslips", () => {
     expect(rows(found, near(6))["IRPEF trattenuta"]?.[2]).toBe(false);
     const two = months.map((month) => ({
       ...month,
-      items: month.items.filter((one) => one.category !== "bonus" && one.category !== "fund"),
+      items: month.items.map((one) =>
+        one.category === "bonus" || one.category === "fund"
+          ? { ...one, amount: one.amount / 2 }
+          : one,
+      ),
     }));
     expect(verdict(found, certified(found, two)).text).toBe(
       "2 importi non tornano con le sue 2 buste paga del 2025.",
@@ -371,6 +375,77 @@ describe("a certificate beside its payslips", () => {
       certificate({ year: 2025, employer: FIRST, fiscal: { 1: "13.000,50", 21: "2.300,31" } }),
     );
     expect(Object.keys(rows(without, months))).toEqual(["Reddito imponibile", "IRPEF trattenuta"]);
+  });
+
+  test("doesn't take a line that the payslips haven't for a zero", () => {
+    // Payslips that print neither what goes to the fund, nor the TFR, nor a bonus.
+    const bare = months.map((month) => ({
+      ...month,
+      items: month.items.filter(({ category }) => ["pay", "social", "irpef"].includes(category)),
+    }));
+    const said = rows(found, bare);
+    expect(said["Fondo pensione, tu e l'azienda"]).toEqual([338.71, null, null, ""]);
+    expect(said["TFR al fondo pensione"]).toEqual([202.56, null, null, ""]);
+    expect(said["TFR liquidato"]).toEqual([1180, null, null, ""]);
+    expect(said["Bonus fiscali"]).toEqual([1250, null, null, ""]);
+    // What they do print is still compared: the IRPEF is short of the year-end's and the TFR's.
+    expect(said["IRPEF trattenuta"]?.[2]).toBe(false);
+    expect(verdict(found, certified(found, bare)).text).toBe(
+      "Un importo non torna con le sue 2 buste paga del 2025.",
+    );
+    // Without any line of IRPEF, that isn't compared either.
+    const untaxed = bare.map((month) => ({
+      ...month,
+      items: month.items.filter(({ category }) => category !== "irpef"),
+    }));
+    expect(rows(found, untaxed)["IRPEF trattenuta"]).toEqual([2100, null, null, ""]);
+    expect(certified(found, untaxed).agrees).toBe(true);
+
+    // Lines that are there and add up to nothing do say zero.
+    const undone = months.map((month, i) =>
+      i === 0
+        ? { ...month, items: [...month.items, item("bonus", "Recupero bonus", -1250)] }
+        : month,
+    );
+    expect(rows(found, undone)["Bonus fiscali"]).toEqual([1250, 0, false, ""]);
+  });
+
+  test("doesn't hold a part against the whole, when the payslips only print their own share", () => {
+    const share = "Le buste paga non dicono quanto ha versato l'azienda al fondo pensione.";
+    const yours = months.map((month) => ({
+      ...month,
+      items: month.items.filter(({ category }) => category !== "memoEmployer"),
+    }));
+    // 300,00 € of 338,71 €: the rest can be the employer's.
+    expect(rows(found, yours)["Fondo pensione, tu e l'azienda"]).toEqual([
+      338.71,
+      300,
+      null,
+      share,
+    ]);
+    expect(certified(found, yours).agrees).toBe(true);
+    expect(checked(found, yours).notes).not.toContain(share);
+    // When the employer adds nothing, a share alone is the whole, and agrees.
+    const alone = read1(
+      certificate({
+        year: 2025,
+        employer: FIRST,
+        fiscal: { 1: "13.000,50" },
+        others: { 412: "300,00" },
+      }),
+    );
+    expect(rows(alone, yours)["Fondo pensione, tu e l'azienda"]).toEqual([300, 300, true, ""]);
+    // And only the employer's: the same the other way.
+    const theirs = months.map((month) => ({
+      ...month,
+      items: month.items.filter(({ category }) => category !== "fund"),
+    }));
+    expect(rows(found, theirs)["Fondo pensione, tu e l'azienda"]).toEqual([
+      338.71,
+      38.71,
+      null,
+      "Le buste paga non dicono quanto hai versato tu al fondo pensione.",
+    ]);
   });
 
   test("takes away what another employer paid, which the second one counted too", () => {

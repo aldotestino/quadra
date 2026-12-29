@@ -60,7 +60,7 @@ export const Listed = Schema.Struct({ ...Summary.fields, path: Schema.String });
 
 /** What happened to new PDFs. */
 export const Placed = Schema.Struct({
-  /** The payslips that weren't there, by month. */
+  /** The payslips that weren't there, by month, and the certificates, by their key. */
   added: Schema.Array(Schema.String),
   replaced: Schema.Array(Schema.String),
   /** The ones that already have a different PDF, which only `replace` changes. */

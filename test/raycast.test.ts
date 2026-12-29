@@ -15,6 +15,7 @@ import {
   shares,
 } from "../raycast/src/figures.ts";
 import { latestOf, together } from "../raycast/src/placed.ts";
+import { nameOf } from "../raycast/src/words.ts";
 import type { Placed } from "../src/cli/Output.ts";
 
 const placed = (some: Partial<Placed>): Placed => ({
@@ -52,6 +53,29 @@ test("tells what was added before the yes with what was replaced after it", () =
   expect(together(all, placed({ replaced: ["2026-02"] })).replaced).toEqual(["2026-01", "2026-02"]);
   expect(latestOf(all)).toBe("2026-03");
   expect(latestOf(placed({}))).toBeUndefined();
+});
+
+test("names a certificate that came with the payslips, and doesn't open the app on it", () => {
+  const first = placed({
+    added: ["2026-03", "cu-2026-01234567890"],
+    waiting: ["cu-2025-01234567890"],
+  });
+  const all = together(
+    first,
+    placed({ replaced: ["cu-2025-01234567890"], waiting: ["cu-2027-0"] }),
+  );
+  // A certificate's key isn't a month.
+  expect(all.messages).toEqual([
+    "Marzo 2026 aggiunta.",
+    "CU 2026 aggiunta.",
+    "CU 2025 sostituita. Il vecchio file è nel Cestino.",
+    "CU 2027: c'è un PDF diverso, non ancora sostituito.",
+  ]);
+  expect(all.messages.join(" ")).not.toMatch(/undefined|NaN/i);
+  expect(nameOf("2026-03-2")).toBe("Marzo 2026 (2)");
+  // The payslip is what the app opens, though a certificate's key sorts after every month.
+  expect(latestOf(all)).toBe("2026-03");
+  expect(latestOf(placed({ added: ["cu-2026-01234567890"] }))).toBeUndefined();
 });
 
 describe("the extension's figures", () => {
@@ -129,6 +153,7 @@ describe("the extension's figures", () => {
     expect(mark(off)).toBe("−49,50 € nelle buste paga");
     expect(mark({ ...off, payslips: 650, agrees: true })).toBe("torna");
     expect(mark({ ...off, payslips: null, agrees: null })).toBe("non c'è nelle buste paga");
+    expect(mark({ ...off, agrees: null })).toBe("solo in parte nelle buste paga");
     // Hidden, neither how much nor which way.
     follow(true);
     expect(mark(off)).toBe("••• € nelle buste paga");

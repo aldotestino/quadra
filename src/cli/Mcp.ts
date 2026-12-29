@@ -95,7 +95,7 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("check_certificates", {
     description:
-      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `year` is the year of the income, one before the form's. Every year by default.",
+      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. `year` is the year of the income, one before the form's. Every year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
     success: Schema.Struct({ certificates: Schema.Array(Checked) }),
     failure: Failure,
