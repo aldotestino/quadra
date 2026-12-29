@@ -8,8 +8,11 @@ use effect_gpui::gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::{
     Win32::{
-        Foundation::HWND,
-        Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+        Foundation::{HWND, RECT},
+        Graphics::{
+            Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+            Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+        },
         Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW},
         System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::{
@@ -18,7 +21,9 @@ use windows::{
                 FOLDERID_Documents, KF_FLAG_DEFAULT, SHFILEOPSTRUCTW, SHFileOperationW, SHGetKnownFolderPath,
                 ShellExecuteW,
             },
-            WindowsAndMessaging::SW_SHOWNORMAL,
+            WindowsAndMessaging::{
+                GetWindowRect, IsZoomed, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
+            },
         },
     },
     core::{BOOL, HSTRING, PCWSTR, w},
@@ -163,15 +168,58 @@ pub fn save(to: &Path, contents: &str) -> Result<(), String> {
     result
 }
 
+fn handle(window: &Window) -> Option<HWND> {
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as *mut _)),
+        _ => None,
+    }
+}
+
+/// Where a window goes to be all inside `screen`, as small as that needs.
+pub fn inside(window: RECT, screen: RECT) -> RECT {
+    let along = |start: i32, end: i32, first: i32, last: i32| {
+        let length = (end - start).min(last - first);
+        let start = start.clamp(first, last - length);
+        (start, start + length)
+    };
+    let (left, right) = along(window.left, window.right, screen.left, screen.right);
+    let (top, bottom) = along(window.top, window.bottom, screen.top, screen.bottom);
+    RECT { left, top, right, bottom }
+}
+
+/// Brings a window that is larger than the screen inside it. Otherwise its title bar is above
+/// the screen's top, where nobody can reach it.
+pub fn fit_on_screen(window: &Window) {
+    let Some(handle) = handle(window) else { return };
+    let handle = handle.0 as usize;
+    // From another thread, so that the window hears of it when it's done with this.
+    std::thread::spawn(move || {
+        let window = HWND(handle as *mut _);
+        let mut now = RECT::default();
+        let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        // SAFETY: Windows checks the handle, and both structures outlive the calls.
+        unsafe {
+            if IsZoomed(window).as_bool()
+                || GetWindowRect(window, &mut now).is_err()
+                || !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut monitor).as_bool()
+            {
+                return;
+            }
+            let RECT { left, top, right, bottom } = inside(now, monitor.rcWork);
+            let flags = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER;
+            let _ = SetWindowPos(window, None, left, top, right - left, bottom - top, flags);
+        }
+    });
+}
+
 /// Makes the window's title bar match the app's theme, whatever the system's is.
 pub fn color_title_bar(window: &Window, dark: bool) {
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else { return };
+    let Some(handle) = handle(window) else { return };
     let dark = BOOL::from(dark);
     // SAFETY: the window is open, and this attribute is a `BOOL`.
     let _ = unsafe {
         DwmSetWindowAttribute(
-            HWND(handle.hwnd.get() as *mut _),
+            handle,
             DWMWA_USE_IMMERSIVE_DARK_MODE,
             (&raw const dark).cast(),
             size_of::<BOOL>() as u32,

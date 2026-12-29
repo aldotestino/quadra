@@ -40,6 +40,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
+          # Building it all takes most of the time, whatever happens to the tests.
+          cache-on-failure: true
       - run: bun install --frozen-lockfile
       - run: scripts/pdfium.sh
       - name: Test the native side

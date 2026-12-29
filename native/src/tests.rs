@@ -99,6 +99,20 @@ fn gives_the_daily_check_to_windows() {
 
 #[cfg(windows)]
 #[test]
+fn a_window_goes_inside_the_screen() {
+    use windows::Win32::Foundation::RECT;
+    let rect = |left, top, right, bottom| RECT { left, top, right, bottom };
+    let screen = rect(0, 0, 1024, 720);
+    let inside = |window| crate::system::inside(window, screen);
+    // Larger both ways, as it opens on a small screen.
+    assert_eq!(inside(rect(-108, -46, 1132, 814)), screen);
+    assert_eq!(inside(rect(100, -20, 500, 300)), rect(100, 0, 500, 320));
+    // One that is all there stays where it is.
+    assert_eq!(inside(rect(100, 50, 500, 300)), rect(100, 50, 500, 300));
+}
+
+#[cfg(windows)]
+#[test]
 fn a_notification_is_a_link_to_its_payslip() {
     use crate::news;
     let about = json!({ "type": "payslip", "month": "2026-12 & «è»" });

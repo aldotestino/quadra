@@ -26,6 +26,28 @@ screenshot() {
     [System.Drawing.Graphics]::FromImage(\$image).CopyFromScreen(\$screen.Location, [System.Drawing.Point]::Empty, \$screen.Size)
     \$image.Save('dist/screenshots/$1.png')"
 }
+# Whether the window is all on the screen, without the taskbar.
+fits() {
+  cat > "$work/fits.ps1" <<'PS'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public struct Edges { public int Left, Top, Right, Bottom; }
+public static class User {
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Edges edges);
+}
+"@
+$window = New-Object Edges
+$found = [User]::GetWindowRect((Get-Process 'Buste Paga').MainWindowHandle, [ref]$window)
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+Write-Output "window: $($window.Left) $($window.Top) $($window.Right) $($window.Bottom), screen: $screen"
+$inside = $window.Left -ge $screen.Left -and $window.Top -ge $screen.Top -and
+    $window.Right -le $screen.Right -and $window.Bottom -le $screen.Bottom
+if (-not ($found -and $inside)) { exit 1 }
+PS
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$work/fits.ps1")"
+}
 # Until the window answers, for a minute.
 answers() {
   for _ in $(seq 30); do
@@ -75,6 +97,7 @@ answers
 screenshot open
 paga open --view settings
 screenshot settings
+fits
 [[ $(process) == 1 ]]
 
 step "start it again, and from a notification"
@@ -98,8 +121,10 @@ step "remove"
 taskkill /IM "Buste Paga.exe"
 sleep 3
 "$app/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-for _ in $(seq 15); do [[ -e $app/buste-paga.exe ]] || break; sleep 1; done
+# It goes on from a copy of itself, and takes the folder out of the search path at the end.
+left() { [[ -e $app/unins000.exe ]] || person_path | grep -q 'Buste Paga'; }
+for _ in $(seq 30); do left || break; sleep 1; done
+if left; then ls "$app" || true; person_path; echo "something is left"; exit 1; fi
 [[ ! -e $app/buste-paga.exe ]]
-if person_path | grep -q 'Buste Paga'; then echo "still in the search path"; exit 1; fi
 if reg query 'HKCU\Software\Classes\buste-paga' >/dev/null 2>&1; then echo "still opens links"; exit 1; fi
 echo "It all works."

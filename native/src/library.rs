@@ -479,6 +479,8 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         // So that the window, its shortcut and its notifications are one app to Windows.
         #[cfg(windows)]
         cx.set_app_identity(news::ID, "Buste Paga");
+        #[cfg(windows)]
+        system::fit_on_screen(window);
         #[cfg(target_os = "macos")]
         std::thread::spawn(|| {
             if let Err(error) = widget::renew() {
