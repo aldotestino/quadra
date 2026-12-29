@@ -29,7 +29,8 @@ const monthsBetween = (a: After, b: After) => (b.year - a.year) * 12 + b.month -
 /** What the last payslip's employer is still taking back. */
 export const bonusBack = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<BonusBack> => {
   const last = payslips.at(-1);
-  if (last === undefined) return [];
+  // When a job ends, its last payslip takes all that is left.
+  if (last === undefined || last.ended) return [];
   const december: After = { year: last.month === 12 ? last.year : last.year - 1, month: 12 };
   /** The employer's payslips since the year was settled. */
   const since = payslips.filter(
@@ -65,7 +66,7 @@ export const bonusBack = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<Bonus
       const tooMuch = monthsIn(settled) === 12 && received > 0 && whole > received;
       if (!exact && (amount <= AT_ONCE || tooMuch)) return [];
     }
-    // When a job ends, the last payslip takes all that is left.
+    // Not every last payslip says that it is, but it can take all that is left.
     const previous = since.at(-2);
     if (previous && taken(previous) > 0 && amount >= taken(previous) * (left + 1) - 1) return [];
     return [{ amount, left }];

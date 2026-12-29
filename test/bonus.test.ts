@@ -109,6 +109,21 @@ describe("bonuses taken back in installments", () => {
     expect(left(...months(900, 40, 70))).toEqual([[70, 8]]);
   });
 
+  test("end with the job", () => {
+    const paid = slip("2026-11", { [NEW]: 300, [OLD]: 100 });
+    const taken = slip("2026-12", { [NEW]: -300, [OLD]: -100 });
+    // Without the whole year, only the payslip can tell the whole debt from an installment.
+    expect(left(paid, taken)).toEqual([
+      [100, 7],
+      [300, 9],
+    ]);
+    expect(left(paid, { ...taken, ended: true })).toEqual([]);
+    expect(bonusBackEnds([paid, { ...taken, ended: true }])).toBeUndefined();
+    // An earlier job's end doesn't matter.
+    const before = { ...slip("2026-10", {}, SECOND), ended: true };
+    expect(left(before, paid, taken)).toHaveLength(2);
+  });
+
   test("aren't a correction in another month", () => {
     expect(left(slip("2027-05"), slip("2027-06", { [NEW]: -80 }))).toEqual([]);
     expect(left(slip("2026-12", { [NEW]: -30 }), slip("2027-01"))).toEqual([]);

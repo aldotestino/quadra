@@ -116,6 +116,7 @@ export const readSpanish = (document: Document): Reading | undefined => {
     salaries: null,
     yearlyBonus: null,
     leave: null,
+    ended: false,
     fund: null,
     taxable: null,
     // Arrears have a line and a rate of their own.

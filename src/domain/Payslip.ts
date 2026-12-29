@@ -85,6 +85,8 @@ export const Payslip = Schema.Struct({
   yearlyBonus: Schema.NullOr(Schema.Number),
   /** Holiday hours left. */
   leave: Schema.NullOr(Schema.Number),
+  /** Whether the job ended with it, as far as it says. Spanish payslips aren't checked. */
+  ended: Schema.Boolean,
   /** Null when nothing goes to a pension fund. */
   fund: Schema.NullOr(Fund),
   /** Income subject to IRPEF since January. Teamsystem's payslips don't have it. */

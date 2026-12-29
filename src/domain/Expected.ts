@@ -55,5 +55,6 @@ export const expected = (
     computedNet: net,
     reconciles: true,
     leave: null,
+    ended: false,
   };
 };
