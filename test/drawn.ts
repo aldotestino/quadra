@@ -16,7 +16,7 @@ export const listOf = (model: Model, name: string) => {
   const [list] = found;
   if (list === undefined || found.length > 1)
     throw new Error(`${found.length} lists called ${name}`);
-  const { shown } = list.props as { shown: { index: number; key: string } | null };
+  const { shown } = list.props as { shown: { index: number; key: unknown } | null };
   const children = list.children as ReadonlyArray<unknown>;
   return {
     shown,

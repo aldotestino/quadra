@@ -274,18 +274,22 @@ describe("the page of the lines", () => {
     const drawn = (from: Model) => listOf(from, "voci-di-tutte");
     const first = drawn(model);
     expect(first).toMatchObject({
-      shown: { index: 1, key: "pay:retribuzione ordinaria" },
+      shown: { index: 1, key: ["pay:retribuzione ordinaria", ""] },
       // Seven lines, under the names of their six kinds.
       rows: 13,
     });
     expect(first.row).toContain("Retribuzione Ordinaria");
     // The arrow down: past the next kind's name, to its first line.
     const second = drawn(State.stepMonth(model, -1));
-    expect(second.shown).toEqual({ index: 3, key: "expenses:indennita di trasferta" });
+    expect(second.shown).toEqual({ index: 3, key: ["expenses:indennita di trasferta", ""] });
     expect(second.row).toContain("Indennità di trasferta");
     // A search moves the told line to another place in a shorter list.
     const searched = drawn(typed("contributi", "social:fis d.lgs.148/2015"));
-    expect(searched).toMatchObject({ shown: { index: 2 }, rows: 3 });
+    // The line is the same, and what is typed makes it worth going to again.
+    expect(searched).toMatchObject({
+      shown: { index: 2, key: ["social:fis d.lgs.148/2015", "contributi"] },
+      rows: 3,
+    });
     expect(searched.row).toContain("FIS D.Lgs.148/2015");
     expect(drawn(typed("niente"))).toMatchObject({ shown: null, rows: 0 });
   });

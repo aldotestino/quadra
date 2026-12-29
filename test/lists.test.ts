@@ -37,6 +37,16 @@ describe("the sidebar's list", () => {
     expect(december.row).toContain("Dic");
   });
 
+  test("asks for the same payslip when a year above it opens or closes", () => {
+    // The list goes somewhere when what it is asked for changes, not when its place does:
+    // or it would jump back to the payslip, away from the months that were just shown.
+    const december = State.select(loaded, "2025-12");
+    expect(months(december).shown).toEqual({ index: 7, key: "2025-12" });
+    const closed = State.toggleYear(december, 2026);
+    expect(months(closed).shown).toEqual({ index: 5, key: "2025-12" });
+    expect(months(State.toggleYear(closed, 2026)).shown).toEqual({ index: 7, key: "2025-12" });
+  });
+
   test("keeps the year in sight when its months are hidden, and when its page is on screen", () => {
     const hidden = State.toggleYear(State.select(loaded, "2026-02"), 2026);
     expect(months(hidden)).toMatchObject({ shown: { index: 3, key: "year-2026" }, rows: 5 });
