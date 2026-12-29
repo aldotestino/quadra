@@ -373,7 +373,7 @@ html:not([data-os]) .button i {
 .parts li {
   transition: opacity 0.15s;
 }
-.pointing [data-part]:not(.on) {
+.pointing li:not(.on) {
   opacity: 0.32;
 }
 .pointing .ribbons path:not(.on) {
