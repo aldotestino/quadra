@@ -482,6 +482,10 @@ const main = (h: H, theme: Theme, model: Model) => {
           message: Message.ChoseView({ view: "pdf" }),
         },
       ]),
+    model.view === "lines" &&
+      button(h, theme, "Esporta CSV", Message.ExportedLines())
+        .tooltip("Tutte le voci di tutte le buste paga, per un foglio di calcolo")
+        .children("Esporta CSV…"),
   );
   const notes = banners(h, theme, model).filter((note) => note !== false);
   return h.column.style({ flex_1: true, min_w: 0, h_full: true }).children(
@@ -573,6 +577,7 @@ export const App = Gpui.component({
     SearchedLines: ($, { text }) => $.evolve({ lines: { ...$.model.lines, search: text } }),
     ChoseLine: ($, { key }) => $.evolve({ lines: { ...$.model.lines, chosen: key } }),
     OpenedEntry: ($, { key, index }) => State.openEntry($.model, key, index),
+    ExportedLines: ($) => State.exportLines($.model),
     SteppedMonth: ($, { by }) => State.stepMonth($.model, by),
     SteppedComparison: ($, { by }) => State.stepComparison($.model, by),
     ComparedYearAgo: ($) =>
