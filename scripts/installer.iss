@@ -19,10 +19,6 @@ AppPublisherURL=https://github.com/aldotestino/buste-paga
 SourceDir=..
 OutputDir=dist
 OutputBaseFilename=Buste-Paga-{#Version}-x64-setup
-; Compresses on every core, in blocks of 16 MB.
-LZMAUseSeparateProcess=yes
-LZMANumBlockThreads=4
-LZMABlockSize=16384
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\{#Name}.exe
 PrivilegesRequired=lowest
