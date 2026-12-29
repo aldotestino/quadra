@@ -96,6 +96,10 @@ export const measure = (slip: Payslip, what: Measure) =>
 export const Pace = Schema.Literals(["month", "total"]);
 export type Pace = typeof Pace.Type;
 
+/** Amounts in euros, or as shares of what each payslip is made of. */
+export const Unit = Schema.Literals(["euro", "share"]);
+export type Unit = typeof Unit.Type;
+
 export interface Point {
   readonly slip: Payslip;
   /** How many payslips it adds up, and how many months they are about. */

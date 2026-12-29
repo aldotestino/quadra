@@ -5,6 +5,7 @@ import {
   type Pace,
   type Point,
   total,
+  type Unit,
 } from "../domain/Analysis.ts";
 import {
   euro,
@@ -102,12 +103,23 @@ interface Column {
   readonly details: ReadonlyArray<Detail>;
   /** Text above the point of a line. */
   readonly label?: string;
+  /** What happened that month. */
+  readonly mark?: Callout;
+}
+
+/** What happened in a month: the whole story for who hovers, and a few words to point it
+ * out above the chart, unless another month's words already tell it. */
+export interface Callout {
+  readonly label: string | null;
+  readonly note: string;
 }
 
 interface Options {
   readonly height: number;
   readonly format: (value: number) => string;
   readonly limit?: { readonly value: number; readonly text: string };
+  /** Where the scale ends, when it isn't up to the columns. */
+  readonly top?: number;
   readonly selected?: string | null;
   /** How many month names fit side by side. */
   readonly names?: number;
@@ -135,10 +147,116 @@ const hint = (h: H, title: string, details: ReadonlyArray<Detail>, note = "") =>
 const spoken = (title: string, details: ReadonlyArray<Detail>) =>
   [title, ...details.map(({ name, value }) => `${name}: ${value}`)].join("\n");
 
+/** How tall a row of labels above a chart is. */
+const FLAG = 14;
+/** How wide a chart and a letter of a label are taken to be, to tell which labels are close. */
+const CHART = 850;
+const LETTER = 6.2;
+
+interface Flag {
+  /** Its column, and how high the column gets. */
+  readonly at: number;
+  readonly bottom: `${number}%`;
+  readonly key: string;
+  readonly label: string;
+}
+
+interface Place {
+  /** Counted from the chart, so the lowest is 0. */
+  readonly row: number;
+  /** Whether the text runs to the left of its line, so that it stays in the chart. */
+  readonly right: boolean;
+}
+
+/** Where the labels above a chart go. Each one takes the lowest row where its text is
+ * clear of the other texts, and where no line down to a column runs through a text. */
+export const flagPlaces = (
+  flagged: ReadonlyArray<Pick<Flag, "at" | "label">>,
+  columns: number,
+): ReadonlyArray<Place> => {
+  const wides = flagged.map(({ label }) => ((label.length * LETTER + 8) / CHART) * columns);
+  // A text that would run out of the chart goes to the left of its line. So do the ones
+  // before it whose lines it would cover.
+  const rights: Array<boolean> = [];
+  for (const [i, { at }] of [...flagged.entries()].toReversed()) {
+    const wide = wides[i] ?? 0;
+    const covered = flagged.some(
+      (later, j) => j > i && rights[j] === true && later.at - (wides[j] ?? 0) <= at,
+    );
+    rights[i] = at - wide >= 0 && (at + wide > columns || covered);
+  }
+  const spans = flagged.map(({ at }, i) => {
+    const [wide, right] = [wides[i] ?? 0, rights[i] === true];
+    return { at, right, from: right ? at - wide : at, to: right ? at : at + wide };
+  });
+  type Placed = (typeof spans)[number] & { readonly row: number };
+  const placed = new Map<number, Placed>();
+  /** Whether a line, which comes down from its own label, goes through a text. */
+  const crosses = (line: Placed, text: Placed) =>
+    line.at !== text.at && line.at >= text.from && line.at <= text.to && line.row > text.row;
+  const clashes = (one: Placed, other: Placed) =>
+    (one.row === other.row && one.from <= other.to && other.from <= one.to) ||
+    crosses(one, other) ||
+    crosses(other, one);
+  // The texts on the left of their lines go up towards the end of the chart, and then the
+  // others go up towards its start: each is above the lines that pass under it.
+  const order = [
+    ...spans.flatMap(({ right }, i) => (right ? [i] : [])),
+    ...spans.flatMap(({ right }, i) => (right ? [] : [i])).toReversed(),
+  ];
+  for (const i of order) {
+    const span = spans[i];
+    if (span === undefined) continue;
+    const free = (row: number) =>
+      ![...placed.values()].some((other) => clashes({ ...span, row }, other));
+    const row = spans.findIndex((_, candidate) => free(candidate));
+    placed.set(i, { ...span, row: Math.max(0, row) });
+  }
+  return spans.map(({ right }, i) => ({ row: placed.get(i)?.row ?? 0, right }));
+};
+
+/** Labels above a chart's columns, each with a line down to its own, and the room they
+ * need above the chart. */
+const flags = (h: H, theme: Theme, flagged: ReadonlyArray<Flag>, columns: number) => {
+  const places = flagPlaces(flagged, columns);
+  const across = (count: number) => percent(count / columns);
+  return {
+    room: flagged.length === 0 ? 0 : (Math.max(...places.map(({ row }) => row)) + 1) * FLAG + 4,
+    marks: flagged.flatMap(({ at, bottom, key, label }, i) => {
+      const { right = false, row = 0 } = places[i] ?? {};
+      const top = -(row + 1) * FLAG - 4;
+      return [
+        h.div.key(`flag-line-${key}`).style({
+          absolute: true,
+          left: across(at + 0.5),
+          w: 1,
+          top,
+          bottom,
+          bg: theme.muted,
+        }),
+        h.div
+          .key(`flag-${key}`)
+          .style({
+            absolute: true,
+            top,
+            ...(right
+              ? { right: across(columns - at - 0.5), mr: 4 }
+              : { left: across(at + 0.5), ml: 4 }),
+            text_size: 11,
+            line_height: "14px",
+            font_medium: true,
+            whitespace_nowrap: true,
+          })
+          .children(label),
+      ];
+    }),
+  };
+};
+
 /** Columns or a line, with one value per payslip, over a zero-based scale. */
 export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, options: Options) => {
   const heights = months.map((month) => sum(month.parts.map((part) => part.value)));
-  const scale = ticks(Math.max(...heights, options.limit?.value ?? 0));
+  const scale = ticks(options.top ?? Math.max(...heights, options.limit?.value ?? 0));
   const max = scale.at(-1) ?? 1;
   const step = namesEvery(months.length, options.names);
   const named = ({ slip }: Column, i: number) =>
@@ -147,10 +265,10 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
 
   const choose = options.choose ?? ((key) => Message.ChoseMonth({ key }));
 
-  const bars = months.map(({ details, parts, slip }, i) =>
+  const bars = months.map(({ details, mark, parts, slip }, i) =>
     h.div
       .key(slip.key)
-      .label(spoken(monthTitle(slip), details))
+      .label(`${spoken(monthTitle(slip), details)}${mark === undefined ? "" : `\n${mark.note}`}`)
       .on("click", choose(slip.key))
       .hover({ bg: theme.hover })
       .style({
@@ -196,11 +314,21 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
                     .children(part.text ?? ""),
                 ),
             ),
-        hint(h, monthTitle(slip), details),
+        hint(h, monthTitle(slip), details, mark?.note),
       ),
   );
 
   const plot = { absolute: true, left: AXIS, right: 0, top: 0, bottom: 0 } as const;
+  const flagged = flags(
+    h,
+    theme,
+    months.flatMap(({ mark, slip }, i) => {
+      const { label = null } = mark ?? {};
+      const bottom = percent((heights[i] ?? 0) / max);
+      return label === null ? [] : [{ at: i, bottom, key: slip.key, label }];
+    }),
+    months.length,
+  );
   /** The line goes over the columns, whose highlight would hide it. */
   const line = (color: Color) => [
     h
@@ -273,10 +401,11 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
 
   const { limit } = options;
   return h.column.style({ gap: 8, pt: 8 }).children(
-    h.div.style({ relative: true, h: options.height }).children(
+    h.div.style({ relative: true, h: options.height, mt: flagged.room }).children(
       ...gridlines(h, theme, scale, options.format),
       h.div.style({ ...plot, flex: true }).children(bars),
       ...(options.line === undefined ? [] : line(options.line)),
+      flagged.marks.length > 0 && h.div.style(plot).children(...flagged.marks),
       limit &&
         h
           .el("dashes")
@@ -311,9 +440,17 @@ export const timeline = (
   h: H,
   theme: Theme,
   points: ReadonlyArray<Point>,
-  options: { readonly name: string; readonly color: Color; readonly pace: Pace },
+  options: {
+    readonly name: string;
+    readonly color: Color;
+    readonly pace: Pace;
+    readonly unit?: Unit;
+    readonly marks?: ReadonlyMap<string, Callout>;
+  },
 ) => {
-  const { color, name, pace } = options;
+  const { color, marks: happened, name, pace, unit } = options;
+  const [shown, short] =
+    unit === "share" ? [(value: number) => `${number(value, 1)}%`, whole] : [euro, euroRounded];
   const values = points.map((point) => point.value);
   const scale = ticks(Math.max(0, ...values), Math.min(0, ...values));
   const low = scale[0] ?? 0;
@@ -330,23 +467,36 @@ export const timeline = (
 
   const columnOf = ({ count, months, slip, value }: Point) => {
     const title = monthTitle(slip);
+    const note = happened?.get(slip.key)?.note;
     const details: ReadonlyArray<Detail> = [
-      { name: pace === "total" ? `${name} fin qui` : name, value: euro(value), color },
+      { name: pace === "total" ? `${name} fin qui` : name, value: shown(value), color },
       ...(pace === "month"
         ? []
         : [
-            { name: "In media al mese", value: euro(value / months) },
+            // A share is one already.
+            ...(unit === "share"
+              ? []
+              : [{ name: "In media al mese", value: euro(value / months) }]),
             { name: "Buste paga", value: String(count) },
           ]),
     ];
     return h.div
       .key(slip.key)
-      .label(spoken(title, details))
+      .label(`${spoken(title, details)}${note === undefined ? "" : `\n${note}`}`)
       .on("click", Message.ChoseMonth({ key: slip.key }))
       .hover({ bg: theme.hover })
       .style({ flex_1: true, h_full: true, min_w: 0, relative: true, cursor: "pointer" })
-      .children(hint(h, title, details));
+      .children(hint(h, title, details, note));
   };
+  const flagged = flags(
+    h,
+    theme,
+    points.flatMap(({ slip, value }, i) => {
+      const { label = null } = happened?.get(slip.key) ?? {};
+      return label === null ? [] : [{ at: i, bottom: percent(up(value)), key: slip.key, label }];
+    }),
+    points.length,
+  );
 
   const marks = points.flatMap(({ slip, value }, i) => {
     if (!labelled(i)) return [];
@@ -378,7 +528,7 @@ export const timeline = (
           font_semibold: true,
           whitespace_nowrap: true,
         })
-        .children(euroRounded(value)),
+        .children(unit === "share" ? shown(value) : short(value)),
     ];
   });
 
@@ -408,9 +558,9 @@ export const timeline = (
     .style({ gap: 8, pt: 8 })
     .children(
       h.div
-        .style({ relative: true, h: 280 })
+        .style({ relative: true, h: 280, mt: flagged.room })
         .children(
-          ...gridlines(h, theme, scale, euroRounded),
+          ...gridlines(h, theme, scale, short),
           h.div.style({ ...plot, flex: true }).children(points.map(columnOf)),
           h
             .el("area")
@@ -418,7 +568,7 @@ export const timeline = (
             .prop("base", up(0))
             .prop("color", color)
             .prop("style", plot),
-          h.div.style(plot).children(...marks),
+          h.div.style(plot).children(...marks, ...flagged.marks),
         ),
       h.div.style({ flex: true, pl: AXIS, text_size: 11, line_height: "15px" }).children(names),
     );
@@ -486,15 +636,34 @@ export const groupDot = (h: H, theme: Theme, category: string) => {
     : swatch(h, color);
 };
 
-/** The net and every deduction, stacked per month. */
+/** `71%` */
+const whole = (value: number) => `${number(value, 0)}%`;
+
+/** Everything a payslip's column is made of: the net and what is taken. */
+export const wholeOf = (slip: Payslip) =>
+  sum([Math.max(0, netOf(slip)), ...STACK.map((part) => takenBy(slip, part))]);
+
+/** Amounts as shares of what the payslips are made of, in percent: each month's, or of
+ * everything so far. */
+export const inShares = (points: ReadonlyArray<Point>, pace: Pace): ReadonlyArray<Point> => {
+  let sofar = 0;
+  return points.map((point) => {
+    sofar = pace === "total" ? sum([sofar, wholeOf(point.slip)]) : wholeOf(point.slip);
+    return { ...point, value: sofar > 0 ? round((point.value / sofar) * 100) : 0 };
+  });
+};
+
+/** The net and every deduction, stacked per month: in euros, or as shares of the month. */
 export const monthly = (
   h: H,
   theme: Theme,
   payslips: ReadonlyArray<Payslip>,
   selected: string | null,
   choose?: (key: string) => Message,
+  more: { readonly unit?: Unit; readonly marks?: ReadonlyMap<string, Callout> } = {},
 ) => {
   const stack = stackOf(payslips);
+  const shares = more.unit === "share";
   const months = payslips.map((slip): Column => {
     const net = netOf(slip);
     const taken = stack
@@ -503,22 +672,28 @@ export const monthly = (
         value: takenBy(slip, part),
       }))
       .filter((part) => part.value > 0);
+    const all = wholeOf(slip);
+    const share = (value: number) => (all > 0 ? (value / all) * 100 : 0);
+    const drawn = (value: number) => (shares ? share(value) : value);
+    const written = (value: number) =>
+      shares ? `${number(share(value), 1)}% · ${euro(value)}` : euro(value);
+    const mark = more.marks?.get(slip.key);
     return {
       slip,
       parts: [
         {
-          value: net,
+          value: drawn(net),
           color: theme.net,
           // More columns are too narrow for a number, which would be cut short.
-          ...(payslips.length <= 12 && { text: number(net, 0) }),
+          ...(payslips.length <= 12 && { text: shares ? whole(share(net)) : number(net, 0) }),
         },
-        ...taken.map((part) => ({ value: part.value, color: theme[part.color] })),
+        ...taken.map((part) => ({ value: drawn(part.value), color: theme[part.color] })),
       ],
       details: [
-        { name: "Netto", value: euro(net), color: theme.net },
+        { name: "Netto", value: written(net), color: theme.net },
         ...taken.map((part) => ({
           name: part.name,
-          value: euro(part.value),
+          value: written(part.value),
           color: theme[part.color],
         })),
         {
@@ -527,6 +702,7 @@ export const monthly = (
           strong: true,
         },
       ],
+      ...(mark !== undefined && { mark }),
     };
   });
   const legend = [{ name: "Netto", color: "net" as const }, ...stack].map(({ color, name }) =>
@@ -538,7 +714,9 @@ export const monthly = (
       .children(legend),
     columns(h, theme, months, {
       height: 280,
-      format: euroRounded,
+      format: shares ? whole : euroRounded,
+      // Every column is all of its month.
+      ...(shares && { top: 100 }),
       selected,
       ...(choose && { choose }),
     }),

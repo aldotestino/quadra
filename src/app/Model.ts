@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Measure, Pace } from "../domain/Analysis.ts";
+import { Measure, Pace, Unit } from "../domain/Analysis.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -138,6 +138,7 @@ export const Model = Schema.Struct({
   /** What the overview's chart follows, and how. Null is everything, stacked. */
   measure: Schema.NullOr(Measure),
   pace: Pace,
+  unit: Unit,
   /** The year whose totals are split by employer. Null puts the years side by side. */
   splitYear: Schema.NullOr(Schema.Number),
   /** What the forecast assumes, as typed. Null follows the payslips. */
@@ -217,6 +218,7 @@ export const initial: Model = {
   span: "all",
   measure: null,
   pace: "month",
+  unit: "euro",
   splitYear: null,
   plan: NO_PLAN,
   allLines: false,
@@ -299,6 +301,7 @@ export const Message = UiSchema.TaggedEnum({
   ChoseSpan: { span: Schema.String },
   ChoseMeasure: { measure: Schema.NullOr(Measure) },
   ChosePace: { pace: Pace },
+  ChoseUnit: { unit: Unit },
   SplitYear: { year: Schema.NullOr(Schema.Number) },
   ChoseCountry: { country: Country },
   EditedSalary: { text: Schema.String },

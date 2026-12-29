@@ -10,8 +10,12 @@ import { monthKey, monthsIn, type Payslip, sameEmployer, sum } from "./Payslip.t
 /** Something that happened, in words, and the payslip that says so. */
 export interface Moment {
   readonly slip: Payslip;
+  readonly kind: "ended" | "started" | "salary" | "raise" | "fund";
+  /** A few words for a chart. Null when the chart wouldn't show a change there. */
+  readonly title: string | null;
   readonly text: string;
 }
+type News = Omit<Moment, "slip">;
 
 export interface Totals {
   readonly net: number;
@@ -56,16 +60,17 @@ const called = (slip: Payslip) => slip.employer?.name ?? null;
 const sentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 
 /** What a payslip says that the ones before it didn't. */
-const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<string> => {
+const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<News> => {
   const own = earlier.filter((other) => sameEmployer(other, slip));
   const previous = earlier.at(-1);
   const name = called(slip);
-  const texts: Array<string> = [];
+  const news: Array<News> = [];
 
   if (slip.ended) {
     const tfr = total(slip, "tfr");
     const paid = tfr > 0 ? ` L'ultima busta paga ha liquidato ${euro(tfr)} lordi di TFR.` : "";
-    texts.push(`${sentence(`È finito il lavoro${name === null ? "" : ` con ${name}`}`)}${paid}`);
+    const text = `${sentence(`È finito il lavoro${name === null ? "" : ` con ${name}`}`)}${paid}`;
+    news.push({ kind: "ended", title: "Fine lavoro", text });
   }
 
   const { fund, ral } = slip;
@@ -81,18 +86,31 @@ const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<s
         };
   // The first payslip of all doesn't say when its job began.
   if (own.length === 0 && previous !== undefined) {
-    const abroad = previous.country === slip.country ? "" : `, in ${COUNTRIES[slip.country].name}`;
+    const there = previous.country === slip.country ? null : COUNTRIES[slip.country].name;
+    const abroad = there === null ? "" : `, in ${there}`;
     const job =
       name === null ? "Hai iniziato un nuovo lavoro" : `Hai iniziato a lavorare per ${name}`;
     const salary = first === undefined ? "" : `, con una RAL di ${first.ral}: ${first.was}`;
-    texts.push(sentence(`${job}${abroad}${salary}`));
+    news.push({
+      kind: "started",
+      title: there === null ? "Nuovo lavoro" : `Nuovo lavoro in ${there}`,
+      text: sentence(`${job}${abroad}${salary}`),
+    });
   } else if (first !== undefined) {
     // A month that isn't whole may not tell the salary, so it comes later.
     const here = name === null ? "Nel nuovo lavoro la" : `Con ${name} la`;
-    texts.push(`${here} RAL è di ${first.ral}: ${first.was}.`);
+    news.push({
+      kind: "salary",
+      title: null,
+      text: `${here} RAL è di ${first.ral}: ${first.was}.`,
+    });
   }
   if (ral !== null && last !== null && Math.abs(ral - last) >= last * RAISE) {
-    texts.push(`La RAL è passata da ${euroRounded(last)} a ${euroRounded(ral)}.`);
+    news.push({
+      kind: "raise",
+      title: ral > last ? "Aumento" : "RAL più bassa",
+      text: `La RAL è passata da ${euroRounded(last)} a ${euroRounded(ral)}.`,
+    });
   }
 
   if (fund !== null && previous !== undefined) {
@@ -100,14 +118,26 @@ const newsIn = (slip: Payslip, earlier: ReadonlyArray<Payslip>): ReadonlyArray<s
     const funded = (own.length > 0 ? own : earlier).filter((other) => other.fund !== null);
     const rate = own.findLast((other) => other.fund?.rate != null)?.fund?.rate ?? null;
     if (funded.length === 0) {
-      texts.push(sentence(`Sono iniziati i versamenti ${toFund(fund.name)}`));
+      news.push({
+        kind: "fund",
+        title: "Fondo pensione",
+        text: sentence(`Sono iniziati i versamenti ${toFund(fund.name)}`),
+      });
     } else if (fund.rate !== null && rate !== null && fund.rate !== rate) {
       const shares = fromTo(percent(rate), percent(fund.rate));
-      texts.push(`La tua quota ${toFund(fund.name)} è passata ${shares}.`);
+      news.push({
+        kind: "fund",
+        title: "Quota al fondo",
+        text: `La tua quota ${toFund(fund.name)} è passata ${shares}.`,
+      });
     }
   }
-  return texts;
+  return news;
 };
+
+/** What happened in these payslips, in their order. */
+export const moments = (all: ReadonlyArray<Payslip>): ReadonlyArray<Moment> =>
+  all.flatMap((slip, i) => newsIn(slip, all.slice(0, i)).map((news) => ({ slip, ...news })));
 
 const rangeOf = (payslips: ReadonlyArray<Payslip>): Recap["range"] => {
   const months = [...new Set(payslips.map(monthKey))].flatMap((key): ReadonlyArray<MonthNet> => {
@@ -147,8 +177,6 @@ export const recap = (all: ReadonlyArray<Payslip>, year: number): Recap | undefi
     ...totalsOf(payslips),
     before: monthsIn(same) === months.size ? totalsOf(same) : undefined,
     range: rangeOf(payslips),
-    moments: all.flatMap((slip, i) =>
-      slip.year === year ? newsIn(slip, all.slice(0, i)).map((text) => ({ slip, text })) : [],
-    ),
+    moments: moments(all).filter(({ slip }) => slip.year === year),
   };
 };
