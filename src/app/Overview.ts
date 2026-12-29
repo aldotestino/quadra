@@ -16,7 +16,7 @@ import {
   yearsOf,
 } from "../domain/Analysis.ts";
 import { COUNTRIES, wordsOf } from "../domain/Countries.ts";
-import { upcoming } from "../domain/Forecast.ts";
+import { nextChange, upcoming } from "../domain/Forecast.ts";
 import {
   euro,
   euroRounded,
@@ -24,14 +24,13 @@ import {
   hours,
   monthName,
   monthOnly,
-  MONTHS,
   months,
   number,
   percent,
 } from "../domain/Format.ts";
 import { fundOf, fundTitle, toFund } from "../domain/Funds.ts";
 import { monthKey, monthsIn, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
-import { moments, type Recap, recap } from "../domain/Recap.ts";
+import { moments, recap, yearSoFar } from "../domain/Recap.ts";
 import { type Callout, columns, inShares, monthly, timeline } from "./Charts.ts";
 import { checks } from "./Checks.ts";
 import { Message, type Model } from "./Model.ts";
@@ -62,42 +61,6 @@ const latestOf = (h: H, theme: Theme, title: string, note: string, value: string
           h.div.style({ ...small, text_color: theme.muted }).children(detail),
         ),
     );
-
-/** How a year so far compares with the one before, or with the same months of it while
- * the year isn't over: `+1.200,00 € su gen–nov 2025`. Without them, how long the year has
- * been. It has to fit under a figure, so it's short. */
-export const yearSoFar = ({ before: last, months: count, net, payslips, year }: Recap) => {
-  if (last === undefined) return { note: `in ${months(count)}`, effect: 0 };
-  const effect = round(net - last.net);
-  const latest = Math.max(...payslips.map((slip) => slip.month));
-  const short = (month: number) => (MONTHS[month - 1] ?? "").slice(0, 3);
-  const than =
-    count === 12
-      ? `sul ${year - 1}`
-      : count === 1
-        ? `su ${MONTHS[latest - 1]} ${year - 1}`
-        : // Every month from January, as in a year that is going on.
-          latest === count
-          ? `su ${short(1)}–${short(latest)} ${year - 1}`
-          : `su ${count} mesi del ${year - 1}`;
-  return { note: `${euroSigned(effect)} ${than}`, effect };
-};
-
-/** How the payslip that should come next differs from the latest. A forecast is to the
- * euro, so the difference is too, and less than a euro is none. */
-export const nextChange = (next: Payslip, latest: Payslip) => {
-  // To the cent before it is weighed: 75 cents aren't a euro more, and a euro is one even
-  // when the subtraction leaves 0,9999….
-  const by = round(netOf(next) - netOf(latest));
-  const effect = Math.abs(by) < 1 ? 0 : Math.round(by);
-  // Without the employer that tells a month's payslips apart: the latest is beside it.
-  const month = monthOnly({ year: latest.year, month: latest.month });
-  const note =
-    effect === 0
-      ? `come ${month.startsWith("a") ? "ad" : "a"} ${month}`
-      : `${effect > 0 ? "+" : ""}${euroRounded(effect)} su ${month}`;
-  return { note, effect };
-};
 
 /** As wide as a figure's note gets. Narrower than this, a figure goes to the next row. */
 const WIDE = 200;

@@ -2,7 +2,8 @@ import { netOf } from "./Analysis.ts";
 import { forecastItaly, type ItalianProfile, italianProfile } from "./ForecastItaly.ts";
 import { forecastSpain, type SpanishProfile, spanishProfile } from "./ForecastSpain.ts";
 import type { After, Expected } from "./Expected.ts";
-import { type Country, type Payslip, salaried, sum } from "./Payslip.ts";
+import { euroRounded, monthOnly } from "./Format.ts";
+import { type Country, type Payslip, round, salaried, sum } from "./Payslip.ts";
 
 // What the next payslips should say, worked out the way each country's payroll does it.
 
@@ -89,6 +90,22 @@ export const forecast = (
 export const upcoming = (payslips: ReadonlyArray<Payslip>): Expected | undefined => {
   const own = profileOf(payslips);
   return own === undefined || payslips.at(-1)?.ended ? undefined : forecast(payslips, own)[0];
+};
+
+/** How the payslip that should come next differs from the latest. A forecast is to the
+ * euro, so the difference is too, and less than a euro is none. */
+export const nextChange = (next: Payslip, latest: Payslip) => {
+  // To the cent before it is weighed: 75 cents aren't a euro more, and a euro is one even
+  // when the subtraction leaves 0,9999….
+  const by = round(netOf(next) - netOf(latest));
+  const effect = Math.abs(by) < 1 ? 0 : Math.round(by);
+  // Without the employer that tells a month's payslips apart: the latest is beside it.
+  const month = monthOnly({ year: latest.year, month: latest.month });
+  const note =
+    effect === 0
+      ? `come ${month.startsWith("a") ? "ad" : "a"} ${month}`
+      : `${effect > 0 ? "+" : ""}${euroRounded(effect)} su ${month}`;
+  return { note, effect };
 };
 
 export const costTotal = (months: ReadonlyArray<Expected>) => sum(months.map(({ cost }) => cost));

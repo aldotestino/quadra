@@ -1,0 +1,108 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "buste-paga",
+  "private": true,
+  "description": "Le buste paga lette dall'app Buste Paga: cercarle, aggiungerle e vedere come cambia il netto.",
+  "categories": [
+    "Finance"
+  ],
+  "license": "MIT",
+  "author": "aldotestino",
+  "type": "module",
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@raycast/api": "2.18.1",
+    "@raycast/utils": "2.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "typescript": "7.1.0-beta"
+  },
+  "icon": "icon.png",
+  "commands": [
+    {
+      "name": "payslips",
+      "title": "Cerca buste paga",
+      "subtitle": "Buste Paga",
+      "description": "Ogni busta paga con le sue voci, e perché il netto è cambiato",
+      "mode": "view",
+      "keywords": [
+        "stipendio",
+        "netto",
+        "cedolino",
+        "payslip"
+      ]
+    },
+    {
+      "name": "lines",
+      "title": "Cerca voci",
+      "subtitle": "Buste Paga",
+      "description": "Una voce in tutte le buste paga: quanto fa in tutto, e mese per mese",
+      "mode": "view",
+      "keywords": [
+        "irpef",
+        "contributi",
+        "cedolino",
+        "payslip"
+      ]
+    },
+    {
+      "name": "add",
+      "title": "Aggiungi buste paga",
+      "subtitle": "Buste Paga",
+      "description": "Aggiunge i PDF selezionati nel Finder, o quelli che scegli",
+      "mode": "view",
+      "keywords": [
+        "cedolino",
+        "importa",
+        "pdf",
+        "payslip"
+      ]
+    },
+    {
+      "name": "sync",
+      "title": "Sincronizza con Deel",
+      "subtitle": "Buste Paga",
+      "description": "Scarica da Deel le buste paga che non hai ancora",
+      "mode": "view",
+      "keywords": [
+        "importa",
+        "scarica",
+        "payslip"
+      ]
+    },
+    {
+      "name": "menu-bar",
+      "title": "Buste Paga nella barra dei menu",
+      "subtitle": "Buste Paga",
+      "description": "Un'icona nella barra dei menu, con gli importi solo dentro al menu",
+      "mode": "menu-bar"
+    }
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "preferences": [
+    {
+      "name": "command",
+      "title": "Comando buste-paga",
+      "description": "Dov'è il comando buste-paga. È dentro l'app.",
+      "type": "textfield",
+      "required": false,
+      "default": "/Applications/Buste Paga.app/Contents/MacOS/buste-paga"
+    }
+  ],
+  "title": "Buste Paga",
+  "widgets": [
+    {
+      "name": "overview",
+      "title": "Buste Paga",
+      "description": "Il netto dell'ultima busta paga, quello dell'anno e quello previsto"
+    }
+  ]
+}

@@ -11,9 +11,19 @@ import {
   type YearTotals,
 } from "../domain/Analysis.ts";
 import { COUNTRIES } from "../domain/Countries.ts";
-import { euro, euroSigned, hours, months, monthTitle, percent } from "../domain/Format.ts";
+import {
+  euro,
+  euroRounded,
+  euroSigned,
+  hours,
+  months,
+  monthTitle,
+  percent,
+} from "../domain/Format.ts";
 import { fundOf, fundTitle, sameName, toFund } from "../domain/Funds.ts";
-import { Country, Fund, type Payslip } from "../domain/Payslip.ts";
+import { find } from "../domain/Lines.ts";
+import type { Overview } from "../domain/News.ts";
+import { Category, Country, Fund, type Payslip, sum } from "../domain/Payslip.ts";
 
 /** One payslip without its lines. */
 export const Summary = Schema.Struct({
@@ -43,6 +53,58 @@ export const summarize = (slip: Payslip): Summary => ({
   fund: slip.fund,
   reconciles: slip.reconciles,
 });
+
+/** The same with its PDF, for whoever opens it from the command line. */
+export const Listed = Schema.Struct({ ...Summary.fields, path: Schema.String });
+
+/** What happened to new PDFs. */
+export const Placed = Schema.Struct({
+  /** The payslips that weren't there, by month. */
+  added: Schema.Array(Schema.String),
+  replaced: Schema.Array(Schema.String),
+  /** The ones that already have a different PDF, which only `replace` changes. */
+  waiting: Schema.Array(Schema.String),
+  /** The same in words, in Italian, with the files that were left out. */
+  messages: Schema.Array(Schema.String),
+  /** What needs a look in the whole folder. */
+  problems: Schema.Array(Schema.String),
+});
+export type Placed = typeof Placed.Type;
+
+export const placed = ({ messages, problems }: Placed) =>
+  [...messages, ...problems.map((problem) => `⚠︎ ${problem}`)].join("\n");
+
+/** A line of the payslips, as "Voci" shows it. */
+export const Line = Schema.Struct({
+  label: Schema.String,
+  category: Category,
+  /** What the category is called, in Italian. */
+  kind: Schema.String,
+  codes: Schema.Array(Schema.String),
+  /** What it comes to in all the payslips. */
+  total: Schema.Number,
+  /** The payslips that have it, in order of time. */
+  payslips: Schema.Array(Schema.Struct({ month: Schema.String, amount: Schema.Number })),
+});
+export type Line = typeof Line.Type;
+
+/** The lines that a text finds, as "Voci" lists them. */
+export const linesFound = (payslips: ReadonlyArray<Payslip>, text: string): ReadonlyArray<Line> => {
+  const { kinds, listed } = find(payslips, text);
+  const names = new Map(kinds);
+  return listed.map(({ category, codes, entries, label, total }) => ({
+    label,
+    category,
+    kind: names.get(category) ?? category,
+    codes,
+    total,
+    // A payslip can have it more than once.
+    payslips: [...new Set(entries.map(({ slip }) => slip.key))].map((month) => ({
+      month,
+      amount: sum(entries.flatMap(({ amount, slip }) => (slip.key === month ? amount : []))),
+    })),
+  }));
+};
 
 /** Aligns columns: text to the left in the first one, to the right in the rest. */
 export const table = (rows: ReadonlyArray<ReadonlyArray<string>>) => {
@@ -75,6 +137,41 @@ export const list = (payslips: ReadonlyArray<Payslip>) =>
       maybe(slip.leave, hours),
     ]),
   ]);
+
+export const lines = (found: ReadonlyArray<Line>) =>
+  found.length === 0
+    ? "Nessuna voce con queste parole."
+    : table([
+        ["Voce", "Tipo", "Buste paga", "Prima", "Ultima", "Totale"],
+        ...found.map(({ kind, label, payslips, total }) => [
+          label,
+          kind,
+          String(payslips.length),
+          payslips[0]?.month ?? "–",
+          payslips.at(-1)?.month ?? "–",
+          euro(total),
+        ]),
+      ]);
+
+export const overview = ({ latest, next, problems, year }: Overview) =>
+  [
+    latest === null
+      ? "Nessuna busta paga."
+      : table([
+          [`Netto di ${latest.title.toLowerCase()}`, euro(latest.net), latest.note ?? ""],
+          ...(year === null ? [] : [[`Netto del ${year.year}`, euro(year.net), year.note]]),
+          ...(next === null
+            ? []
+            : [
+                [
+                  `Netto previsto per ${next.title.toLowerCase()}`,
+                  euroRounded(next.net),
+                  next.note,
+                ],
+              ]),
+        ]),
+    ...problems.map((problem) => `⚠︎ ${problem}`),
+  ].join("\n");
 
 export const details = (slip: Payslip) =>
   [

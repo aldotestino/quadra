@@ -139,6 +139,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       return {
         added: copies.map(keyOf),
         replaced: replace ? replacements.map(keyOf) : [],
+        waiting: replace ? [] : replacements.map(keyOf),
         messages: [
           ...copies.map((copy) => `${describe(copy)} aggiunta come ${copy.name}.`),
           ...replacements.map((copy) =>

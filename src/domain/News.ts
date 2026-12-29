@@ -1,11 +1,66 @@
 import { Schema } from "effect";
-import { before, lastMonths, netOf } from "./Analysis.ts";
-import { euro, euroSigned, monthName, monthOnly, monthTitle } from "./Format.ts";
-import { Country, monthKey, type Payslip } from "./Payslip.ts";
+import { before, lastMonths, type Library, netOf, rowsOf } from "./Analysis.ts";
+import { nextChange, upcoming } from "./Forecast.ts";
+import { euro, euroRounded, euroSigned, monthName, monthOnly, monthTitle } from "./Format.ts";
+import { Country, monthKey, type Payslip, round } from "./Payslip.ts";
+import { recap, yearSoFar } from "./Recap.ts";
 
-// What the app says outside its window, in Italian: the widget and the notifications.
+// What the app says outside its window, in Italian: the widgets, the notifications, and the
+// figures that the command line and Raycast give.
 
-/** What the widget shows. `native/widget/Widget.swift` reads it. */
+/** The first card of "Panoramica". Amounts are euros. */
+export const Overview = Schema.Struct({
+  latest: Schema.NullOr(
+    Schema.Struct({
+      /** Its key, such as `2026-12`. */
+      month: Schema.String,
+      title: Schema.String,
+      net: Schema.Number,
+      /** Against the payslip before. Null for the first one. */
+      change: Schema.NullOr(Schema.Number),
+      note: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** The latest payslip's year. */
+  year: Schema.NullOr(
+    Schema.Struct({
+      year: Schema.Number,
+      months: Schema.Number,
+      net: Schema.Number,
+      /** Against the same months of the year before. Null when it doesn't have them all. */
+      change: Schema.NullOr(Schema.Number),
+      note: Schema.String,
+    }),
+  ),
+  /** The payslip that should come next, as the forecast works it out. */
+  next: Schema.NullOr(
+    Schema.Struct({
+      /** `2027-01` */
+      month: Schema.String,
+      title: Schema.String,
+      net: Schema.Number,
+      /** Against the latest payslip, to the euro. */
+      change: Schema.Number,
+      note: Schema.String,
+    }),
+  ),
+  /** How many lines "Da controllare" has. */
+  toCheck: Schema.Number,
+  /** What needs a look. PDFs left out for the same reason share a line in the app, not here. */
+  problems: Schema.Array(Schema.String),
+});
+export type Overview = typeof Overview.Type;
+
+/** A figure of the widgets: what it is, how much, and how it compares. */
+const Figure = Schema.Struct({
+  title: Schema.String,
+  net: Schema.String,
+  note: Schema.String,
+  /** Null when there's nothing to compare it with, or no difference. */
+  up: Schema.NullOr(Schema.Boolean),
+});
+
+/** What the widgets show. `native/widget/Widget.swift` reads it. */
 export const Glance = Schema.Struct({
   /** `Dicembre 2026` */
   month: Schema.String,
@@ -13,6 +68,8 @@ export const Glance = Schema.Struct({
   change: Schema.NullOr(Schema.Struct({ text: Schema.String, up: Schema.Boolean })),
   /** The net of each of the last months, oldest first. */
   bars: Schema.Array(Schema.Struct({ month: Schema.String, net: Schema.Number })),
+  year: Schema.NullOr(Figure),
+  next: Schema.NullOr(Figure),
 });
 export type Glance = typeof Glance.Type;
 
@@ -62,26 +119,86 @@ export type News = typeof News.Type;
 const changeOf = (payslips: ReadonlyArray<Payslip>, slip: Payslip) => {
   const last = before(payslips, slip);
   if (last === undefined) return null;
-  const by = netOf(slip) - netOf(last);
-  return Math.abs(by) < 0.005
-    ? { text: `Come a ${monthOnly(last)}`, up: true }
-    : { text: `${euroSigned(by)} su ${monthOnly(last)}`, up: by > 0 };
+  const by = round(netOf(slip) - netOf(last));
+  return by === 0
+    ? { by, text: `Come a ${monthOnly(last)}` }
+    : { by, text: `${euroSigned(by)} su ${monthOnly(last)}` };
 };
 
-/** The latest payslip, or null when there are none. */
-export const glance = (payslips: ReadonlyArray<Payslip>): Glance | null => {
+/** The latest payslip, its year so far and the one that should come next. */
+export const overview = ({
+  checks,
+  payslips,
+  problems,
+}: Pick<Library, "checks" | "payslips" | "problems">): Overview => {
+  const attention = { toCheck: rowsOf(checks).length, problems };
   const slip = payslips.at(-1);
-  if (slip === undefined) return null;
+  if (slip === undefined) return { latest: null, year: null, next: null, ...attention };
+  const change = changeOf(payslips, slip);
+  const year = recap(payslips, slip.year);
+  const sofar = year && yearSoFar(year);
+  const next = upcoming(payslips);
+  const step = next && nextChange(next, slip);
+  return {
+    latest: {
+      month: slip.key,
+      title: monthTitle(slip),
+      net: netOf(slip),
+      change: change?.by ?? null,
+      note: change?.text ?? null,
+    },
+    year:
+      year === undefined || sofar === undefined
+        ? null
+        : {
+            year: year.year,
+            months: year.months,
+            net: year.net,
+            change: year.before === undefined ? null : sofar.effect,
+            note: sofar.note,
+          },
+    next:
+      next === undefined || step === undefined
+        ? null
+        : {
+            month: monthKey(next),
+            title: monthTitle(next),
+            net: netOf(next),
+            change: step.effect,
+            note: step.note,
+          },
+    ...attention,
+  };
+};
+
+const upOf = (change: number | null) => (change === null || change === 0 ? null : change > 0);
+
+/** What the widgets show, or null when there are no payslips. */
+export const glance = (payslips: ReadonlyArray<Payslip>): Glance | null => {
+  const { latest, next, year } = overview({ payslips, checks: [], problems: [] });
+  if (latest === null) return null;
   // A month with more payslips is one bar.
   const nets = new Map<string, number>();
   for (const known of lastMonths(payslips, 12)) {
     nets.set(monthKey(known), (nets.get(monthKey(known)) ?? 0) + netOf(known));
   }
   return {
-    month: monthTitle(slip),
-    net: euro(netOf(slip)),
-    change: changeOf(payslips, slip),
+    month: latest.title,
+    net: euro(latest.net),
+    change: latest.note === null ? null : { text: latest.note, up: (latest.change ?? 0) >= 0 },
     bars: [...nets].map(([month, net]) => ({ month, net })),
+    year: year && {
+      title: `Netto del ${year.year}`,
+      net: euro(year.net),
+      note: year.note,
+      up: upOf(year.change),
+    },
+    next: next && {
+      title: `Previsto: ${next.title.toLowerCase()}`,
+      net: euroRounded(next.net),
+      note: next.note,
+      up: upOf(next.change),
+    },
   };
 };
 
