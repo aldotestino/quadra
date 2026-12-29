@@ -117,8 +117,10 @@ const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Colors]> = [
   ["tax730", "730", "tax730"],
 ];
 
-/** Everything in the chart, before the parts it is made of. */
-const WHOLE = "Totale";
+/** Everything in the chart, before the parts it is made of. It says what it adds up, and
+ * isn't "Totale": a column's own total, on hover, is another sum. There a tax that gives
+ * money back is money that came in, and here it is less tax. */
+const WHOLE = "Netto e trattenute";
 
 const PACES: ReadonlyArray<readonly [Pace, string]> = [
   ["month", "Mese per mese"],
@@ -180,9 +182,9 @@ export const money = (h: H, theme: Theme, model: Model) => {
   });
   const chosen = shown.find(({ measure }) => measure === model.measure);
   const fund = -sum(payslips.map((slip) => total(slip, "fund")));
-  // What the chart stacks, and so what the amounts beside it add up to: the net and all
-  // that is taken from it. It is more than the gross pay when bonuses, refunds or TFR came
-  // with it, which is why it isn't called that.
+  // What the amounts beside it add up to: the net and all that is taken from it. It is
+  // more than the gross pay when bonuses, refunds or TFR came with it, which is why it
+  // isn't called that.
   const whole = sum([
     ...shown.flatMap(({ all, measure }) => (measure === "taxes" ? [] : [all])),
     Math.max(0, fund),

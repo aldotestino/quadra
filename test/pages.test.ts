@@ -54,7 +54,7 @@ describe("the amounts over the overview's chart", () => {
 
   test("start with what the others add up to", () => {
     expect(amounts(loaded)).toEqual({
-      Totale: 2000,
+      "Netto e trattenute": 2000,
       Netto: 1600,
       IRPEF: 400,
       "Tasse in tutto": 400,
@@ -67,7 +67,7 @@ describe("the amounts over the overview's chart", () => {
       ["social", -90],
       ["fund", -40],
     );
-    const { Totale: whole, "Tasse in tutto": taxes, ...parts } = amounts(richer);
+    const { "Netto e trattenute": whole, "Tasse in tutto": taxes, ...parts } = amounts(richer);
     expect(parts).toEqual({ Netto: 1850.5, Contributi: 90, IRPEF: 400 });
     // The pension fund is among them, and isn't a button: it is savings, not a tax to follow.
     const said = saysOf(richer);
@@ -79,15 +79,20 @@ describe("the amounts over the overview's chart", () => {
   });
 
   test("count a tax that gives money back as less tax", () => {
-    // A 730 refund of 50 €: the net has it, and the total doesn't count it twice.
-    const refunded = amounts(withMore(["tax730", 50]));
-    expect(refunded).toEqual({
-      Totale: 2000,
+    // A 730 refund of 50 €: the net has it, and it isn't counted twice.
+    const refunded = withMore(["tax730", 50]);
+    expect(amounts(refunded)).toEqual({
+      "Netto e trattenute": 2000,
       Netto: 1650,
       IRPEF: 400,
       "730": -50,
       "Tasse in tutto": 350,
     });
+    // A column of the chart is another sum, which it calls "Totale": the refund is money
+    // that came in, so February is 850 € of net and 200 € of tax. The two don't share a name.
+    const columns = labelsOf(refunded).flatMap((label) => /Totale: (.+)$/.exec(label)?.[1] ?? []);
+    expect(columns).toEqual(["1.000,00 €", "1.050,00 €"]);
+    expect(Object.keys(amounts(refunded))).not.toContain("Totale");
   });
 });
 
