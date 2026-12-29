@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { App } from "../src/app/App.ts";
 import { initial, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { read } from "../src/domain/Analysis.ts";
@@ -7,6 +6,7 @@ import { linesFound } from "../src/cli/Output.ts";
 import { byMonth, kindsOf, linesOf } from "../src/domain/Lines.ts";
 import { folded, search } from "../src/domain/Search.ts";
 import type { Category, Item, Payslip } from "../src/domain/Payslip.ts";
+import { listOf } from "./drawn.ts";
 import { simple } from "./fixtures.ts";
 
 const [base] = read([simple("Gennaio 2026")], []).payslips as [Payslip];
@@ -271,37 +271,25 @@ describe("the page of the lines", () => {
   });
 
   test("tells the list which row to bring into sight, as the told line changes", () => {
-    /** The list as the window draws it: what it is asked to show, and that row's texts. */
-    const drawn = (from: Model) => {
-      const nodes: Array<Record<string, unknown>> = [];
-      const walk = (value: unknown): void => {
-        if (typeof value !== "object" || value === null) return;
-        if ("tag" in value && value.tag === "scroller")
-          nodes.push(value as Record<string, unknown>);
-        for (const inside of Object.values(value)) walk(inside);
-      };
-      walk((App.view as (model: Model, props: object) => unknown)({ ...from, dark: false }, {}));
-      const [list] = nodes;
-      if (list === undefined) throw new Error("no list");
-      const { shown } = list.props as { shown: { index: number; key: string } | null };
-      const children = list.children as ReadonlyArray<unknown>;
-      const row = shown === null ? undefined : JSON.stringify(children[shown.index]);
-      return { shown, rows: children.length, row };
-    };
+    const drawn = (from: Model) => listOf(from, "voci-di-tutte");
     const first = drawn(model);
     expect(first).toMatchObject({
-      shown: { index: 1, key: "pay:retribuzione ordinaria" },
+      shown: { index: 1, key: ["pay:retribuzione ordinaria", ""] },
       // Seven lines, under the names of their six kinds.
       rows: 13,
     });
     expect(first.row).toContain("Retribuzione Ordinaria");
     // The arrow down: past the next kind's name, to its first line.
     const second = drawn(State.stepMonth(model, -1));
-    expect(second.shown).toEqual({ index: 3, key: "expenses:indennita di trasferta" });
+    expect(second.shown).toEqual({ index: 3, key: ["expenses:indennita di trasferta", ""] });
     expect(second.row).toContain("Indennità di trasferta");
     // A search moves the told line to another place in a shorter list.
     const searched = drawn(typed("contributi", "social:fis d.lgs.148/2015"));
-    expect(searched).toMatchObject({ shown: { index: 2 }, rows: 3 });
+    // The line is the same, and what is typed makes it worth going to again.
+    expect(searched).toMatchObject({
+      shown: { index: 2, key: ["social:fis d.lgs.148/2015", "contributi"] },
+      rows: 3,
+    });
     expect(searched.row).toContain("FIS D.Lgs.148/2015");
     expect(drawn(typed("niente"))).toMatchObject({ shown: null, rows: 0 });
   });

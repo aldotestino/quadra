@@ -119,7 +119,10 @@ many payslips, the first and the last time, and its amount month by month. A cli
 month, or on a payslip under it, opens that payslip's PDF on the line.
 
 `↑` and `↓` go through the list, which scrolls to keep the chosen line in sight
-(`native/src/scroller.rs`). So does a search that leaves the line in another place.
+(`native/src/scroller.rs`). So does a search that leaves the line in another place. The
+sidebar does the same for the month that is on screen, and the lines beside a PDF for the
+one that a payslip is opened on. A list only moves when what is chosen changes: opening or closing a
+year in the sidebar leaves it where it is.
 
 "Esporta CSV…" saves every line of every payslip for a spreadsheet, whatever the field
 leaves in the list. It's the file that `buste-paga export --out` writes.
