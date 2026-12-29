@@ -53,6 +53,22 @@ test("copies a dropped payslip, and asks before replacing one", () => {
   expect(State.finished(confirmed, 2, null).actions).toHaveLength(1);
 });
 
+test("exports every line, whatever the search leaves, one dialog at a time", () => {
+  const model = load(initial, autumn);
+  const asked = State.exportLines({ ...model, lines: { search: "irpef", chosen: null } });
+  expect(asked.actions).toHaveLength(1);
+  const { id = 0, name, text, type } = asked.actions[0] ?? {};
+  expect({ name, type }).toEqual({ name: "buste-paga.csv", type: "export" });
+  // The names of the columns, then two lines for each payslip.
+  expect(text?.trim().split("\n")).toHaveLength(7);
+  expect(text).toStartWith("\uFEFFAnno;Mese;");
+  expect(text).toContain("Retribuzione Ordinaria");
+
+  expect(State.exportLines(asked)).toBe(asked);
+  // Saved or not, it can ask again.
+  expect(State.exportLines(State.finished(asked, id, null)).actions).toHaveLength(1);
+});
+
 test("hides what there is to check, until something else needs a look", () => {
   const bill = (file: string): Document => ({
     ...simple("Marzo 2027", file, file),

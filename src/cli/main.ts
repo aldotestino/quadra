@@ -5,7 +5,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
-import { csv, lineRows, payslipRows } from "../domain/Export.ts";
+import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
 import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
@@ -105,9 +105,6 @@ const fund = Command.make(
   Command.withAlias("fonte"),
 );
 
-/** Excel only reads accents in a file that starts with this mark. */
-const MARK = "\uFEFF";
-
 const exported = Command.make(
   "export",
   {
@@ -131,12 +128,11 @@ const exported = Command.make(
     const service = yield* Payslips;
     const { payslips, problems } = yield* service.those(year);
     const table = summary ? payslipRows(payslips) : lineRows(payslips);
-    const text = csv(table, english);
     if (Option.isSome(out)) {
-      const file = yield* service.write(out.value, `${MARK}${text}\n`);
+      const file = yield* service.write(out.value, csvFile(table, english));
       yield* Console.log(`${table.length - 1} righe scritte in ${file}`);
     } else {
-      yield* Console.log(text);
+      yield* Console.log(csv(table, english));
     }
     yield* Effect.forEach(problems, (problem) => Console.error(`⚠︎ ${problem}`));
   }),
