@@ -46,6 +46,8 @@ const RULES: Rules = [
   // Last, because other lines mention it.
   [/T\.?F\.?R\b/i, "tfr"],
 ];
+/** The TFR is paid when a job ends, but an advance on it can come before. */
+const ADVANCE = /\bAntic/i;
 /** When a job ends, also what comes off its TFR because the fund already has it. */
 const FROM_TFR = /Trattenuta fondo pensione/i;
 
@@ -72,6 +74,8 @@ export interface Layout {
   readonly salaries: (document: Document) => number | null;
   readonly yearlyBonus?: number;
   readonly leave: (document: Document) => number | null;
+  /** Whether it says that the job ended, when there may be no TFR to tell it. */
+  readonly ended?: (document: Document) => boolean;
   readonly taxable: (document: Document) => number | null;
   readonly boxes?: (document: Document) => ReadonlyArray<Part>;
 }
@@ -227,7 +231,9 @@ export const readItalian = (document: Document): Reading | undefined => {
     items.push({ ...part, code: "", category: category ?? "other" });
   }
 
-  const ended = items.some((item) => item.category === "tfr");
+  const ended =
+    layout.ended?.(document) === true ||
+    items.some((item) => item.category === "tfr" && !ADVANCE.test(item.label));
   const sorted = items.map((item): Item =>
     ended && FROM_TFR.test(item.label) ? { ...item, category: "tfr" } : item,
   );
@@ -242,6 +248,7 @@ export const readItalian = (document: Document): Reading | undefined => {
     salaries: layout.salaries(document),
     yearlyBonus: layout.yearlyBonus ?? null,
     leave: layout.leave(document),
+    ended,
     fund: sorted.some((item) => item.category in rates)
       ? {
           name: names.find((name) => name !== null) ?? null,

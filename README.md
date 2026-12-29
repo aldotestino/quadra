@@ -107,6 +107,11 @@ latest payslip's country. Any value can be changed to compare, the country too: 
 someone who has long worked there, with the same salary or at the same cost for the
 company. Holidays, refunds and the tax return aren't in it.
 
+Italian fiscal bonuses that weren't due are taken back in installments: 8 for L.21/2020 and
+10 for L.207/24, from the payslip that settles the year. The forecast goes on with them until
+the last one, which it counts, because payslips don't say how many are left
+(`src/domain/BonusBack.ts`). The last payslip of a job takes all that is left.
+
 The company's cost is the salary with the employer's contributions and accident insurance
 for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates are those
 of a large company in the "terziario".

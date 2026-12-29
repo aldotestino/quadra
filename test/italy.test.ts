@@ -132,7 +132,7 @@ describe("SAP's layout", () => {
         net: "1.313,00",
       }),
     );
-    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0, ended: true });
     expect(linesOf(slip)).toEqual([
       ["pay", "13 ma mensilità", 500],
       ["pay", "Liquidazione ferie ac", -50],
@@ -321,13 +321,24 @@ describe("the TIM group's layout", () => {
         net: "1.009,00",
       }),
     );
-    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0, ended: true });
     const kinds = ["pay", "pay", "pay", "pay", "social", "tfr", "irpef", "irpef", "irpef"];
     expect(slip.items.map(({ category }) => category).slice(0, 11)).toEqual([
       ...(kinds as ReadonlyArray<Payslip["items"][number]["category"]>),
       "yearEnd",
       "local",
     ]);
+  });
+
+  test("tells when a job ends without a TFR to pay", () => {
+    // A fund can have all of it.
+    expect(slipOf(tim({ ...month, ended: true })).ended).toBe(true);
+    expect(slipOf(tim(month)).ended).toBe(false);
+    // An advance on it isn't the end.
+    const paying = (label: string) =>
+      slipOf(tim({ ...month, lines: [...month.lines, line("4TLQ", label, "400,00", "pay")] }));
+    expect(paying("Liquidazione TFR").ended).toBe(true);
+    expect(paying("Anticipazione TFR").ended).toBe(false);
   });
 
   test("keeps it beside another employer's of the same month", () => {
@@ -402,7 +413,7 @@ describe("lines", () => {
         net: "1.335,00",
       }),
     );
-    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0 });
+    expect(slip).toMatchObject({ reconciles: true, unknown: [], leave: 0, ended: true });
     expect(slip.items.map(({ category }) => category)).toEqual([
       "pay",
       "pay",

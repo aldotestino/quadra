@@ -61,9 +61,11 @@ const HOURS = 8;
 /** This year's and the two before. The next columns are other kinds of leave. */
 const HOLIDAYS = 180;
 
+const ended = (document: Document) => /\bCESSAZIONE \d/.test(document.text);
+
 const leave = (document: Document) => {
   // What was left has been paid.
-  if (/\bCESSAZIONE \d/.test(document.text)) return 0;
+  if (ended(document)) return 0;
   const rows = box(document, /^DETTAGLIO DETRAZIONI/, /^FESTIV\./);
   const daysIn = (name: string) =>
     rows
@@ -110,6 +112,7 @@ export const tim: Omit<Layout, "period"> = {
   salaries: () => SALARIES,
   yearlyBonus: YEARLY_BONUS,
   leave,
+  ended,
   taxable: ({ rows }) =>
     cell(
       rows.filter((row) => lineOf(row).startsWith("PROGRESSIVI ANNO")),
