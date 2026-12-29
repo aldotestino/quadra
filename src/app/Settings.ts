@@ -259,7 +259,7 @@ const deel = (h: H, theme: Theme, model: Model) => {
           h,
           theme,
           "Deel",
-          `${connected}Scarica le buste paga che non hai ancora, e la Certificazione Unica dell'anno.`,
+          `${connected}Scarica le buste paga e le Certificazioni Uniche che non hai ancora.`,
         ),
         h.row.style({ gap: space.controls, flex_none: true }).children(
           button(h, theme, "Controlla di nuovo", Message.CheckedDeel(), {

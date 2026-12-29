@@ -1,15 +1,50 @@
-# Buste Paga
+<p align="center">
+  <img src="site/icon.png" width="128" height="128" alt="" />
+</p>
 
-A native Mac and Windows app for Italian and Spanish payslips. Drop a PDF on the window:
-it's copied into `~/Documents/payslips` as `YYYY-MM.pdf`, and every chart
-updates. The app creates that folder if it's missing, and the settings can choose
-another one. Changes made to the folder from outside show up too. Payslips stay on
-this computer.
+<h1 align="center">Buste Paga</h1>
 
-It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI
-through [effect-gpui](https://github.com/utopyin/effect-gpui).
+<p align="center">
+  <b>Your payslips, explained to the cent.</b><br />
+  A native Mac and Windows app for Italian and Spanish payslips.
+</p>
+
+<p align="center">
+  <a href="https://aldotestino.github.io/buste-paga/">Website</a> ·
+  <a href="https://github.com/aldotestino/buste-paga/releases/latest">Download</a> ·
+  <a href="CHANGELOG.md">What's new</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/overview-dark.webp" />
+  <img src="site/shots/overview-light.webp" alt="“Panoramica”: the latest net, and a chart of every month split into net, contributions, pension fund and taxes" />
+</picture>
+
+Drop a payslip's PDF on the window: it's copied into `~/Documents/payslips` as `YYYY-MM.pdf`,
+and every chart updates. The app reads each line, shows where the money goes, says why this
+month's net isn't last month's and works out the next twelve payslips. It creates that folder
+if it's missing, and the settings can choose another one. Changes made to the folder
+from outside show up too. Payslips stay on this computer: [Privacy](#privacy) has the two
+things it goes online for.
+
+The app speaks Italian, so this page calls its pages and buttons by their own names, in
+quotes. The payslips in the pictures are made up.
+
+It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI through
+[effect-gpui](https://github.com/utopyin/effect-gpui).
 
 This page describes the Mac app. [Windows](#windows) has what is different there.
+
+## Contents
+
+- **Use it:** [Install](#install) · [Windows](#windows) · [A tour](#a-tour) ·
+  [What it reads](#what-it-reads) · [Certificazione Unica](#certificazione-unica) ·
+  [Deel](#deel)
+- **Outside the window:** [Widgets](#widgets) · [Raycast](#raycast) ·
+  [Command line](#command-line) · [AI assistants](#ai-assistants)
+- **Good to know:** [Privacy](#privacy) · [Where things are](#where-things-are)
+- **Work on it:** [Development](#development) · [Every year](#every-year) · [Site](#site) ·
+  [Releases](#releases)
 
 ## Install
 
@@ -17,7 +52,8 @@ Download the `.dmg` from the
 [latest release](https://github.com/aldotestino/buste-paga/releases/latest), open it
 and drag Buste Paga to Applications. It's for Macs with Apple silicon. Apple hasn't
 checked the app, so macOS stops it the first time: open it once, then choose **Open
-Anyway** in System Settings → Privacy & Security.
+Anyway** in System Settings → Privacy & Security. This repository is private, so the
+release only opens for a GitHub account that can see it.
 
 The `buste-paga` command is inside the app. To use it in a terminal:
 
@@ -33,11 +69,11 @@ bun install
 bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
 ```
 
-Needs Xcode, and Rust through `rustup`, which picks the version in
+Needs [Bun](https://bun.sh), Xcode, and Rust through `rustup`, which picks the version in
 `native/rust-toolchain.toml`. The app is signed for this Mac only, so macOS asks
 again for access to Documents after each install.
 
-## Windows
+### Windows
 
 For Windows 10 or 11 on x64. Download the `-setup.exe` from the
 [latest release](https://github.com/aldotestino/buste-paga/releases/latest) and run it: it
@@ -69,30 +105,265 @@ scripts/installer.sh
 `scripts/installer-test.sh` then installs it, uses it and removes it. The "Windows" workflow
 does all of this.
 
-## Updates
+### Updates
 
 "Cerca aggiornamenti…", in the Buste Paga menu, looks for a newer release. "Aggiorna e
 riavvia" downloads its disk image, checks it, replaces the app and opens it again
-(`native/src/update.rs`). The app only looks when asked.
+(`native/src/update.rs`). The app only looks when asked, and has to be in Applications to
+replace itself.
 
-This repository is private, so it needs [GitHub's command](https://cli.github.com),
-signed in to an account that can see it. The app never sees the login:
+It needs [GitHub's command](https://cli.github.com), signed in to an account that can see
+this repository. The app never sees the login:
 
 ```bash
 brew install gh
 gh auth login
 ```
 
-macOS may ask again for access to Documents after an update.
+macOS may ask again for access to Documents after an update. "Novità delle versioni", in
+the "Aiuto" menu, opens the releases with what each one changed, which
+[CHANGELOG.md](CHANGELOG.md) has too.
 
-## Countries
+## A tour
+
+The sidebar starts with the three pages about all the payslips: "Panoramica", "Previsione"
+and "Voci". Under them is every year with its months. A month opens its payslip, which has
+three pages of its own: "In breve", "Cosa è cambiato" and "PDF e voci". A year opens on one
+page, and the arrow beside it shows and hides its months.
+
+In a chart, a pointer over a month shows its figures, and a click opens its payslip.
+
+### Panoramica
+
+"Panoramica" has the latest payslip's net at its top, against the one before it. Beside it
+are its gross and what was taken from it, the year's net so far, and the net of the payslip
+that should come next, as "Previsione" works it out from the payslips. The last two open the
+year's page and "Previsione". There is no next payslip after a job's last one.
+
+The main chart, "Dove vanno i soldi", is in euros or, with "%", in shares of what each
+payslip is made of. The amounts above it are its legend. A click on the net, the
+contributions, a tax or "Tasse in tutto" draws it alone, month by month or as a total that
+grows, and the first one, "In tutto", goes back to all of them. A menu chooses
+the months: all of them, the last 12, or a year. Above the columns are the changes that the
+year's page tells: a new job, a raise, the pension fund. A job that ends as another one
+starts is one change, "Nuovo lavoro".
+
+Under the chart:
+
+- **The pension fund and its limit**, by the fund's name, such as "Fon.Te. e limite
+  deducibile": what went to the fund in the latest year, without the TFR, against the limit
+  that can be deducted. For Italian payslips. `buste-paga fund` has it month by month.
+- **"Retribuzione annua lorda (RAL)"**: the yearly salary over time, which is a month's
+  gross for as many months as the contract pays in a year.
+- **"Ore di ferie residue"**: the holiday hours left, for payslips that print them.
+- **"Totali per anno"**: every year's totals. A year with more than one employer can be
+  split by employer, as [Two payslips in a month](#two-payslips-in-a-month) says.
+
+#### What to check
+
+The header of "Panoramica", and of a year's page, says how many payslips add up to the cent.
+One that doesn't has a warning beside its month in the sidebar.
+
+Above the net, "Panoramica" lists what needs a look, under "Da controllare": a payslip
+whose lines don't add up to its net, a line the app doesn't know, a missing month, a PDF
+that was left out. PDFs left out for the same reason share a line. A click on a line opens
+its payslip, or the folder with the PDFs. A missing month has nothing to open. The sidebar
+says how many lines there are, beside "Panoramica".
+
+"Nascondi" puts the list away, also the next time the app opens, and "Mostra" brings it
+back. What comes later shows by itself, without the rest, and so does what went away and
+came back. The command line and the assistants always get every sentence.
+
+### A payslip
+
+A month opens on "Cosa è cambiato", or stays on the page that another payslip was open on.
+
+"In breve" adds up a payslip's lines into a few, says what each one is, and draws
+where the gross salary goes, in the diagram that a [year's page](#a-year) has for all its
+payslips. Advances and their recoveries cancel out. Under the diagram is what went to the
+pension fund outside the net: the employer's share and the TFR.
+
+"Cosa è cambiato" says why the net isn't the one of the month before: each kind of line
+with its effect on the net, and the reason in words when there is one to give, such as a
+raise, the year's settlement of IRPEF or another share to the pension fund. "Confronta con"
+moves to any other payslip, and "Un anno prima" to the same month of the year before.
+"Mostra" has every line of the two payslips side by side.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/changes-dark.webp" />
+  <img src="site/shots/changes-light.webp" alt="“Cosa è cambiato”: from April to May the net goes up, with each kind of line's effect and the reasons in words" />
+</picture>
+
+It also compares a payslip with what the ones before it said to expect, kind of line by
+kind of line, and says why when it can. It takes a payslip from 2026 on, with the same
+employer's one from the month before, both adding up to their net: older ones followed
+rules that the app doesn't have. Differences under 5 € share a row. One that was already
+there the month before is said not to be new.
+
+"PDF e voci" has the payslip as it was printed and, beside it, its lines by kind, with the
+ones that aren't part of the net named as such. A click on a line marks where it is on the
+page. The bar above the PDF zooms, fits the page or its width, opens the PDF in the Mac's
+app for PDFs ("Apri in Anteprima") and shows it in Finder. While the figures are hidden, the
+PDF isn't drawn.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/pdf-dark.webp" />
+  <img src="site/shots/pdf-light.webp" alt="“PDF e voci”: a payslip's lines by kind, beside its PDF" />
+</picture>
+
+### A year
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/year-dark.webp" />
+  <img src="site/shots/year-light.webp" alt="A year on one page: its net, gross and taxes, and a diagram from the gross to the net" />
+</picture>
+
+A click on a year in the sidebar opens the year on one page: its net, gross and taxes and
+an average month's net, the same diagram for all its payslips, its
+[Certificazione Unica](#certificazione-unica) when the folder has it, what happened and the
+months side by side (`src/domain/Recap.ts`). A line of what happened opens its payslip.
+
+- The figures are compared with the same months of the year before, when it has them all.
+  So a year that isn't over is only compared with the part of the last one that was.
+- In the diagram, what one month gives and another takes back cancels out, like an advance
+  and its recovery in a payslip. A year in two countries keeps their lines apart, except
+  the ones with the same name.
+- What happened comes from the payslips: a new job, one that ended, a yearly salary that
+  changed by 1% or more, and the pension fund's share. The first payslip of all doesn't
+  say when its job began, so it's no news.
+
+### Previsione
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/forecast-dark.webp" />
+  <img src="site/shots/forecast-light.webp" alt="“Previsione”: the yearly salary, the net, the company's cost and the pension fund's share in fields, and the next 12 payslips in a chart" />
+</picture>
+
+"Previsione" works out the next 12 payslips the way payroll does, with the rules of the
+latest payslip's country. Any value can be changed to compare, the country too: then it's
+someone who has long worked there, with the same salary, the same net or at the same cost
+for the company. "Torna ai miei dati" undoes the changes. Holidays, refunds and the tax
+return aren't in it, and "Cosa tenere presente", at the bottom, says what else it takes for
+granted. It is an estimate, and no replacement for a payroll consultant.
+
+A click on a month of "I prossimi 12 mesi" shows that payslip from its gross to its net,
+and `↑` and `↓` go through the months.
+
+It works the other way too. Type the net of an average month, and the yearly salary becomes
+the lowest one that gives it, to the euro. Type what the company spends in 12 months, and it
+becomes the one that costs as much (`salaryGiving` and `salaryCosting` in
+`src/domain/Forecast.ts`). In a field with a number `↑` and `↓` change it: the salary and the
+cost by 1.000 €, the net by 100 €, the pension fund's share by 1%, and with `⌥` by a tenth of
+that (`native/src/stepper.rs`). The app also says how much of 1.000 € more a year is left as
+net, and how much of it goes to the pension fund.
+
+Italian fiscal bonuses that weren't due are taken back in installments: 8 for L.21/2020 and
+10 for L.207/24, from the payslip that settles the year. The forecast goes on with them until
+the last one, which it counts, because payslips don't say how many are left
+(`src/domain/BonusBack.ts`). The last payslip of a job takes all that is left.
+
+The company's cost is the salary with the employer's contributions and accident insurance
+for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates
+are those of a large company in the "terziario".
+
+- Italy: contributions, IRPEF with the December settlement, the deductible limit of pension
+  funds, and the regional and municipal surtaxes. The salary, what goes to the fund and the
+  town can change. The employer's share is the one on the payslip or, without a fund,
+  Fon.Te.'s 1.55%.
+- Spain: contributions with their cap and the "cotización de solidaridad", and IRPF. The
+  salary and the tax regime can change: the ordinary one, or the 24% of the Beckham law
+  ("régimen de impatriados"), which is recognised from the rate on the payslip. Children
+  aren't considered, and the Basque Country and Navarra have other rules.
+
+The rules are in the app, and [Every year](#every-year) says what to bring up to date.
+
+### Voci
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/shots/lines-dark.webp" />
+  <img src="site/shots/lines-light.webp" alt="“Voci”: every line of the payslips with its total on the left, and the story of the chosen one, month by month, on the right" />
+</picture>
+
+"Voci" has every line of the payslips on one page. A line of the same kind with the same
+name is one line, whatever its capitals, so "CONTRIBUTI INPS" and "Contributi INPS" are
+together. The list is by kind, as beside a PDF, with what each line comes to in all the
+payslips, and the ones that move most money first.
+
+The field on top looks for every word that is typed, in a line's name, at the start of its
+code and in what its kind is called, without capitals or accents: "irpef", "z00",
+"indennita". The line that is chosen tells its story on the right: what it comes to, in how
+many payslips, the first and the last time, and its amount month by month. A click on a
+month, or on a payslip under it, opens that payslip's PDF on the line.
+
+`↑` and `↓` go through the list, which scrolls to keep the chosen line in sight
+(`native/src/scroller.rs`). So does a search that leaves the line in another place. The
+sidebar does the same for the month that is on screen, and the lines beside a PDF for the
+one that a payslip is opened on. For "Panoramica", "Previsione" and "Voci" the sidebar goes
+back to its top, where the three are. A list only moves when what is chosen changes: opening
+or closing a year in the sidebar leaves it where it is.
+
+"Esporta CSV…" saves every line of every payslip for a spreadsheet, whatever the field
+leaves in the list. It's the file that `buste-paga export --out` writes.
+
+### Hiding the figures
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/shots/small-overview-dark-hidden.webp" />
+    <img src="site/shots/small-overview-light-hidden.webp" width="520" alt="“Panoramica” with every figure written as dots, and the chart with its shape" />
+  </picture>
+</p>
+
+The eye at the bottom of the sidebar writes every figure as `•••`, to show the app to
+someone: amounts, percentages and hours, on every page, in the charts' scales and in what a
+pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fields of
+"Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
+even with a figure in them. It is in the menu too, under "Vista", and it stays that way the
+next time the app opens. The widgets follow it, and so does the [Raycast](#raycast) extension.
+A notification about a new payslip says that it came, without its net.
+
+What leaves the window on request doesn't follow it: the file that "Esporta CSV…" saves,
+what the command line prints and what an AI assistant is given have every figure.
+
+Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
+drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
+
+### Keys
+
+| Keys                | What they do                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `↑` `↓`             | The month after or before, on "Previsione" too. The year on a year's page, the line on "Voci" |
+| `⌘1` `⌘2` `⌘3`      | "Panoramica", "Cosa è cambiato", "PDF e voci"                                                 |
+| `⌘4` `⌘5` `⌘6`      | "In breve", "Previsione", "Voci"                                                              |
+| `⌘,`                | The settings                                                                                  |
+| `⇧⌘H`               | Hide the figures, or show them again                                                          |
+| `⌘+` `⌘−` `⌘0` `⌘9` | On the PDF: zoom in and out, the whole page, the page's width. A pinch zooms too              |
+| `⌘O` `⇧⌘O`          | Add PDFs, and open the folder in Finder                                                       |
+
+The menu bar has them too, except the arrows. They are set in `native/src/menu.rs`.
+
+### Settings
+
+`⌘,`, or "Impostazioni" at the bottom of the sidebar:
+
+- **"Cartella delle buste paga"**: where the PDFs are, and "Cambia…" to choose another folder.
+- **"Tema"**: "Chiaro", "Scuro", or "Sistema", which follows the Mac's.
+- **"Deel"**: the steps to set the download up, then "Importa buste paga",
+  "Sincronizzazione automatica" and, with that on, "Notifiche". [Deel](#deel) has the rest.
+- **"Plugin"**: the [plugins](#plugins) that are installed.
+- **"Assistenti AI"**: connects an [AI assistant](#ai-assistants) to the payslips.
+- **"Riga di comando"**: copies `buste-paga --help`, to start from in a terminal.
+
+## What it reads
 
 The app reads the payslips that Deel gives, on its own: Italian ones, in Zucchetti's and
 Teamsystem's layouts, and Spanish ones. For any other it needs a [plugin](#plugins), and it
 says so. A folder can have all of them. Spanish payslips have no holiday hours, and a
 yearly salary only for whole months with the "pagas extra" spread over the year.
 
-## Plugins
+It also reads Italy's yearly certificate, the [Certificazione Unica](#certificazione-unica).
+
+### Plugins
 
 A plugin teaches the app to read the payslips of another employer or payroll provider, in
 Italian or Spanish. This repository has two, in `plugins`:
@@ -120,71 +391,29 @@ buste-paga plugin add acme.js            # the same, then installs it
 buste-paga plugin list
 ```
 
+`plugin add` doesn't install a plugin that fails on a PDF, or reads none of them, and
+replaces the one with the same name.
+
 Plugins are JavaScript files in `~/Library/Application Support/Buste Paga/plugins`, and
 deleting one removes it. The settings list them, say how many payslips each one reads, turn
 them on and off, and move them to the Trash. `disabled.json`, in the same folder, has the
 ones that are off, and `plugin add` turns on the one it installs. They go before the app's
-own readers. Each runs in a QuickJS of its own, without files or network
-(`native/src/plugins.rs`), and `src/domain/Plugin.ts` checks what it returns.
+own readers, in the order of their names: the first one that says a PDF is its own reads
+it, and if it then fails the PDF is left out. Each runs in a QuickJS of its own, without
+files or network, with a second and 64 MB for a PDF (`native/src/plugins.rs`), and
+`src/domain/Plugin.ts` checks what it returns.
 
-## What to check
-
-"Panoramica" lists what needs a look, under "Da controllare": a payslip whose lines don't
-add up to its net, a line the app doesn't know, a missing month, a PDF that was left out.
-PDFs left out for the same reason share a line. A click on a line opens its payslip, or
-the folder with the PDFs. On every other page the sidebar says how many lines there are,
-beside "Panoramica".
-
-"Nascondi" puts the list away, also the next time the app opens. What comes later shows
-by itself, without the rest, and so does what went away and came back. The command line
-and the assistants always get every sentence.
-
-## Every line
-
-"Voci" has every line of the payslips on one page. A line of the same kind with the same
-name is one line, whatever its capitals, so "CONTRIBUTI INPS" and "Contributi INPS" are
-together. The list is by kind, as beside a PDF, with what each line comes to in all the
-payslips, and the ones that move most money first.
-
-The field on top looks for every word that is typed, in a line's name, at the start of its
-code and in what its kind is called, without capitals or accents: "irpef", "z00",
-"indennita". The line that is chosen tells its story on the right: what it comes to, in how
-many payslips, the first and the last time, and its amount month by month. A click on a
-month, or on a payslip under it, opens that payslip's PDF on the line.
-
-`↑` and `↓` go through the list, which scrolls to keep the chosen line in sight
-(`native/src/scroller.rs`). So does a search that leaves the line in another place. The
-sidebar does the same for the month that is on screen, and the lines beside a PDF for the
-one that a payslip is opened on. For "Panoramica", "Previsione" and "Voci" the sidebar goes
-back to its top, where the three are. A list only moves when what is chosen changes: opening
-or closing a year in the sidebar leaves it where it is.
-
-"Esporta CSV…" saves every line of every payslip for a spreadsheet, whatever the field
-leaves in the list. It's the file that `buste-paga export --out` writes.
-
-## Hiding the figures
-
-The eye at the bottom of the sidebar writes every figure as `•••`, to show the app to
-someone: amounts, percentages and hours, on every page, in the charts' scales and in what a
-pointer shows. Charts keep their shapes. A payslip's PDF isn't drawn, and the fields of
-"Previsione" that hold a figure can't be typed in. The names of a payslip's lines stay,
-even with a figure in them. It is in the menu too, under "Vista", and it stays that way the
-next time the app opens. The widgets follow it, and so does the [Raycast](#raycast) extension.
-A notification about a new payslip says that it came, without its net. What the command
-line prints doesn't follow it.
-
-Figures are hidden where they are written (`src/domain/Format.ts`), while the window is
-drawn. `test/hidden.test.ts` draws every page and looks for any figure left.
-
-## Two payslips in a month
+### Two payslips in a month
 
 Whoever changes job, or has two, gets a payslip from each employer. The app keeps both,
-tells them apart by the employer's tax number and shows its name beside the month. The
-second one is `YYYY-MM-2`, as a file and in the commands. Another PDF from the same
-employer for the same month counts as a new version of it, which can replace the old one.
+tells them apart by the employer's tax number and shows its name beside the month. In the
+commands the second one is `YYYY-MM-2`, in the order of the jobs. As a file, the one that
+comes second is `YYYY-MM-2.pdf`, whichever it is. Another PDF from the same employer for
+the same month counts as a new version of it, which can replace the old one.
 
-Charts are about time, so they add a month's payslips up into one column or one point.
-Hovering it tells each payslip's net, and a click opens the latest one. The sidebar writes
+Charts are about time, so they add a month's payslips up into one column or one point. A
+pointer over a column tells each payslip's net, and over a point how many payslips it adds
+up. A click opens the latest one. The yearly salary is the new job's. The sidebar writes
 such a month once, with what its payslips add up to, and has a row for each of them under
 it, by its employer. The month's own row opens the latest one too.
 
@@ -203,17 +432,23 @@ The page of the year of the income, which is the one before the form's, has each
 certificate beside the payslips of the same employer: the income, the IRPEF withheld, INPS's
 contributions, what went to the pension fund, the TFR paid out or moved to the fund, and the
 tax bonuses. An amount that the certificate and the payslips both have either agrees, within
-five cents, or says by how much it doesn't. What only one of them has is left without a
-mark: Deel's payslips, for one, don't print the income since January. A year with two jobs
+five cents, or says by how much it doesn't. One that the payslips don't have is left without
+a mark: Teamsystem's payslips, for one, don't print the income since January. A sentence
+says how it went for the whole certificate, and "Apri il PDF" opens it. A year with two jobs
 has their certificates in the order of the jobs. `buste-paga cu` and the MCP server have the
 same.
+
+A year without payslips has no page, so its certificate is only in the folder, in
+`buste-paga cu` and in Raycast. An Italian year that is over, without a certificate, asks
+for one on its page.
 
 What is known about the two not saying things the same way:
 
 - A certificate that counts another employer's income too, as the second employer of a year
   does, is compared for what is its own.
 - The tax on the TFR is among the IRPEF's lines on a payslip, and apart on the certificate.
-  The card says how much it is.
+  The TFR paid out is before the tax on what it earned on a payslip, and after it on the
+  certificate. The card says how much each is.
 - INPS's contributions are the payslips' lines with INPS, IVS, CIGS or FIS in their name,
   before any discount on them. A payslip that calls them something else has nothing to
   compare.
@@ -246,11 +481,12 @@ npm install -g @deel-org/cli
 deel auth login --read-only
 ```
 
-"Importa buste paga" downloads all the payslips and keeps those whose exact PDF
-isn't in the folder. A payslip with a different PDF is only replaced after a yes. It also
-brings the year's [Certificazione Unica](#certificazione-unica), which Deel lists among the
-tax documents, in the same way. The app runs the `deel` command (`native/src/deel.rs`) and
-never sees the login, which that command keeps in the Keychain.
+"Importa buste paga" downloads all the payslips that Deel has ready and keeps those whose
+exact PDF isn't in the folder. A payslip with a different PDF is only replaced after a yes.
+It also brings each [Certificazione Unica](#certificazione-unica) that Deel lists among the
+tax documents, in the same way. The app runs the `deel` command (`native/src/deel.rs`),
+which lists them with a link for each PDF, and downloads the PDFs from those links. It never
+sees the login, which that command keeps in the Keychain.
 
 With "Sincronizzazione automatica" on, the app also looks for new payslips when it
 opens and then once a day. It only downloads the ones it never saw: their IDs are in
@@ -258,25 +494,30 @@ opens and then once a day. It only downloads the ones it never saw: their IDs ar
 the folder, or a replacement turned down, only comes back with "Importa buste paga".
 
 It also works while the app is closed or covered by other windows: every day at 10, or when
-the Mac wakes up after that, macOS runs `buste-paga background` (`native/src/daily.rs`). It
-adds what is new and sends a notification, which opens the payslip. A certificate that comes
-has one too. "Notifiche", under the automatic sync, turns them off. A payslip with a
-different PDF waits for a yes in the app. macOS asks once to allow notifications, and lists
-the check in System Settings → General → Login Items. Before deleting the app, turn the
-automatic sync off, or that check stays there.
+the Mac wakes up after that, macOS has the app run `buste-paga background`
+(`native/src/daily.rs`). It adds what is new and sends a notification, which opens the
+payslip. More than three new ones share a notification. A certificate that comes has one
+too, and so do a payslip with a different PDF, which waits for a yes in the app, PDFs that
+can't be read, and a login to Deel that has to be done again. "Notifiche", under the
+automatic sync, turns them off. macOS asks once to allow notifications, and lists the check
+in System Settings → General → Login Items. Before deleting the app, turn the automatic sync
+off, or that check stays there.
 
-## Widgets
+## Outside the window
 
-"Ultima busta paga" shows the latest net, how it changed and the last months. "Quest'anno" shows
-the net of the latest payslip's year so far, against the same months of the year before, and
-the net that "Previsione" expects next. Both have a small and a medium size, and need macOS 14:
-right-click the desktop, choose Edit Widgets and look for Buste Paga. The app and the command
-write what they show in `~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved
-in Finder while the app is closed only counts once it's opened. While the app
-[hides the figures](#hiding-the-figures) both widgets have dots too, and the first one its
-columns.
+### Widgets
 
-## Raycast
+"Ultima busta paga" shows the latest net, how it changed and the last months: 6 in the small
+size, 12 in the medium one. "Quest'anno" shows the net of the latest payslip's year so far,
+against the same months of the year before, and the net that "Previsione" expects next. Both
+have a small and a medium size, and need macOS 14: right-click the desktop, choose Edit
+Widgets and look for Buste Paga. The app and the command write what they show in
+`~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved in Finder while the
+app is closed only counts once it's opened. While the app
+[hides the figures](#hiding-the-figures) both widgets have dots, and the first one still has
+its columns.
+
+### Raycast
 
 `raycast` is an extension for [Raycast](https://www.raycast.com), which isn't in its store. It
 needs the app in Applications, from the same version or later. To install it:
@@ -287,7 +528,8 @@ bun install
 bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay there
 ```
 
-- "Cerca buste paga": every payslip with its lines, its PDF and why the net changed.
+- "Cerca buste paga": every payslip with its lines, its PDF and why the net changed. `⌘D`
+  says why, `⌘C` copies the net and `⇧⌘F` shows the PDF in Finder.
 - "Cerca voci": a line in all the payslips, found with the same words as on "Voci".
 - "Certificazioni Uniche": each [certificate](#certificazione-unica) beside the payslips of
   its year, with what agrees and what doesn't.
@@ -301,6 +543,8 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
   and "Netto degli ultimi mesi" draws the last 12 months, with a dashed line for their average.
   Their amounts are there each time Raycast opens.
 
+What a command finds opens in the app, on its page.
+
 While the app [hides the figures](#hiding-the-figures), every command of the extension writes
 dots too, and the chart keeps its shape. Each one asks `buste-paga hidden` when it opens, and
 writes dots until it knows. Raycast itself keeps on screen what a widget or the menu drew
@@ -311,108 +555,16 @@ All of it runs the `buste-paga` command, whose place can change in the extension
 macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to
 show it at once the next time.
 
-## Keys
+### Command line
 
-- `↑` `↓`: previous and next month, year on a year's page, or line on "Voci". `⌘1` the overview, `⌘2` what changed,
-  `⌘3` the PDF, `⌘4` the month in brief, `⌘5` the forecast, `⌘6` every line. `⌘,`: settings.
-- `⇧⌘H`: hide the figures, or show them again.
-- On the PDF: `⌘+` `⌘−` zoom, `⌘0` whole page, `⌘9` page width, or pinch.
-- `⌘O`: add PDFs. `⇧⌘O`: open the folder in Finder.
-
-The menu bar has them too, except the arrows. They are set in `native/src/menu.rs`.
-
-## In brief, and the forecast
-
-"In breve" adds up a payslip's lines into a few, says what each one is, and draws
-where the gross salary goes. Advances and their recoveries cancel out.
-
-A click on a year in the sidebar opens the year on one page: its net, gross and taxes, the
-same diagram for all its payslips, its [Certificazione Unica](#certificazione-unica) when
-the folder has it, what happened and the months side by side (`src/domain/Recap.ts`). The
-arrow beside the year shows and hides its months.
-
-"Panoramica" starts with the latest payslip's net, against the one before it. Beside it are
-its gross and what was taken from it, the year's net so far, and the net of the payslip that
-should come next, as "Previsione" works it out from the payslips. The last two open the
-year's page and "Previsione". There is no next payslip after a job's last one.
-
-The main chart of "Panoramica" is in euros or, with "%", in shares of what each payslip is
-made of. The amounts above it are its legend, and a click on one draws it alone. A menu
-chooses the months: all of them, the last 12, or a year. Above the columns are the changes that the year's page tells: a new job, a raise, the
-pension fund. A job that ends as another one starts is one change, with the new job's name.
-
-- The figures are compared with the same months of the year before, when it has them all.
-  So a year that isn't over is only compared with the part of the last one that was.
-- In the diagram, what one month gives and another takes back cancels out, like an advance
-  and its recovery in a payslip. A year in two countries keeps their lines apart, except
-  the ones with the same name.
-- What happened comes from the payslips: a new job, one that ended, a yearly salary that
-  changed by 1% or more, and the pension fund's share. The first payslip of all doesn't
-  say when its job began, so it's no news.
-
-"Previsione" works out the next 12 payslips the way payroll does, with the rules of the
-latest payslip's country. Any value can be changed to compare, the country too: then it's
-someone who has long worked there, with the same salary, the same net or at the same cost
-for the company. Holidays, refunds and the tax return aren't in it.
-
-It works the other way too. Type the net of an average month, and the yearly salary becomes
-the lowest one that gives it, to the euro. Type what the company spends in 12 months, and it
-becomes the one that costs as much (`salaryGiving` and `salaryCosting` in
-`src/domain/Forecast.ts`). In a field with a number `↑` and `↓` change it: the salary and the
-cost by 1.000 €, the net by 100 €, the pension fund's share by 1%, and with `⌥` by a tenth of
-that (`native/src/stepper.rs`). The
-app also says how much of 1.000 € more a year is left as net, and how much of it goes to the
-pension fund.
-
-Italian fiscal bonuses that weren't due are taken back in installments: 8 for L.21/2020 and
-10 for L.207/24, from the payslip that settles the year. The forecast goes on with them until
-the last one, which it counts, because payslips don't say how many are left
-(`src/domain/BonusBack.ts`). The last payslip of a job takes all that is left.
-
-The company's cost is the salary with the employer's contributions and accident insurance
-for office work and, in Italy, the TFR and its share of the pension fund. The Italian rates are those
-of a large company in the "terziario".
-
-- Italy: contributions, IRPEF with the December settlement, the deductible limit of pension
-  funds, and the regional and municipal surtaxes. The salary, what goes to the fund and the
-  town can change. The employer's share is the one on the payslip or, without a fund,
-  Fon.Te.'s 1.55%.
-- Spain: contributions with their cap and the "cotización de solidaridad", and IRPF. The
-  salary and the tax regime can change: the ordinary one, or the 24% of the Beckham law
-  ("régimen de impatriados"), which is recognised from the rate on the payslip. Children
-  aren't considered, and the Basque Country and Navarra have other rules.
-
-"Cosa è cambiato" also compares a payslip with what the ones before it said to expect, line
-by line, and says why when it can. It takes a payslip from 2026 on, with the same employer's
-one from the month before: older ones followed rules that the app doesn't have. A difference
-that was already there the month before is said not to be new.
-
-Every year, update:
-
-- `FORMS` in `src/domain/Certificate.ts`, with the boxes of the new Certificazione Unica
-  that changed number. The tax office publishes the form in January.
-- `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and
-  which ones are final.
-- `src/domain/ForecastItaly.ts`, which has 2026's and 2027's rules. In 2027 alone the 33%
-  bracket ends at 55.000 €, for article 1, comma 29, of the budget law for 2027. The
-  thresholds of the contributions are still 2026's: INPS gives a year's own in a circular
-  at its start.
-- `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns' with
-  `bun scripts/towns.ts 2027`. They come from the
-  [Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a
-  town sends nothing.
-- `src/domain/ForecastSpain.ts`, which has 2026's and 2027's rules, from the "Orden de
-  cotización" and the tax agency's
-  [withholding algorithm](https://sede.agenciatributaria.gob.es/static_files/Sede/Programas_ayuda/Retenciones/2027/ALGORITMO_2027.pdf).
-  2027's contributions come from the ministry's draft: check them once it's published.
-
-## Command line and MCP
+[Install](#install) says how to have `buste-paga` in a terminal.
 
 ```bash
 buste-paga overview                      # latest net, year so far, next payslip, what to check
 buste-paga list                          # every month
 buste-paga show 2026-12                  # every line of a payslip
 buste-paga show 2026-12-2                # the month's second payslip
+buste-paga text 2026-12                  # the words of its PDF, as they are
 buste-paga compare 2026-12 --with 2025-12
 buste-paga lines irpef                   # a line in all the payslips, searched as on "Voci"
 buste-paga years                         # every year's totals
@@ -423,28 +575,114 @@ buste-paga export                        # every line of every payslip, as CSV
 buste-paga export 2026 --summary         # one row for each payslip of a year
 buste-paga export --out ~/buste.csv      # a new file, which Excel opens with its accents
 buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF. A CU is added too
-buste-paga sync                          # download new payslips from Deel, and the year's CU
+buste-paga sync                          # download new payslips from Deel, and its CUs
 buste-paga deel                          # check what `sync` needs
 buste-paga open 2026-12 --view pdf       # drives the window
 buste-paga open 2026-12 --view year      # that month's year on one page
 buste-paga open --view lines             # every line of the payslips
+buste-paga status                        # what the open window shows
 buste-paga hidden                        # whether the app hides its figures
-buste-paga mcp                           # the same, as an MCP server over stdio
+buste-paga plugin list                   # the plugins, which have a part above
+buste-paga mcp                           # an MCP server over stdio, for AI assistants
 ```
+
+`open --view` takes `overview`, `forecast`, `lines`, `year`, `summary`, `changes`, `pdf` and
+`settings`, and `--with` the month to compare with. It opens the app when it's closed, and
+`status` only answers while it's open. `fund` takes a year too. `background` is the daily
+check that [Deel](#deel)'s automatic sync runs. `--help` says the rest of each command, and
+`--completions zsh`, or another shell's name, prints what it needs to complete them.
 
 `export` writes for a spreadsheet set to Italian or Spanish: semicolons between the columns
 and commas in the amounts. Each row starts with its payslip's year, month, country,
-employer and PDF, which tells apart two payslips of a month. `--english` has commas and points instead. A line that isn't
-part of the net, such as what the employer gives to a pension fund, says so in its last
-column. Text that a spreadsheet would run as a formula gets a `'` in front. `--out` never
-writes over a file that is already there.
+employer and PDF, which tells apart two payslips of a month. `--english` has commas and
+points instead. A line that isn't part of the net, such as what the employer gives to a
+pension fund, says so in its last column. Text that a spreadsheet would run as a formula
+gets a `'` in front. `--out` never writes over a file that is already there.
 
-Most commands take `--json`. With it, `add` and `sync` say in `waiting` which months have a
-different PDF, that only `--replace` changes. `--only 2026-12` keeps it to that month. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
-(`native/src/agents.rs`). An assistant connected to it sees the
-payslips it asks for, so they reach that assistant's provider.
+Most commands take `--json`. With it, `add` and `sync` say in `waiting` what has a different
+PDF, that only `--replace` changes: a month, such as `2026-12` or `2026-12-2`, or a
+certificate, such as `cu-2026-01234567890`. With `--replace`, `--only 2026-12` keeps it to
+that one.
 
-## Code
+### AI assistants
+
+`buste-paga mcp` is an MCP server over stdio, with most of what the command line has.
+"Assistenti AI", in the settings, connects Claude Code, Codex, OpenCode and VS Code to it,
+the ones that are on this Mac (`native/src/agents.rs`), and copies the configuration for the
+others, such as Claude Desktop or Cursor. An assistant connected to it sees the payslips it
+asks for, so they reach that assistant's provider.
+
+| Tool                 | What it gives                                                        |
+| -------------------- | -------------------------------------------------------------------- |
+| `get_overview`       | The latest net, the year so far, the next payslip and what to check  |
+| `list_payslips`      | Every payslip, with its employer, net, gross, yearly salary and fund |
+| `get_payslip`        | Every line of one payslip                                            |
+| `get_payslip_text`   | The words of its PDF, for what the lines leave out                   |
+| `compare_payslips`   | Why the net changed between two months                               |
+| `search_lines`       | A line in all the payslips, searched as on "Voci"                    |
+| `get_year_totals`    | Every year's totals, each by employer too                            |
+| `get_fund_status`    | The pension fund against the deductible limit, for Italian payslips  |
+| `check_certificates` | Each Certificazione Unica against the payslips of its year           |
+| `add_payslips`       | Copies PDFs into the folder                                          |
+| `sync_from_deel`     | Downloads what is new on Deel. The only one that uses the network    |
+| `show_in_app`        | Opens the window on a page                                           |
+| `get_app_status`     | What the open window shows                                           |
+
+## Privacy
+
+The PDFs are in a folder of this Mac, and the app reads them there. There is no account,
+and nothing is sent anywhere to read a payslip, work out a forecast or look for a town.
+
+- **When it goes online.** For [Deel](#deel): the settings ask Deel's command whether it is
+  signed in, and the payslips are downloaded when that is asked for, or by the automatic
+  sync when it's on. For [updates](#updates): when asked, through GitHub's command. The
+  logins are those two commands', and the app never sees them.
+- **AI assistants.** Connecting one is a choice, in the settings. What it reads reaches its
+  provider, and so do the PDFs given to one to [make a plugin](#plugins).
+- **A shared screen.** [Hiding the figures](#hiding-the-figures) takes them out of the
+  window, the widgets, the notifications and Raycast. Not out of what is exported, printed
+  by the command line or given to an assistant.
+- **A certificate.** Nothing about the person is kept from a
+  [Certificazione Unica](#certificazione-unica).
+- **Plugins** run without files or network.
+
+## Where things are
+
+| What                                | Where                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| The payslips                        | `~/Documents/payslips`, or the folder chosen in the settings          |
+| A payslip, and a month's second one | `YYYY-MM.pdf`, `YYYY-MM-2.pdf`                                        |
+| A Certificazione Unica              | `cu-2026-01234567890.pdf`: the form's year, the employer's tax number |
+| The app's own files                 | `~/Library/Application Support/Buste Paga`                            |
+| Plugins, and the ones off           | `plugins` in there, with its `disabled.json`                          |
+| The settings                        | `settings.json` in there                                              |
+| Payslips already seen on Deel       | `deel-seen.json` in there                                             |
+| What the widgets show               | `widget.json` in there                                                |
+| Where the command finds the window  | `control.sock` in there                                               |
+| The daily check, while it's on      | `~/Library/LaunchAgents/ai.aldotestino.buste-paga.daily.plist`        |
+| The command                         | `/Applications/Buste Paga.app/Contents/MacOS/buste-paga`              |
+
+Those are the names that the app gives to what it copies. It reads every PDF in the folder,
+whatever it's called.
+
+`BUSTE_PAGA_DIR` makes the app and the command use another folder of payslips, whatever the
+settings say, and `BUSTE_PAGA_PLUGINS` another one of plugins.
+
+## Development
+
+```bash
+bun install
+bun run host        # the Rust side, once and after it changes
+bun run dev         # hot reload
+bun run typecheck && bun run lint && bun run fmt:check && bun run test
+```
+
+It needs [Bun](https://bun.sh), which is 1.5.0 where the checks run, Xcode, and Rust through
+`rustup`. `bun run test` runs the tests of both sides, `bun test` only the TypeScript ones.
+A pull request's check has the TypeScript ones, and also builds the [site](#site) and
+checks the types of `raycast`, which has its own: `bun install && bun run typecheck` in
+there. The Rust tests run before a release, and on Windows
+for each pull request that changes that side. `bun run cli` is the command from the sources.
 
 - `src/domain`: the parser and every calculation. The app and the command share it.
 - `src/app`: the window. `State.ts` holds the logic, the rest draws it.
@@ -457,7 +695,8 @@ payslips it asks for, so they reach that assistant's provider.
 - `plugins`: readers for other payslips, tested in `test/italy.test.ts`.
 - `skills`: what an AI assistant needs to make a plugin.
 - `native`: the Rust host. It watches the folder, reads and draws PDFs with
-  PDFKit, takes dropped files, and listens on a local socket for the command.
+  PDFKit, or PDFium on Windows, takes dropped files, and listens on a local socket for the command.
+- `site`: the app's [page](#site).
 
 A line the parser doesn't know counts as "Altro" and shows up under "Da
 controllare". Teach it with a rule in its country's file, `src/domain/Italy.ts` or
@@ -467,22 +706,48 @@ Any Italian pension fund is read, from the lines that name one or say "fondo pen
 "previdenza complementare". `src/domain/Funds.ts` has the names the app knows, and which one
 has no deductible limit; the others show as "Fondo pensione".
 
-Another country needs a file that reads its payslips, a line in `src/domain/Parse.ts`, its
-words in `src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type
-check points out the last two.
+Another country starts as one more `Country` in `src/domain/Payslip.ts`. It needs a file
+that reads its payslips, a line in `src/domain/Parse.ts`, its words in
+`src/domain/Countries.ts` and its rules in `src/domain/Forecast.ts`. The type check points
+out the last two.
 
-`BUSTE_PAGA_DIR` points everything at another folder, whatever the settings say, and
-`BUSTE_PAGA_PLUGINS` does the same for the plugins.
+To try the app without touching the payslips, give it a folder and a socket of its own.
+`bun site/demo.ts <folder>` writes the made-up payslips of the site as PDFs.
+`BUSTE_PAGA_DIR` is the folder, and `BUSTE_PAGA_SOCKET` where the command finds the window:
+the settings and the app's other files are beside it, and so are the plugins without
+`BUSTE_PAGA_PLUGINS`. `BUSTE_PAGA_HOST` is the Rust side that the command from the sources
+runs, `native/target/release/buste-paga-host` without it. `site/shots.sh` does it this way.
 
-```bash
-bun run dev         # hot reload, after `bun run host`
-bun run typecheck && bun run lint && bun run fmt:check && bun run test
-```
+### Every year
 
-## Site
+What to bring up to date:
+
+- `FORMS` in `src/domain/Certificate.ts`, with the boxes of the new Certificazione Unica
+  that changed number. The tax office publishes the form in January.
+- `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and
+  which ones are final.
+- `src/domain/ForecastItaly.ts`, which has 2026's and 2027's rules. In 2027 alone the 33%
+  bracket ends at 55.000 €, for article 1, comma 29, of the budget law for 2027. The
+  thresholds of the contributions are still 2026's: INPS gives a year's own in a circular
+  at its start.
+- `deductibleLimit` in `src/domain/Analysis.ts`, when the limit of what goes to a pension
+  fund changes.
+- `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns', which are in
+  `src/domain/towns.json`, with `bun scripts/towns.ts 2027`. They come from the
+  [Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a
+  town sends nothing.
+- `src/domain/ForecastSpain.ts`, which has 2026's and 2027's rules, from the "Orden de
+  cotización" and the tax agency's
+  [withholding algorithm](https://sede.agenciatributaria.gob.es/static_files/Sede/Programas_ayuda/Retenciones/2027/ALGORITMO_2027.pdf).
+  2027's contributions come from the ministry's draft: check them once it's published.
+- `NOTES` in `src/app/Forecast.ts`, which is what "Cosa tenere presente" says, with the
+  years written out.
+
+### Site
 
 `site` is the app's page, at <https://aldotestino.github.io/buste-paga/>. `bun run site` builds
-it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`.
+it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
+once the release that may come with it is out, so that the page names it.
 Anyone can see the page, but its button leads to the latest release, which only opens for who
 has access to this repository.
 
@@ -490,14 +755,18 @@ Its payslips are made up (`site/payslips.ts`): their amounts come from the app's
 and so does what "E se la RAL fosse un'altra?" says. Its colors are the ones of
 `src/app/Theme.ts`. The eye hides its figures too: an amount in the page goes in a `.f`.
 
-The pictures of the app are in `site/shots`. After a change to how the app looks,
-`site/shots.sh` takes them again, with those payslips and in a folder of its own.
+The pictures of the app are in `site/shots`, for the page and for this one: the page's
+build copies them all. After a change to how the app looks, `site/shots.sh` takes them
+again, with those payslips and in a folder of its own, and the page's card with them. It
+builds the app first, and needs [uv](https://docs.astral.sh/uv/) and Chrome besides what
+the app needs.
 
-## Releases
+### Releases
 
 A pull request that changes the app comes with a changeset, made by
 `bun run changeset`. Once on `main`, it goes into a "chore: version packages" pull
-request. Merging that one builds the disk image and releases it on GitHub.
+request. Merging that one builds the disk image and the Windows installer, and
+releases both on GitHub.
 
 `bun run dmg` builds the same disk image here. It needs
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.

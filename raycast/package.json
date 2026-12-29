@@ -81,7 +81,7 @@
       "name": "sync",
       "title": "Sincronizza con Deel",
       "subtitle": "Buste Paga",
-      "description": "Scarica da Deel le buste paga che non hai ancora, e la Certificazione Unica dell'anno",
+      "description": "Scarica da Deel le buste paga e le Certificazioni Uniche che non hai ancora",
       "mode": "view",
       "keywords": [
         "importa",

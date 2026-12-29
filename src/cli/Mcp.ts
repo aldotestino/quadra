@@ -113,7 +113,7 @@ const tools = Toolkit.make(
   }).annotate(Tool.OpenWorld, false),
   Tool.make("sync_from_deel", {
     description:
-      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them, with the year's Certificazione Unica when Deel has it. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
+      "Downloads the payslips on the person's Deel account that aren't in the payslip folder yet, and adds them, with each Certificazione Unica that Deel lists. Needs Deel's own command, installed and signed in. A payslip whose PDF differs from Deel's is only replaced when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
     parameters: Schema.Struct({
       replace: Schema.optionalKey(Schema.Boolean),
       only: Schema.optionalKey(Only),

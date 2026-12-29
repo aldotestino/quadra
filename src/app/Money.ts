@@ -117,10 +117,11 @@ const MEASURES: ReadonlyArray<readonly [Measure, string, keyof Colors]> = [
   ["tax730", "730", "tax730"],
 ];
 
-/** Everything in the chart, before the parts it is made of. It says what it adds up, and
- * isn't "Totale": a column's own total, on hover, is another sum. There a tax that gives
- * money back is money that came in, and here it is less tax. */
-const WHOLE = "Netto e trattenute";
+/** Everything in the chart, before the parts it is made of: what they add up to, called as
+ * "Tasse in tutto" is at the other end of the row. It isn't "Totale": a column's own total,
+ * on hover, is another sum. There a tax that gives money back is money that came in, and
+ * here it is less tax. The name is short for the row to fit in a narrow window. */
+const WHOLE = "In tutto";
 
 const PACES: ReadonlyArray<readonly [Pace, string]> = [
   ["month", "Mese per mese"],

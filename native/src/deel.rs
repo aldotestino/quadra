@@ -403,9 +403,9 @@ pub fn fetch_with(cli: &Cli, to: &Path, only_new: bool) -> Result<Value, Failure
             unreadable.push(file.file_name().unwrap_or_default().to_string_lossy().into_owned());
         }
     }
-    // The year's certificate comes the same way. There are few of them, once a year: one
-    // at a time, and what goes wrong with them takes nothing from the payslips. They aren't
-    // counted among those either.
+    // The certificates that Deel lists come the same way. There are few of them, one a
+    // year: one at a time, and what goes wrong with them takes nothing from the payslips.
+    // They aren't counted among those either.
     for (certificate, year, url) in cli.certificates().unwrap_or_default() {
         if seen.contains(&certificate) {
             continue;
