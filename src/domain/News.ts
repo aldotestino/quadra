@@ -22,8 +22,9 @@ export const News = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   body: Schema.String,
-  /** The payslip that a click opens. */
-  month: Schema.NullOr(Schema.String),
+  /** The payslip that a click opens, by its PDF's hash. Its key can go to another one, when
+   * a month gets more payslips. */
+  hash: Schema.NullOr(Schema.String),
 });
 export type News = typeof News.Type;
 
@@ -64,10 +65,10 @@ export const arrived = (
   if (added.length > 3) {
     return [
       {
-        id: `new-${last.key}`,
+        id: `new-${last.hash}`,
         title: `${added.length} nuove buste paga`,
         body: `Da ${monthName(first)} a ${monthName(last)}.`,
-        month: last.key,
+        hash: last.hash,
       },
     ];
   }
@@ -75,10 +76,10 @@ export const arrived = (
     const change = changeOf(payslips, slip);
     const good = slip.reconciles && slip.unknown.length === 0;
     return {
-      id: `new-${slip.key}`,
+      id: `new-${slip.hash}`,
       title: `Busta paga di ${monthName(slip)}`,
       body: `Netto ${euro(netOf(slip))}${change === null ? "" : `. ${change.text}`}.${good ? "" : " C'è qualcosa da controllare."}`,
-      month: slip.key,
+      hash: slip.hash,
     };
   });
 };
@@ -86,10 +87,10 @@ export const arrived = (
 /** Says that Deel has another PDF for payslips that are already there. */
 export const differs = (slips: ReadonlyArray<Payslip>): ReadonlyArray<News> =>
   slips.map((slip) => ({
-    id: `other-${slip.key}`,
+    id: `other-${slip.hash}`,
     title: `Busta paga di ${monthName(slip)}`,
     body: "Su Deel c'è un PDF diverso dal tuo. Apri l'app per scegliere quale tenere.",
-    month: slip.key,
+    hash: slip.hash,
   }));
 
 export const unreadable = (count: number): ReadonlyArray<News> =>
@@ -100,7 +101,7 @@ export const unreadable = (count: number): ReadonlyArray<News> =>
           id: "unreadable",
           title: "Buste paga da Deel",
           body: `${count === 1 ? "Un PDF nuovo non si può" : `${count} PDF nuovi non si possono`} leggere. Aprili su Deel.`,
-          month: null,
+          hash: null,
         },
       ];
 
@@ -108,5 +109,5 @@ export const SIGNED_OUT: News = {
   id: "signed-out",
   title: "Accedi di nuovo a Deel",
   body: "Finché non lo fai, non posso cercare le nuove buste paga. Nelle impostazioni c'è come fare.",
-  month: null,
+  hash: null,
 };

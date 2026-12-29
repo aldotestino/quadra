@@ -42,7 +42,7 @@ const onClock = receive(Schema.Number, (now) => Message.ToldTime({ now }));
 const onLibrary = receive(LoadedLibrary, (library) => Message.LoadedLibrary(library));
 const onOffered = receive(Extraction, (files) => Message.OfferedFiles(files));
 const onDone = receive(FinishedAction, (result) => Message.FinishedAction(result));
-const onNews = receive(Schema.NullOr(Schema.String), (month) => Message.OpenedNews({ month }));
+const onNews = receive(Schema.NullOr(Schema.String), (hash) => Message.OpenedNews({ hash }));
 const onControl = receive(Controlled, (control) => Message.Controlled(control));
 
 /** Moves the window when dragged, unlike the library's own `dragRegion()`. */
@@ -445,8 +445,8 @@ export const App = Gpui.component({
       const next = $.set(State.controlled($.model, seq, request));
       return request.type === "show" ? next.run(Desktop.Visible.set(true)) : next;
     },
-    OpenedNews: ($, { month }) =>
-      $.set(State.openNews($.model, month)).run(Desktop.Visible.set(true)),
+    OpenedNews: ($, { hash }) =>
+      $.set(State.openNews($.model, hash)).run(Desktop.Visible.set(true)),
     FailedEvent: ($, { error }) => $.evolve({ notices: [{ tone: "bad" as const, text: error }] }),
 
     ChoseView: ($, { view }) => State.visit($.model, view),

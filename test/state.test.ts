@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { type DeelImport, initial, type Model } from "../src/app/Model.ts";
 import { nodeWorks } from "../src/domain/Deel.ts";
 import * as State from "../src/app/State.ts";
+import { arrived } from "../src/domain/News.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { simple } from "./fixtures.ts";
 
@@ -198,7 +199,7 @@ test("adds what automatic sync finds, and asks before replacing", () => {
   const found = State.deelImported(checking(), result({ auto: true, fetched }));
   expect(found.actions.slice(-2)).toMatchObject([
     { type: "import", from: january.path },
-    { type: "notify", news: [{ id: "other-2026-12", month: "2026-12" }] },
+    { type: "notify", news: [{ id: "other-Dicembre 2026", hash: "Dicembre 2026" }] },
   ]);
   expect(found.replacements).toMatchObject([{ key: "2026-12", from: december.path }]);
   // The next check would delete the file the question is about.
@@ -217,7 +218,7 @@ test("notifies about what automatic sync adds, once, and about nothing else", ()
   const added = load(found, slips);
   expect(added.actions.at(-1)).toMatchObject({
     type: "notify",
-    news: [{ id: "new-2027-01", body: "Netto 800,00 €. Come a dicembre.", month: "2027-01" }],
+    news: [{ id: "new-january", body: "Netto 800,00 €. Come a dicembre.", hash: "january" }],
   });
   const later = load({ ...added, actions: [] }, [...slips, simple("Febbraio 2027")]);
   expect(later.month).toBe("2027-02");
@@ -226,6 +227,29 @@ test("notifies about what automatic sync adds, once, and about nothing else", ()
   // Someone who asked for an import is looking at the window.
   const asked = State.deelImported(checking(), result({ fetched }));
   expect(types(load(asked, slips))).not.toContain("notify");
+});
+
+test("opens the right payslip when the month's keys have changed since", () => {
+  const OLD = "01234567890 VECCHIA SRL";
+  const NEW = "09876543210 NUOVA SRL";
+  const slip = (month: string, hash: string, employer: string) =>
+    simple(month, hash, `${hash}.pdf`, employer);
+  const sent = load(initial, [slip("Dicembre 2026", "new", NEW)]);
+  expect(sent.payslips.map(({ hash, key }) => [key, hash])).toEqual([["2026-12", "new"]]);
+  // The old employer's last payslip comes later, and goes first.
+  const both = load(sent, [
+    slip("Novembre 2026", "before", OLD),
+    slip("Dicembre 2026", "old", OLD),
+    slip("Dicembre 2026", "new", NEW),
+  ]);
+  expect(both.payslips.map(({ hash, key }) => [key, hash])).toEqual([
+    ["2026-11", "before"],
+    ["2026-12", "old"],
+    ["2026-12-2", "new"],
+  ]);
+  expect(State.openNews(both, "new").month).toBe("2026-12-2");
+  const ids = arrived(both.payslips, both.payslips).map(({ id }) => id);
+  expect(ids).toEqual(["new-before", "new-old", "new-new"]);
 });
 
 test("remembers whether to send notifications", () => {
@@ -238,10 +262,11 @@ test("remembers whether to send notifications", () => {
 });
 
 test("opens the payslip of a notification, before or after reading the folder", () => {
-  const model = State.openNews(load(initial, autumn), "2026-11");
-  expect(model).toMatchObject({ view: "changes", month: "2026-11", controlError: null });
-  expect(load(State.openNews(initial, "2026-11"), autumn).month).toBe("2026-11");
-  expect(State.openNews(model, "2020-01")).toBe(model);
+  const model = State.openNews(load(initial, autumn), "Novembre 2026");
+  expect(model).toMatchObject({ view: "changes", month: "2026-11" });
+  const early = load(State.openNews(initial, "Novembre 2026"), autumn);
+  expect(early).toMatchObject({ view: "changes", month: "2026-11", clicked: null });
+  expect(State.openNews(model, "deleted")).toBe(model);
   expect(State.openNews(model, null)).toBe(model);
 });
 

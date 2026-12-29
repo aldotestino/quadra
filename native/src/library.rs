@@ -57,14 +57,14 @@ pub fn emit(name: &str, payload: Value) {
 }
 
 /// Tells the app which payslip a clicked notification is about, as soon as it's ready.
-pub fn open_news(month: Value) {
+pub fn open_news(hash: Value) {
     let mut state = state();
     if state.emit.is_none() {
-        state.clicked = Some(month);
+        state.clicked = Some(hash);
         return;
     }
     drop(state);
-    emit("news", month);
+    emit("news", hash);
 }
 
 /// `BUSTE_PAGA_DIR`, else the folder chosen in the settings, else
@@ -350,9 +350,12 @@ fn act(id: u64, action: &Value, cx: &mut App) {
         }
         Some("notify") => {
             let news = action["news"].clone();
+            let wanted = state().settings.notifications;
             std::thread::spawn(move || {
-                // The window says it too, and the person may not want notifications.
-                if let Err(error) = news::send(&news) {
+                // The first check can end before the person allows notifications, and macOS
+                // drops the ones sent until then. The window says it too, if they say no.
+                let sent = if wanted { news::ask().and_then(|()| news::send(&news)) } else { Ok(()) };
+                if let Err(error) = sent {
                     eprintln!("notify: {error}");
                 }
                 done(Ok(()));
@@ -446,8 +449,8 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
     if connected {
         custom.emit.emit("settings", settings.json());
         let clicked = state().clicked.take();
-        if let Some(month) = clicked {
-            custom.emit.emit("news", month);
+        if let Some(hash) = clicked {
+            custom.emit.emit("news", hash);
         }
         request_scan(true);
     }

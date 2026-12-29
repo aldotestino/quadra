@@ -1,6 +1,9 @@
 //! Notifications. macOS only lets the packaged app send them.
 
-use std::{sync::mpsc, time::Duration};
+use std::{
+    sync::{Mutex, PoisonError, mpsc},
+    time::Duration,
+};
 
 use block2::{DynBlock, RcBlock};
 use objc2::{
@@ -36,8 +39,8 @@ define_class!(
     unsafe impl UNUserNotificationCenterDelegate for Listener {
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn clicked(&self, _: &UNUserNotificationCenter, response: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
-            let month = response.notification().request().content().targetContentIdentifier();
-            library::open_news(json!(month.map(|month| month.to_string())));
+            let hash = response.notification().request().content().targetContentIdentifier();
+            library::open_news(json!(hash.map(|hash| hash.to_string())));
             done.call(());
         }
     }
@@ -55,6 +58,9 @@ pub fn listen() {
 /// Asks the person to allow notifications, and waits for the answer. macOS only shows the
 /// question the first time, then repeats what they said.
 pub fn ask() -> Result<(), String> {
+    // Whoever comes while the question is on screen waits for the same answer.
+    static ASKING: Mutex<()> = Mutex::new(());
+    let _guard = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(center) = center() else { return Ok(()) };
     let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
     let (sender, reply) = mpsc::channel();
@@ -101,7 +107,7 @@ pub fn send(news: &Value) -> Result<(), String> {
         content.setTitle(&NSString::from_str(text("title")));
         content.setBody(&NSString::from_str(text("body")));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
-        content.setTargetContentIdentifier(one["month"].as_str().map(NSString::from_str).as_deref());
+        content.setTargetContentIdentifier(one["hash"].as_str().map(NSString::from_str).as_deref());
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(text("id")),
             &content,

@@ -47,10 +47,10 @@ test("adds up a month's payslips in one bar, for the last 12 months", () => {
 test("notifies about each new payslip, or about many at once", () => {
   expect(arrived(payslips, payslips.slice(-1))).toEqual([
     {
-      id: "new-2026-12",
+      id: "new-Dicembre 2026",
       title: "Busta paga di dicembre 2026",
       body: "Netto 900,00 €. +100,00 € su novembre.",
-      month: "2026-12",
+      hash: "Dicembre 2026",
     },
   ]);
   const many = read(
@@ -58,7 +58,7 @@ test("notifies about each new payslip, or about many at once", () => {
     [],
   ).payslips;
   expect(arrived(many, many)).toMatchObject([
-    { title: "4 nuove buste paga", body: "Da marzo 2026 a giugno 2026.", month: "2026-06" },
+    { title: "4 nuove buste paga", body: "Da marzo 2026 a giugno 2026.", hash: "Giugno 2026" },
   ]);
   expect(arrived(payslips, [])).toEqual([]);
 });

@@ -192,6 +192,8 @@ export const Model = Schema.Struct({
   connecting: Schema.NullOr(AgentId),
   /** A command-line request that came before the payslips were read. */
   waiting: Schema.NullOr(Controlled),
+  /** The payslip of a notification clicked before they were read, by its PDF's hash. */
+  clicked: Schema.NullOr(Schema.String),
   /** The last command-line request handled, and why it failed. */
   answered: Schema.Number,
   controlError: Schema.NullOr(Schema.String),
@@ -245,6 +247,7 @@ export const initial: Model = {
   agents: null,
   connecting: null,
   waiting: null,
+  clicked: null,
   answered: 0,
   controlError: null,
 };
@@ -283,7 +286,7 @@ export const Message = UiSchema.TaggedEnum({
   ToldTime: { now: Schema.Number },
   Controlled: Controlled.fields,
   /** Clicked a notification, about a payslip or not. */
-  OpenedNews: { month: Schema.NullOr(Schema.String) },
+  OpenedNews: { hash: Schema.NullOr(Schema.String) },
   FailedEvent: { error: Schema.String },
   // From the person.
   ChoseView: { view: View },
