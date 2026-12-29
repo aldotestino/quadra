@@ -339,6 +339,28 @@ esac"#,
     while events.next("plugins") != json!([]) {}
     while events.next("library")["documents"][0]["plugin"] != Value::Null {}
 
+    // An export goes where the dialog says, over a file that it asked about, or nowhere.
+    let exported = folder("exported").join("voci.csv");
+    std::fs::write(&exported, "old").unwrap();
+    let export = |id: u64| json!([{ "id": id, "type": "export", "name": "buste-paga.csv", "text": "Voce;Importo\n" }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(export(9)), window, cx));
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 9, "error": null }));
+    assert_eq!(std::fs::read_to_string(&exported).unwrap(), "old");
+    view.update_in(cx, |view, window, cx| view.apply(show(export(10)), window, cx));
+    cx.simulate_new_path_selection(|directory| {
+        assert_eq!(directory, home.join("Documents"));
+        Some(exported.clone())
+    });
+    cx.run_until_parked();
+    assert_eq!(events.next("done"), json!({ "id": 10, "error": null }));
+    assert_eq!(std::fs::read_to_string(&exported).unwrap(), "Voce;Importo\n");
+    view.update_in(cx, |view, window, cx| view.apply(show(export(11)), window, cx));
+    cx.simulate_new_path_selection(|_| Some(home.join("missing/voci.csv")));
+    cx.run_until_parked();
+    assert!(events.next("done")["error"].is_string());
+
     // A file already there stays as it is.
     assert!(library::import(&outside, "2026-12.pdf", false).is_err());
     assert_eq!(std::fs::read(library.join("2026-12.pdf")).unwrap(), sample("Dicembre 2026"));

@@ -12,6 +12,7 @@ import {
   salaryGiving,
   sameProfile,
 } from "../domain/Forecast.ts";
+import { csvFile, lineRows } from "../domain/Export.ts";
 import { euro, monthName, monthTitle } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { kindsOf, linesOf, search } from "../domain/Lines.ts";
@@ -250,6 +251,17 @@ export const act = (model: Model, ...actions: ReadonlyArray<Omit<Action, "id">>)
   ],
   nextAction: model.nextAction + actions.length,
 });
+
+/** Asks where to save every line of every payslip, whatever the search leaves. One dialog at
+ * a time. */
+export const exportLines = (model: Model): Model =>
+  model.actions.some((action) => action.type === "export")
+    ? model
+    : act(model, {
+        type: "export",
+        name: "buste-paga.csv",
+        text: csvFile(lineRows(model.payslips)),
+      });
 
 const describe = (slip: Payslip): Notice =>
   slip.reconciles && slip.unknown.length === 0

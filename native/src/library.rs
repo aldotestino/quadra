@@ -319,6 +319,20 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             cx.write_to_clipboard(ClipboardItem::new_string(text("text")));
             done(Ok(()));
         }
+        Some("export") => {
+            let documents = std::env::home_dir().unwrap_or_default().join("Documents");
+            let chosen = cx.prompt_for_new_path(&documents, Some(&text("name")));
+            let contents = text("text");
+            cx.background_spawn(async move {
+                done(match chosen.await {
+                    // The dialog has already asked before replacing a file.
+                    Ok(Ok(Some(path))) => std::fs::write(path, contents).map_err(|error| error.to_string()),
+                    Ok(Err(error)) => Err(error.to_string()),
+                    _ => Ok(()),
+                });
+            })
+            .detach();
+        }
         Some("deel-check") => {
             std::thread::spawn(move || {
                 emit("deel", deel::status());
