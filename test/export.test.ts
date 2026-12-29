@@ -27,27 +27,37 @@ describe("payslips as tables", () => {
     const employer = italian.employer?.name ?? "";
     expect(employer).not.toBe("");
     const common = "Stipendio, con le mensilità extra";
+    const first = ["2026", "11", "Italia", employer, "2026-11.pdf"];
+    const second = ["2026", "12", "Spagna", "", "nomina.pdf"];
     expect(lineRows([italian, spanish])).toEqual([
       [
         "Anno",
         "Mese",
         "Paese",
         "Datore di lavoro",
+        "File",
         "Gruppo",
         "Codice",
         "Voce",
         "Importo",
         "Nel netto",
       ],
-      ["2026", "11", "Italia", employer, common, "Z00020", "Retribuzione Ordinaria", 1000, "sì"],
-      ["2026", "11", "Italia", employer, "IRPEF", "F03020", "Ritenute IRPEF", -200, "sì"],
-      ["2026", "12", "Spagna", "", common, "7", "Salario Base", 1000, "sì"],
-      ["2026", "12", "Spagna", "", common, "7", "Paga Extra 1", 100, "sì"],
-      ["2026", "12", "Spagna", "", "IRPEF", "", "Tributación IRPF", -200, "sì"],
+      [...first, common, "Z00020", "Retribuzione Ordinaria", 1000, "sì"],
+      [...first, "IRPEF", "F03020", "Ritenute IRPEF", -200, "sì"],
+      [...second, common, "7", "Salario Base", 1000, "sì"],
+      [...second, common, "7", "Paga Extra 1", 100, "sì"],
+      [...second, "IRPEF", "", "Tributación IRPF", -200, "sì"],
     ]);
     // One country's payslips keep its own names.
-    expect(lineRows([italian])[1]?.[4]).toBe("Stipendio, con 13ª e 14ª");
-    expect(lineRows([spanish]).at(-1)?.[4]).toBe("IRPF");
+    expect(lineRows([italian])[1]?.[5]).toBe("Stipendio, con 13ª e 14ª");
+    expect(lineRows([spanish]).at(-1)?.[5]).toBe("IRPF");
+  });
+
+  test("tell two payslips of a month apart, even from employers with the same name", () => {
+    const other = { ...italian, key: "2026-11-2", file: "2026-11-2.pdf" };
+    const starts = (table: Table) => new Set(table.slice(1).map((row) => row.slice(0, 5).join()));
+    expect(starts(lineRows([italian, other])).size).toBe(2);
+    expect(starts(payslipRows([italian, other])).size).toBe(2);
   });
 
   test("tell apart what isn't in the net", () => {
@@ -57,6 +67,7 @@ describe("payslips as tables", () => {
       "11",
       "Italia",
       italian.employer?.name ?? "",
+      "2026-11.pdf",
       "Cometa dall'azienda",
       "Z1",
       "Quota azienda",
@@ -65,16 +76,18 @@ describe("payslips as tables", () => {
     ]);
     // The rest adds up to the net.
     const inNet = rows.slice(1).filter((row) => row.at(-1) === "sì");
-    expect(sum(inNet.map((row) => row[7] as number))).toBe(netOf(funded));
+    expect(sum(inNet.map((row) => row[8] as number))).toBe(netOf(funded));
   });
 
   test("have a row for each payslip, with only the groups that some of them have", () => {
     const [names, ...rows] = payslipRows([italian, spanish]);
+    const employer = italian.employer?.name ?? "";
     expect(names).toEqual([
       "Anno",
       "Mese",
       "Paese",
       "Datore di lavoro",
+      "File",
       "Stipendio, con le mensilità extra",
       "IRPEF",
       "Netto",
@@ -83,8 +96,8 @@ describe("payslips as tables", () => {
       "Le voci tornano",
     ]);
     expect(rows).toEqual([
-      ["2026", "11", "Italia", italian.employer?.name ?? "", 1000, -200, 800, 14_000, null, "sì"],
-      ["2026", "12", "Spagna", "", 1100, -200, 900, 13_200, null, "sì"],
+      ["2026", "11", "Italia", employer, "2026-11.pdf", 1000, -200, 800, 14_000, null, "sì"],
+      ["2026", "12", "Spagna", "", "nomina.pdf", 1100, -200, 900, 13_200, null, "sì"],
     ]);
     // What goes to a fund comes after the net, which it isn't part of.
     const [withFund, row] = payslipRows([{ ...funded, reconciles: false, leave: 12.5 }]);

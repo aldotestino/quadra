@@ -179,7 +179,8 @@ buste-paga mcp                           # the same, as an MCP server over stdio
 ```
 
 `export` writes for a spreadsheet set to Italian or Spanish: semicolons between the columns
-and commas in the amounts. `--english` has commas and points instead. A line that isn't
+and commas in the amounts. Each row starts with its payslip's year, month, country,
+employer and PDF, which tells apart two payslips of a month. `--english` has commas and points instead. A line that isn't
 part of the net, such as what the employer gives to a pension fund, says so in its last
 column. Text that a spreadsheet would run as a formula gets a `'` in front. `--out` never
 writes over a file that is already there.

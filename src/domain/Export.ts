@@ -11,13 +11,16 @@ export type Table = ReadonlyArray<ReadonlyArray<Cell>>;
 
 const yes = (so: boolean) => (so ? "sì" : "no");
 
-/** What tells a payslip from the others, at the start of its rows. */
-const PERIOD = ["Anno", "Mese", "Paese", "Datore di lavoro"];
+/** What tells a payslip from the others, at the start of its rows. Two of a month can have
+ * the same employer's name, or none, so the PDF's name is there too: a spreadsheet would
+ * take a key such as `2026-11-2` for a date. */
+const PERIOD = ["Anno", "Mese", "Paese", "Datore di lavoro", "File"];
 const periodOf = (slip: Payslip): ReadonlyArray<Cell> => [
   String(slip.year),
   String(slip.month),
   COUNTRIES[slip.country].name,
   slip.employer?.name ?? "",
+  slip.file,
 ];
 
 /** What the employer gives to a pension fund. It isn't part of the net. */
