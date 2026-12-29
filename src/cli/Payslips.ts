@@ -23,6 +23,9 @@ export class Exists extends Schema.TaggedError<Exists, { readonly brand: unique 
   },
 ) {}
 
+/** Which PDFs may be replaced: none, all, or only the ones of these months. */
+export type Replace = boolean | ReadonlyArray<string>;
+
 /** Everything the command line and the MCP server can do. */
 export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Payslips", {
   make: Effect.gen(function* () {
@@ -119,13 +122,15 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
     });
 
     /** Copies PDFs into the folder and says what happened to each. */
-    const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: boolean) {
+    const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: Replace) {
       const { ignored, payslips } = yield* library;
       const { copies, notes, replacements } = plan(payslips, files, ignored);
       yield* Effect.forEach(copies, (copy) => native.copy(copy, false), { discard: true });
-      if (replace) {
-        yield* Effect.forEach(replacements, (copy) => native.copy(copy, true), { discard: true });
-      }
+      const agreed = replacements.filter(({ key }) =>
+        typeof replace === "boolean" ? replace : replace.includes(key),
+      );
+      const waiting = replacements.filter((copy) => !agreed.includes(copy));
+      yield* Effect.forEach(agreed, (copy) => native.copy(copy, true), { discard: true });
       const after = yield* library;
       // The payslips are in the folder by now, whatever happens to the widget.
       yield* native.widget(glance(after.payslips)).pipe(Effect.ignore);
@@ -138,12 +143,13 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       };
       return {
         added: copies.map(keyOf),
-        replaced: replace ? replacements.map(keyOf) : [],
-        waiting: replace ? [] : replacements.map(keyOf),
+        replaced: agreed.map(keyOf),
+        waiting: waiting.map(keyOf),
+        notes: notes.map((note) => note.text),
         messages: [
           ...copies.map((copy) => `${describe(copy)} aggiunta come ${copy.name}.`),
           ...replacements.map((copy) =>
-            replace
+            agreed.includes(copy)
               ? `${describe(copy)} sostituita. Il vecchio file è nel Cestino.`
               : `${describe(copy)}: c'è già un PDF diverso, quindi non è stato sostituito.`,
           ),
@@ -155,13 +161,13 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
 
     const add = Effect.fn("Payslips.add")(function* (
       paths: ReadonlyArray<string>,
-      replace: boolean,
+      replace: Replace,
     ) {
       return yield* place(yield* native.extract(paths), replace);
     });
 
     /** Downloads what is new or different on Deel and adds it. */
-    const sync = Effect.fn("Payslips.sync")(function* (replace: boolean) {
+    const sync = Effect.fn("Payslips.sync")(function* (replace: Replace) {
       const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
       const fetched = yield* native.fetchDeel(path.join(temporary, "deel"), false);
       const { ignored, payslips } = yield* library;

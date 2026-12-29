@@ -64,7 +64,9 @@ export const Placed = Schema.Struct({
   replaced: Schema.Array(Schema.String),
   /** The ones that already have a different PDF, which only `replace` changes. */
   waiting: Schema.Array(Schema.String),
-  /** The same in words, in Italian, with the files that were left out. */
+  /** The files that needed no copy and why, in Italian. */
+  notes: Schema.Array(Schema.String),
+  /** All of it in words, in Italian. */
   messages: Schema.Array(Schema.String),
   /** What needs a look in the whole folder. */
   problems: Schema.Array(Schema.String),

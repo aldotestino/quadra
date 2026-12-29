@@ -3,9 +3,10 @@ import { usePromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Placed } from "../../src/cli/Output.ts";
 import { ask, show } from "./cli.ts";
+import { latestOf, together } from "./placed.ts";
 import { plain, titleOf } from "./words.ts";
 
-/** Runs `add` or `sync`, says what happened, and only replaces a PDF after a yes. */
+/** Runs `add` or `sync`, says what happened, and only replaces the PDFs that got a yes. */
 export const Outcome = ({
   doing,
   words,
@@ -13,15 +14,26 @@ export const Outcome = ({
   readonly doing: string;
   readonly words: ReadonlyArray<string>;
 }) => {
-  const [replace, setReplace] = useState(false);
-  const { data, error, isLoading } = usePromise(
+  /** What was done before the last yes, and the months it was about. */
+  const [agreed, setAgreed] = useState<{
+    readonly before: Placed;
+    readonly months: ReadonlyArray<string>;
+  }>();
+  const only = agreed?.months.flatMap((month) => ["--only", month]) ?? [];
+  const {
+    data: last,
+    error,
+    isLoading,
+  } = usePromise(
     (all: ReadonlyArray<string>) => ask<Placed>(...all),
-    [replace ? [...words, "--replace"] : words],
+    [agreed ? [...words, "--replace", ...only] : words],
     // The page says it.
     { onError: () => {} },
   );
-  const waiting = isLoading ? [] : (data?.waiting ?? []);
-  const latest = [...(data?.added ?? []), ...(data?.replaced ?? [])].toSorted().at(-1);
+  const settled = isLoading || error ? undefined : last;
+  const data = settled && agreed ? together(agreed.before, settled) : (settled ?? agreed?.before);
+  const waiting = settled ? (data?.waiting ?? []) : [];
+  const latest = data && latestOf(data);
 
   const confirm = async () => {
     const yes = await confirmAlert({
@@ -30,13 +42,19 @@ export const Outcome = ({
       primaryAction: { title: "Sostituisci", style: Alert.ActionStyle.Destructive },
       dismissAction: { title: "Annulla" },
     });
-    if (yes) setReplace(true);
+    if (yes && data) setAgreed({ before: data, months: waiting });
   };
 
   const text = isLoading
     ? doing
     : error
-      ? `# Non è andata\n\n${plain(error.message)}`
+      ? [
+          "# Non è andata",
+          "",
+          plain(error.message),
+          // The first run did its part, even when the second fails.
+          ...(agreed?.before.added ?? []).map((month) => `- ${titleOf(month)} aggiunta.`),
+        ].join("\n")
       : [
           ...(data?.messages ?? []).map((message) => `- ${plain(message)}`),
           ...(waiting.length > 0 ? ["", "Premi ↵ per sostituire i PDF diversi."] : []),

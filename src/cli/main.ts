@@ -10,7 +10,7 @@ import { Overview, overview } from "../domain/News.ts";
 import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
-import { Payslips } from "./Payslips.ts";
+import { Payslips, type Replace } from "./Payslips.ts";
 import { Check, Plugins, report, rows } from "./Plugins.ts";
 
 const json = Flag.Boolean("json").pipe(
@@ -175,6 +175,15 @@ const exported = Command.make(
   }),
 ).pipe(Command.withDescription("Print every line of every payslip as CSV, for a spreadsheet"));
 
+const only = Flag.String("only").pipe(
+  Flag.withDescription(
+    "With --replace, a month whose PDF can be replaced. Repeat it for more. All of them by default",
+  ),
+  Flag.atLeast(0),
+);
+const allowed = (replace: boolean, only: ReadonlyArray<string>): Replace =>
+  replace && only.length > 0 ? only : replace;
+
 const add = Command.make(
   "add",
   {
@@ -183,13 +192,14 @@ const add = Command.make(
       Flag.withDescription("Replace a month's PDF. The old one goes to the Trash"),
       Flag.withDefault(false),
     ),
+    only,
     json,
   },
-  Effect.fn("cli.add")(function* ({ files, json, replace }) {
+  Effect.fn("cli.add")(function* ({ files, json, only, replace }) {
     const path = yield* Path.Path;
     const added = yield* (yield* Payslips).add(
       files.map((file) => path.resolve(file)),
-      replace,
+      allowed(replace, only),
     );
     yield* print(Output.Placed, added, json, Output.placed);
   }),
@@ -202,10 +212,12 @@ const sync = Command.make(
       Flag.withDescription("Replace PDFs that differ from Deel's. The old ones go to the Trash"),
       Flag.withDefault(false),
     ),
+    only,
     json,
   },
-  Effect.fn("cli.sync")(function* ({ json, replace }) {
-    yield* print(Output.Placed, yield* (yield* Payslips).sync(replace), json, Output.placed);
+  Effect.fn("cli.sync")(function* ({ json, only, replace }) {
+    const added = yield* (yield* Payslips).sync(allowed(replace, only));
+    yield* print(Output.Placed, added, json, Output.placed);
   }),
 ).pipe(Command.withDescription("Download new payslips from Deel, through Deel's own command"));
 

@@ -327,7 +327,7 @@ column. Text that a spreadsheet would run as a formula gets a `'` in front. `--o
 writes over a file that is already there.
 
 Most commands take `--json`. With it, `add` and `sync` say in `waiting` which months have a
-different PDF, that only `--replace` changes. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
+different PDF, that only `--replace` changes. `--only 2026-12` keeps it to that month. The settings connect Claude Code, Codex, OpenCode and VS Code to the MCP server
 (`native/src/agents.rs`). An assistant connected to it sees the
 payslips it asks for, so they reach that assistant's provider.
 

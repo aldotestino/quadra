@@ -5,7 +5,7 @@ import type { Listed } from "../../src/cli/Output.ts";
 import type { Comparison } from "../../src/domain/Analysis.ts";
 import { euro, euroSigned, hours } from "../../src/domain/Format.ts";
 import type { Payslip } from "../../src/domain/Payslip.ts";
-import { ask, show } from "./cli.ts";
+import { ask, askList, show } from "./cli.ts";
 import { plain, titleOf, yearOf } from "./words.ts";
 
 type Summary = typeof Listed.Type;
@@ -136,7 +136,7 @@ const Actions = ({ first, slip }: { readonly first: boolean; readonly slip: Summ
 
 export default function Payslips() {
   const [selected, setSelected] = useState<string | null>(null);
-  const { data, error, isLoading } = useCachedPromise(() => ask<ReadonlyArray<Summary>>("list"));
+  const { data, error, isLoading } = useCachedPromise(askList);
   const slips = (data ?? []).toReversed();
   const years = [...new Set(slips.map(({ month }) => yearOf(month)))];
   return (

@@ -5,7 +5,8 @@ import { useOverview } from "./overview.ts";
 
 const launch = (name: string) => () => launchCommand({ name, type: LaunchType.UserInitiated });
 
-/** Only an icon in the menu bar, which everyone sees in a shared screen. */
+/** Only an icon in the menu bar, which everyone sees in a shared screen. Raycast runs this
+ * again each time the menu opens, so its figures are read then and need no interval. */
 export default function MenuBar() {
   const { data, error, isLoading } = useOverview();
   const { latest, next, toCheck = 0, year } = data ?? {};
