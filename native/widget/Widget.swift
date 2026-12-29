@@ -50,9 +50,30 @@ struct Latest: Widget {
     }
 }
 
+struct ThisYearView: View {
+    @Environment(\.widgetFamily) private var family
+    let glance: Glance?
+
+    var body: some View {
+        YearView(glance: glance, wide: family == .systemMedium)
+    }
+}
+
+struct ThisYear: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "year", provider: Provider()) { entry in
+            ThisYearView(glance: entry.glance).containerBackground(Palette.card, for: .widget)
+        }
+        .configurationDisplayName("Quest'anno")
+        .description("Il netto dell'anno finora, e quello previsto per la prossima busta paga.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 @main
 struct Widgets: WidgetBundle {
     var body: some Widget {
         Latest()
+        ThisYear()
     }
 }

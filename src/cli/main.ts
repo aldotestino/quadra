@@ -6,10 +6,11 @@ import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
+import { Overview, overview } from "../domain/News.ts";
 import { Payslip } from "../domain/Payslip.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
-import { Payslips } from "./Payslips.ts";
+import { Payslips, type Replace } from "./Payslips.ts";
 import { Check, Plugins, report, rows } from "./Plugins.ts";
 
 const json = Flag.Boolean("json").pipe(
@@ -42,11 +43,47 @@ const list = Command.make(
   Effect.fn("cli.list")(function* ({ json }) {
     const { payslips, problems } = yield* (yield* Payslips).library;
     yield* json
-      ? print(Schema.Array(Output.Summary), payslips.map(Output.summarize), true, String)
+      ? print(
+          Schema.Array(Output.Listed),
+          payslips.map((slip) => ({ ...Output.summarize(slip), path: slip.path })),
+          true,
+          String,
+        )
       : Console.log(Output.list(payslips));
     yield* Effect.forEach(problems, (problem) => Console.error(`⚠︎ ${problem}`));
   }),
 ).pipe(Command.withDescription("List every payslip"));
+
+const summary = Command.make(
+  "overview",
+  { json },
+  Effect.fn("cli.overview")(function* ({ json }) {
+    const library = yield* (yield* Payslips).library;
+    yield* print(Overview, overview(library), json, Output.overview);
+  }),
+).pipe(
+  Command.withDescription(
+    "Print the latest net, the year so far, the next payslip and what needs a look",
+  ),
+);
+
+const lines = Command.make(
+  "lines",
+  {
+    words: Argument.String("words").pipe(
+      Argument.withDescription(
+        "Words to look for in a line's name, code or kind, without capitals or accents. Every line by default",
+      ),
+      Argument.atLeast(0),
+    ),
+    json,
+  },
+  Effect.fn("cli.lines")(function* ({ json, words }) {
+    const { payslips } = yield* (yield* Payslips).library;
+    const found = Output.linesFound(payslips, words.join(" "));
+    yield* print(Schema.Array(Output.Line), found, json, Output.lines);
+  }),
+).pipe(Command.withDescription("Look for a line in all the payslips, with what it comes to"));
 
 const show = Command.make(
   "show",
@@ -138,6 +175,15 @@ const exported = Command.make(
   }),
 ).pipe(Command.withDescription("Print every line of every payslip as CSV, for a spreadsheet"));
 
+const only = Flag.String("only").pipe(
+  Flag.withDescription(
+    "With --replace, a month whose PDF can be replaced. Repeat it for more. All of them by default",
+  ),
+  Flag.atLeast(0),
+);
+const allowed = (replace: boolean, only: ReadonlyArray<string>): Replace =>
+  replace && only.length > 0 ? only : replace;
+
 const add = Command.make(
   "add",
   {
@@ -146,14 +192,16 @@ const add = Command.make(
       Flag.withDescription("Replace a month's PDF. The old one goes to the Trash"),
       Flag.withDefault(false),
     ),
+    only,
+    json,
   },
-  Effect.fn("cli.add")(function* ({ files, replace }) {
+  Effect.fn("cli.add")(function* ({ files, json, only, replace }) {
     const path = yield* Path.Path;
     const added = yield* (yield* Payslips).add(
       files.map((file) => path.resolve(file)),
-      replace,
+      allowed(replace, only),
     );
-    yield* Console.log([...added.messages, ...added.problems.map((p) => `⚠︎ ${p}`)].join("\n"));
+    yield* print(Output.Placed, added, json, Output.placed);
   }),
 ).pipe(Command.withDescription("Copy payslip PDFs into the folder"));
 
@@ -164,10 +212,12 @@ const sync = Command.make(
       Flag.withDescription("Replace PDFs that differ from Deel's. The old ones go to the Trash"),
       Flag.withDefault(false),
     ),
+    only,
+    json,
   },
-  Effect.fn("cli.sync")(function* ({ replace }) {
-    const added = yield* (yield* Payslips).sync(replace);
-    yield* Console.log([...added.messages, ...added.problems.map((p) => `⚠︎ ${p}`)].join("\n"));
+  Effect.fn("cli.sync")(function* ({ json, only, replace }) {
+    const added = yield* (yield* Payslips).sync(allowed(replace, only));
+    yield* print(Output.Placed, added, json, Output.placed);
   }),
 ).pipe(Command.withDescription("Download new payslips from Deel, through Deel's own command"));
 
@@ -312,8 +362,10 @@ const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(version))).pipe
 Command.make("buste-paga").pipe(
   Command.withDescription("Read your payslips and drive the Buste Paga app"),
   Command.withSubcommands([
+    summary,
     list,
     show,
+    lines,
     text,
     compare,
     years,

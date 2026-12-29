@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { read } from "../src/domain/Analysis.ts";
-import { arrived, glance } from "../src/domain/News.ts";
+import { arrived, glance, overview } from "../src/domain/News.ts";
 import { irpef, pay, simple, zucchetti } from "./fixtures.ts";
 
 const raise = zucchetti({
@@ -10,7 +10,7 @@ const raise = zucchetti({
 });
 const { payslips } = read([simple("Novembre 2026"), raise], []);
 
-test("sums up the latest payslip for the widget", () => {
+test("sums up the payslips for the widgets", () => {
   expect(glance(payslips)).toEqual({
     month: "Dicembre 2026",
     net: "900,00 €",
@@ -19,9 +19,55 @@ test("sums up the latest payslip for the widget", () => {
       { month: "2026-11", net: 800 },
       { month: "2026-12", net: 900 },
     ],
+    year: { title: "Netto del 2026", net: "1.700,00 €", note: "in 2 mesi", up: null },
+    next: {
+      title: "Previsto: gennaio 2027",
+      net: "1.134 €",
+      note: "+234 € su dicembre",
+      up: true,
+    },
   });
   expect(glance(payslips.slice(0, 1))?.change).toBeNull();
   expect(glance([])).toBeNull();
+});
+
+test("gives the overview's figures, with what needs a look", () => {
+  const all = read([simple("Dicembre 2025"), simple("Novembre 2026"), raise], ["rotto.pdf"]);
+  const found = overview(all);
+  expect(found.latest).toEqual({
+    month: "2026-12",
+    title: "Dicembre 2026",
+    net: 900,
+    change: 100,
+    note: "+100,00 € su novembre",
+  });
+  // Without November 2025 there's nothing to compare the year with.
+  expect(found.year).toEqual({
+    year: 2026,
+    months: 2,
+    net: 1700,
+    change: null,
+    note: "in 2 mesi",
+  });
+  expect(found.next).toMatchObject({ month: "2027-01", title: "Gennaio 2027" });
+  expect(found.history).toEqual([
+    { month: "2025-12", net: 800 },
+    { month: "2026-11", net: 800 },
+    { month: "2026-12", net: 900 },
+  ]);
+  expect(found.problems).toEqual(all.problems);
+  expect(found.toCheck).toBe(2);
+
+  const year = overview(read([simple("Dicembre 2025"), raise], [])).year;
+  expect(year).toMatchObject({ net: 900, change: 100, note: "+100,00 € su dicembre 2025" });
+  expect(overview(read([], []))).toEqual({
+    latest: null,
+    year: null,
+    next: null,
+    history: [],
+    toCheck: 0,
+    problems: [],
+  });
 });
 
 test("adds up a month's payslips in one bar, for the last 12 months", () => {

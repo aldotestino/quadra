@@ -1,3 +1,4 @@
 node_modules
 dist
 native/target
+raycast/raycast-env.d.ts

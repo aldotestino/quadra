@@ -1,5 +1,7 @@
 {
   "$schema": "./node_modules/@effect/tsgo/schema.json",
+  // It has its own, with its own packages.
+  "exclude": ["node_modules", "raycast"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],

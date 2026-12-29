@@ -1,5 +1,6 @@
 import { categoriesOf, type Month, monthsOf } from "./Analysis.ts";
 import { type Category, type Payslip, sum } from "./Payslip.ts";
+import { folded, search } from "./Search.ts";
 
 // A payslip's lines across all the payslips: where each one is, and what it comes to.
 
@@ -36,17 +37,6 @@ export const kindsOf = (
   ["memoEmployer", "Versato al fondo dall'azienda (non nel netto)"],
   ["memoTfr", "TFR versato al fondo (non nel netto)"],
 ];
-
-/** Without capitals, accents or extra spaces, so that "CONTRIBUTI  INPS" is "Contributi
- * Inps" and "indennita'" is found by "indennità". */
-export const folded = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[’'`]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const mostCommon = (texts: ReadonlyArray<string>) => {
   const times = new Map<string, number>();
@@ -86,23 +76,6 @@ export const linesOf = (payslips: ReadonlyArray<Payslip>): ReadonlyArray<Line> =
     );
 };
 
-/** The lines that have every word of the text: in their name, at the start of a code, or
- * in what their kind is called (`names`). Without a text, all of them. */
-export const search = (
-  lines: ReadonlyArray<Line>,
-  text: string,
-  names: Partial<Record<Category, string>> = {},
-): ReadonlyArray<Line> => {
-  const words = folded(text).split(" ").filter(Boolean);
-  if (words.length === 0) return lines;
-  return lines.filter(({ category, codes, label }) => {
-    const where = folded(`${label} ${names[category] ?? ""}`);
-    return words.every(
-      (word) => where.includes(word) || codes.some((code) => folded(code).startsWith(word)),
-    );
-  });
-};
-
 /** A line in a month. */
 export interface InMonth {
   readonly month: Month;
@@ -120,3 +93,12 @@ export const byMonth = (payslips: ReadonlyArray<Payslip>, line: Line): ReadonlyA
     );
     return { month, value: sum(entries.map(({ amount }) => amount)), entry: entries.at(-1) };
   });
+
+/** The lines that a text finds, by kind as a payslip lists them, and what each kind is called. */
+export const find = (payslips: ReadonlyArray<Payslip>, text: string) => {
+  const kinds = kindsOf(payslips);
+  const all = linesOf(payslips);
+  const found = search(all, text, Object.fromEntries(kinds));
+  const listed = kinds.flatMap(([category]) => found.filter((line) => line.category === category));
+  return { kinds, all, listed };
+};
