@@ -1,7 +1,7 @@
 #!/bin/bash
-# Takes the site's pictures of the app, with made-up payslips: site/shots/*.webp,
-# and site/card.png. Run it after the app's look changes. Needs what the app needs, uv and
-# Chrome.
+# Takes the site's pictures of the app, and the README's, with made-up payslips:
+# site/shots/*.webp, and site/card.png. Run it after the app's look changes. Needs what the
+# app needs, uv and Chrome.
 #
 # It opens a window of its own for each theme, with its own folder and settings, so the
 # installed app and its payslips aren't touched.
@@ -51,6 +51,12 @@ shoot() {
   ask 1240x860
 }
 
+# A page as it is then, in the window as it is.
+snap() {
+  sleep 1
+  ask "$work/$1.png"
+}
+
 for theme in light dark; do
   for hidden in false true; do
     name="$theme"
@@ -72,6 +78,15 @@ for theme in light dark; do
     shoot "changes-$name" 912x520
     app open --view lines
     shoot "lines-$name" 1240x700
+    # The README shows these pages too, with their figures.
+    if [ "$hidden" = false ]; then
+      app open 2026-12 --view pdf
+      snap "pdf-$name"
+      app open --view forecast
+      snap "forecast-$name"
+      app open 2026-12 --view year
+      snap "year-$name"
+    fi
     kill "$host"
     wait "$host" 2>/dev/null || true
     host=
