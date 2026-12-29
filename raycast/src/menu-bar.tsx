@@ -1,7 +1,7 @@
 import { Icon, launchCommand, LaunchType, MenuBarExtra } from "@raycast/api";
 import { show } from "./cli.ts";
 import { useEye } from "./eye.ts";
-import { euro, euroRounded, said } from "./figures.ts";
+import { euro, euroRounded, loadingFrom, said } from "./figures.ts";
 import { useOverview } from "./overview.ts";
 
 const launch = (name: string) => () => launchCommand({ name, type: LaunchType.UserInitiated });
@@ -9,11 +9,15 @@ const launch = (name: string) => () => launchCommand({ name, type: LaunchType.Us
 /** Only an icon in the menu bar, which everyone sees in a shared screen. Raycast runs this
  * again each time the menu opens, so its figures are read then and need no interval. */
 export default function MenuBar() {
-  useEye();
+  const eye = useEye();
   const { data, error, isLoading } = useOverview();
   const { latest, next, toCheck = 0, year } = data ?? {};
   return (
-    <MenuBarExtra icon={Icon.Receipt} isLoading={isLoading} tooltip="Buste Paga">
+    <MenuBarExtra
+      icon={Icon.Receipt}
+      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      tooltip="Buste Paga"
+    >
       {error && <MenuBarExtra.Item title={error.message} />}
       {data && !latest && <MenuBarExtra.Item title="Nessuna busta paga" />}
       <MenuBarExtra.Section>

@@ -8,6 +8,7 @@ import {
   follow,
   hiddenFrom,
   hours,
+  loadingFrom,
   said,
   shares,
 } from "../raycast/src/figures.ts";
@@ -85,6 +86,21 @@ describe("the extension's figures", () => {
     expect(hiddenFrom(false, true)).toBe(false);
     // The command failed: the app doesn't know how to hide.
     expect(hiddenFrom(undefined, false)).toBe(false);
+  });
+
+  test("are drawn as dots at once when the eye is closed, over what was drawn before", () => {
+    const asking = { hidden: true, known: false };
+    const closed = { hidden: true, known: true };
+    const open = { hidden: false, known: true };
+    // Nothing is safe to draw until the app says, whatever is at hand.
+    expect(loadingFrom(asking, false, true)).toBe(true);
+    // Closed: what was read before is enough, since only dots are drawn.
+    expect(loadingFrom(closed, true, true)).toBe(false);
+    expect(loadingFrom(closed, true, false)).toBe(true);
+    expect(loadingFrom(closed, false, false)).toBe(false);
+    // Open: as it was, until the payslips are read again.
+    expect(loadingFrom(open, true, true)).toBe(true);
+    expect(loadingFrom(open, false, true)).toBe(false);
   });
 
   test("leave a chart its shape and not its amounts", () => {

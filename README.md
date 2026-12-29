@@ -211,7 +211,9 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
 
 While the app [hides the figures](#hiding-the-figures), every command of the extension writes
 dots too, and the chart keeps its shape. Each one asks `buste-paga hidden` when it opens, and
-writes dots until it knows.
+writes dots until it knows. Raycast itself keeps on screen what a widget or the menu drew
+last until it has drawn again, so the first time one shows after the eye has closed, the
+figures of before can be there for the moment that asking takes.
 
 All of it runs the `buste-paga` command, whose place can change in the extension's settings.
 macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to

@@ -1,6 +1,6 @@
 import { Color, Widget } from "@raycast/api";
 import { useEye } from "../eye.ts";
-import { euro, euroRounded, shares } from "../figures.ts";
+import { euro, euroRounded, loadingFrom, shares } from "../figures.ts";
 import { opens } from "../opens.tsx";
 import { useOverview } from "../overview.ts";
 
@@ -8,14 +8,17 @@ import { useOverview } from "../overview.ts";
 const timeOf = (month: string) => new Date(`${month}-01T00:00:00Z`);
 
 export default function HistoryWidget() {
-  useEye();
+  const eye = useEye();
   const { data, error, isLoading } = useOverview();
   const { history = [], latest } = data ?? {};
   const average = history.reduce((all, { net }) => all + net, 0) / Math.max(history.length, 1);
   // The line and its average as they are drawn: without their amounts while they are hidden.
   const [line, ...drawn] = shares([average, ...history.map(({ net }) => net)]);
   return (
-    <Widget.Charts isLoading={isLoading} actions={opens("overview")}>
+    <Widget.Charts
+      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      actions={opens("overview")}
+    >
       <Widget.EmptyState
         title={error ? "Non riesco a leggere le buste paga" : "Nessuna busta paga"}
         {...(error && { subtitle: error.message })}

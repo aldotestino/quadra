@@ -1,16 +1,19 @@
 import { Widget } from "@raycast/api";
 import { useEye } from "../eye.ts";
-import { euro, euroRounded, said } from "../figures.ts";
+import { euro, euroRounded, loadingFrom, said } from "../figures.ts";
 import { opens } from "../opens.tsx";
 import { useOverview } from "../overview.ts";
 
 /** The latest net first: a narrow card has no room for the others. */
 export default function OverviewWidget() {
-  useEye();
+  const eye = useEye();
   const { data, error, isLoading } = useOverview();
   const { latest, next, year } = data ?? {};
   return (
-    <Widget.Stats isLoading={isLoading} actions={opens("overview")}>
+    <Widget.Stats
+      isLoading={loadingFrom(eye, isLoading, data !== undefined)}
+      actions={opens("overview")}
+    >
       <Widget.EmptyState
         title={error ? "Non riesco a leggere le buste paga" : "Nessuna busta paga"}
         {...(error && { subtitle: error.message })}
