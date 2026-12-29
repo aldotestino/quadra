@@ -5,6 +5,7 @@ import {
   type Measure,
   type Pace,
   read,
+  rowsOf,
   trend,
   years,
 } from "../src/domain/Analysis.ts";
@@ -123,6 +124,63 @@ describe("analysis", () => {
       "rotto.pdf: non è un PDF leggibile.",
       "copia.pdf: stesso mese di cedolino.pdf, quindi è stato ignorato.",
       "Mancano buste paga tra gennaio 2027 e aprile 2027.",
+    ]);
+  });
+
+  test("lists what to check with its payslip, and the PDFs left out for one reason together", () => {
+    const bill = (file: string): Document => ({
+      ...simple("Marzo 2027", file, file),
+      text: "Bolletta della luce",
+    });
+    const copy = (file: string) => simple("Gennaio 2027", file, file);
+    const { checks, problems } = read(
+      [
+        simple("Gennaio 2027"),
+        copy("copia.pdf"),
+        bill("luce.pdf"),
+        zucchetti({ month: "Marzo 2027", lines: [pay("1.000,00")], net: "900,00" }),
+        bill("gas.pdf"),
+      ],
+      ["rotto.pdf"],
+    );
+    // The command line and the assistants go on getting one sentence for each.
+    expect(problems).toEqual(checks.map(({ text }) => text));
+    expect(problems).toHaveLength(6);
+    const refused = "non è una busta paga che l'app sa leggere senza un plugin";
+    expect(problems).toContain(`gas.pdf: ${refused}, quindi è stato ignorato.`);
+    // What is wrong in the payslips comes first, then what isn't among them.
+    expect(rowsOf(checks)).toEqual([
+      { text: expect.stringContaining("Marzo 2027: la somma"), files: [], key: "2027-03" },
+      { text: "Mancano buste paga tra gennaio 2027 e marzo 2027.", files: [], key: null },
+      { text: "rotto.pdf: non è un PDF leggibile.", files: ["rotto.pdf"], key: null },
+      {
+        text: "copia.pdf: stesso mese di cedolino.pdf, quindi è stato ignorato.",
+        files: ["copia.pdf"],
+        key: null,
+      },
+      {
+        text: "2 PDF ignorati: non sono buste paga che l'app sa leggere senza un plugin.",
+        files: ["luce.pdf", "gas.pdf"],
+        key: null,
+      },
+    ]);
+    // One alone keeps its own sentence.
+    expect(rowsOf(checks.filter(({ left }) => left?.file !== "gas.pdf")).at(-1)).toEqual({
+      text: `luce.pdf: ${refused}, quindi è stato ignorato.`,
+      files: ["luce.pdf"],
+      key: null,
+    });
+    // Each reason has its own words for several.
+    expect(rowsOf(read([], ["a.pdf", "b.pdf"]).checks)).toEqual([
+      { text: "2 PDF ignorati: non sono PDF leggibili.", files: ["a.pdf", "b.pdf"], key: null },
+    ]);
+    const copies = read([simple("Gennaio 2027"), copy("una.pdf"), copy("due.pdf")], []);
+    expect(rowsOf(copies.checks)).toEqual([
+      {
+        text: "2 PDF ignorati: sono dello stesso mese di cedolino.pdf.",
+        files: ["una.pdf", "due.pdf"],
+        key: null,
+      },
     ]);
   });
 

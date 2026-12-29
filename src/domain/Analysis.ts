@@ -149,9 +149,22 @@ export const trend = (
   });
 };
 
+/** Something for the person to look at. */
+export const Check = Schema.Struct({
+  /** The whole sentence. The command line and the assistants get nothing else. */
+  text: Schema.String,
+  /** The PDF that was left out, and why in words that fit several: "non sono …". */
+  left: Schema.NullOr(Schema.Struct({ file: Schema.String, why: Schema.String })),
+  /** The payslip it's about. */
+  key: Schema.NullOr(Schema.String),
+});
+export type Check = typeof Check.Type;
+
 /** The folder's payslips in order, and what needs attention. */
 export const Library = Schema.Struct({
   payslips: Schema.Array(Payslip),
+  checks: Schema.Array(Check),
+  /** The sentences of `checks`. */
   problems: Schema.Array(Schema.String),
   /** Names of the PDFs in the folder that aren't among the payslips. */
   ignored: Schema.Array(Schema.String),
@@ -211,39 +224,82 @@ export const read = (
 ): Library => {
   const found: Array<Payslip> = [];
   const ignored = [...unreadable];
-  const problems = unreadable.map((file) => `${file}: non è un PDF leggibile.`);
+  const checks: Array<Check> = unreadable.map((file) => ({
+    text: `${file}: non è un PDF leggibile.`,
+    left: { file, why: "non sono PDF leggibili" },
+    key: null,
+  }));
   for (const document of documents) {
     const slip = parse(document);
     const same = slip && found.find((other) => isSame(other, slip));
     if (slip === undefined) {
       ignored.push(document.file);
-      problems.push(`${document.file}: ${refusal(document)}, quindi è stato ignorato.`);
+      checks.push({
+        text: `${document.file}: ${refusal(document)}, quindi è stato ignorato.`,
+        left: { file: document.file, why: refusal(document, true) },
+        key: null,
+      });
     } else if (same) {
       ignored.push(slip.file);
-      problems.push(`${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`);
+      checks.push({
+        text: `${slip.file}: stesso mese di ${same.file}, quindi è stato ignorato.`,
+        left: { file: slip.file, why: `sono dello stesso mese di ${same.file}` },
+        key: null,
+      });
     } else {
       found.push(slip);
     }
   }
   const payslips = arrange(withFundNames(found));
   payslips.forEach((slip, i) => {
+    const about = (text: string) => checks.push({ text, left: null, key: slip.key });
     if (!slip.reconciles) {
       const printed = slip.net === null ? "non è leggibile" : `è ${euro(slip.net)}`;
-      problems.push(
+      about(
         `${monthTitle(slip)}: la somma delle voci è ${euro(slip.computedNet)}, ma il netto in busta ${printed}. I dettagli di questo mese non sono affidabili.`,
       );
     }
     if (slip.unknown.length > 0) {
-      problems.push(
+      about(
         `${monthTitle(slip)}: voce non ancora riconosciuta (${slip.unknown.join(", ")}). È conteggiata in "Altro".`,
       );
     }
     const previous = payslips[i - 1];
     if (previous && slip.year * 12 + slip.month - (previous.year * 12 + previous.month) > 1) {
-      problems.push(`Mancano buste paga tra ${monthName(previous)} e ${monthName(slip)}.`);
+      checks.push({
+        text: `Mancano buste paga tra ${monthName(previous)} e ${monthName(slip)}.`,
+        left: null,
+        key: null,
+      });
     }
   });
-  return { payslips, problems, ignored };
+  return { payslips, checks, problems: checks.map(({ text }) => text), ignored };
+};
+
+/** A line of the list of things to check. */
+export interface Row {
+  readonly text: string;
+  /** The PDFs that were left out. One is named in the text, several aren't. */
+  readonly files: ReadonlyArray<string>;
+  /** The payslip to open. */
+  readonly key: string | null;
+}
+
+/** The things to check as a list to read: what is wrong in the payslips first, then the
+ * PDFs that were left out, the ones with the same reason on one line. */
+export const rowsOf = (checks: ReadonlyArray<Check>): ReadonlyArray<Row> => {
+  const reasons = [...new Set(checks.flatMap(({ left }) => (left === null ? [] : left.why)))];
+  return [
+    ...checks.flatMap(({ key, left, text }) => (left === null ? [{ text, files: [], key }] : [])),
+    ...reasons.map((why) => {
+      const same = checks.filter(({ left }) => left?.why === why);
+      const files = same.flatMap(({ left }) => left?.file ?? []);
+      const [only] = same;
+      return same.length === 1 && only !== undefined
+        ? { text: only.text, files, key: null }
+        : { text: `${files.length} PDF ignorati: ${why}.`, files, key: null };
+    }),
+  ];
 };
 
 /** The payslip that one is compared with at first: its employer's in the month before, or
