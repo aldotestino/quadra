@@ -78,10 +78,12 @@ export const checks = (h: H, theme: Theme, model: Model) => {
         )
     );
   }
-  return card(h, theme)
+  return card(h)
     .key("checks")
     .style({
-      border_color: theme.down,
+      border: 1,
+      rounded: 12,
+      border_color: theme.line,
       gap: 8,
       p: space.parts,
       text_size: 13,

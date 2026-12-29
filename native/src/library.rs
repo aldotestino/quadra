@@ -23,7 +23,7 @@ use objc2_foundation::{NSFileManager, NSFileManagerItemReplacementOptions, NSSea
 use serde_json::{Value, json};
 
 use crate::{
-    agents, control, daily, deel, menu, news, pdf, plugins,
+    agents, control, daily, deel, field, menu, news, pdf, plugins,
     settings::{Settings, Theme},
     update, widget,
 };
@@ -527,6 +527,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
     }
     if recolored {
         Widgets::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, Some(window), cx);
+        field::color_selection(cx);
     }
     if connected || recolored {
         custom.emit.emit("appearance", json!(dark));

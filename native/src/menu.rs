@@ -2,7 +2,7 @@
 
 use effect_gpui::{
     app::Quit,
-    gpui_kit::{self, Action, App, KeyBinding, Menu, MenuItem, SystemMenuType, Window, actions},
+    gpui_kit::{self, Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window, actions, component::input},
 };
 use objc2::{AnyThread, MainThreadMarker, runtime::AnyObject};
 use objc2_app_kit::{
@@ -49,7 +49,7 @@ const SHORTCUTS: [(&str, &str); 16] = [
     ("cmd-shift-o", "folder"),
 ];
 
-fn menus() -> [Menu; 5] {
+fn menus() -> [Menu; 6] {
     let choose = |name: &'static str, item| MenuItem::action(name, Choose(item));
     [
         Menu::new(NAME).items([
@@ -71,6 +71,16 @@ fn menus() -> [Menu; 5] {
             choose("Apri la cartella nel Finder", "folder"),
             MenuItem::separator(),
             MenuItem::action("Chiudi finestra", Close),
+        ]),
+        Menu::new("Composizione").items([
+            MenuItem::os_action("Annulla", input::Undo, OsAction::Undo),
+            MenuItem::os_action("Ripristina", input::Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Taglia", input::Cut, OsAction::Cut),
+            MenuItem::os_action("Copia", input::Copy, OsAction::Copy),
+            MenuItem::os_action("Incolla", input::Paste, OsAction::Paste),
+            MenuItem::separator(),
+            MenuItem::os_action("Seleziona tutto", input::SelectAll, OsAction::SelectAll),
         ]),
         Menu::new("Vista").items([
             choose("Panoramica", "overview"),

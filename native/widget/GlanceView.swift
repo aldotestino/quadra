@@ -51,7 +51,7 @@ enum Palette {
     static let card = color(0xFFFFFF, 0x20201E)
     static let ink = color(0x1C1C1A, 0xF0F0EA)
     static let muted = color(0x63635E, 0xA6A69E)
-    static let net = color(0x2A6FC9, 0x4A8BE0)
+    static let net = color(0x4F72DB, 0x6C8CEB)
     static let up = color(0x16805F, 0x45C199)
     static let down = color(0xC23F3F, 0xF08080)
 

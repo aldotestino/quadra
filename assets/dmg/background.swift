@@ -25,55 +25,41 @@ func write(_ text: String, size points: CGFloat, weight: NSFont.Weight, alpha: C
 }
 
 func draw() {
-    NSGradient(colors: [color(0x8a63d2), color(0x7a5cc8), color(0x5f66cf)])!
-        .draw(in: CGRect(origin: .zero, size: size), angle: 60)
+    // Neutral, so that the one strong color is the net in the app's icon. Darker behind the
+    // white title, lighter behind the names, which Finder often writes in black.
+    NSGradient(starting: color(0x666e88), ending: color(0x7c849e))!
+        .draw(in: CGRect(origin: .zero, size: size), angle: 90)
 
-    // A glow behind the app, where the eye should start.
-    NSGradient(colors: [color(0xffffff, 0.22), color(0xffffff, 0)])!
-        .draw(fromCenter: app, radius: 0, toCenter: app, radius: 190, options: [])
-
-    // The app's chart, growing along the bottom.
-    let nets: [CGFloat] = [22, 26, 24, 30, 28, 34, 31, 38, 36, 43, 40, 48, 46, 54, 51, 60, 66, 74]
+    // The app's chart, growing along the bottom of what the window's title bar leaves.
+    let bottom = size.height - 32
+    let nets: [CGFloat] = [14, 17, 16, 20, 19, 23, 21, 26, 25, 30, 28, 33, 32, 38, 36, 43, 47, 53]
     let step = size.width / CGFloat(nets.count)
     for (i, net) in nets.enumerated() {
-        var y = size.height
-        for (height, alpha) in [(net, 0.13), (net * 0.24, 0.20), (net * 0.36, 0.09)] {
+        var y = bottom
+        for (height, alpha) in [(net, 0.14), (net * 0.24, 0.09), (net * 0.36, 0.06)] {
             y -= height
             color(0xffffff, alpha).setFill()
-            let bar = CGRect(x: CGFloat(i) * step + 4, y: y, width: step - 8, height: height - 2)
-            NSBezierPath(roundedRect: bar, xRadius: 2.5, yRadius: 2.5).fill()
+            let bar = CGRect(x: CGFloat(i) * step + 5, y: y, width: step - 10, height: height - 2)
+            NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
         }
     }
 
-    write("Trascina Buste Paga in Applicazioni", size: 23, weight: .bold, alpha: 1, top: 44)
-    write("Le tue buste paga, spiegate al centesimo", size: 13.5, weight: .medium, alpha: 0.82, top: 78)
+    write("Trascina Buste Paga in Applicazioni", size: 20, weight: .semibold, alpha: 1, top: 48)
+    write("Le tue buste paga, spiegate al centesimo", size: 13, weight: .regular, alpha: 0.85, top: 78)
 
     // From the app to the folder.
-    let from = CGPoint(x: app.x + 86, y: app.y - 6), to = CGPoint(x: folder.x - 84, y: folder.y - 6)
+    let from = CGPoint(x: app.x + 104, y: app.y), to = CGPoint(x: folder.x - 104, y: folder.y)
     let arrow = NSBezierPath()
     arrow.move(to: from)
-    arrow.curve(
-        to: to,
-        controlPoint1: CGPoint(x: from.x + 45, y: from.y - 42),
-        controlPoint2: CGPoint(x: to.x - 45, y: to.y - 42)
-    )
-    arrow.lineWidth = 4.5
+    arrow.line(to: to)
+    arrow.move(to: CGPoint(x: to.x - 9, y: to.y - 9))
+    arrow.line(to: to)
+    arrow.line(to: CGPoint(x: to.x - 9, y: to.y + 9))
+    arrow.lineWidth = 2.5
     arrow.lineCapStyle = .round
-    NSColor.white.setStroke()
-    arrow.setLineDash([0.1, 11.2], count: 2, phase: 0)
-    NSGraphicsContext.saveGraphicsState()
-    // The dots stop where the head starts.
-    NSBezierPath(rect: CGRect(x: 0, y: 0, width: to.x - 14, height: size.height)).addClip()
+    arrow.lineJoinStyle = .round
+    color(0xffffff, 0.9).setStroke()
     arrow.stroke()
-    NSGraphicsContext.restoreGraphicsState()
-    let head = NSBezierPath()
-    head.move(to: CGPoint(x: to.x - 17, y: to.y + 0.5))
-    head.line(to: CGPoint(x: to.x + 2, y: to.y + 2))
-    head.line(to: CGPoint(x: to.x + 1, y: to.y - 17))
-    head.lineWidth = 4.5
-    head.lineCapStyle = .round
-    head.lineJoinStyle = .round
-    head.stroke()
 }
 
 let output = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

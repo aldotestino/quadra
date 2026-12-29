@@ -7,13 +7,13 @@ import * as State from "./State.ts";
 import type { Theme } from "./Theme.ts";
 import { card, figure, type H, heading, icon, small, space } from "./Widgets.ts";
 
-/** `102 voci in 28 buste paga`, under the page's name. */
+/** `102 voci in 28 buste paga`, beside the page's name. */
 export const linesNote = (model: Model) => {
   const { all } = State.shownLines(model);
   const lines = all.length === 1 ? "1 voce" : `${all.length} voci`;
   const payslips =
     model.payslips.length === 1 ? "1 busta paga" : `${model.payslips.length} buste paga`;
-  return `${lines} in ${payslips}: dove compare ognuna, e quanto fa in tutto`;
+  return `${lines} in ${payslips}`;
 };
 
 const inPayslips = (count: number) => (count === 1 ? "in 1 busta paga" : `in ${count} buste paga`);
@@ -58,12 +58,15 @@ const list = (h: H, theme: Theme, model: Model) => {
       : listed.length === all.length
         ? "Scrivi un nome, un codice o un tipo di voce."
         : `${listed.length} di ${all.length} voci`;
+  // Names start where the page's title does.
+  const edge = space.page - 12;
   return h.column.style({ w: 372, flex_none: true, h_full: true }).children(
-    h.column.style({ flex_none: true, px: space.page, pt: space.parts, pb: 10, gap: 8 }).children(
+    // As wide as the rows under it, with its icon over their names.
+    h.column.style({ flex_none: true, px: edge, pt: space.parts, pb: 16, gap: 8 }).children(
       h.row
         .style({
           h: 34,
-          px: 10,
+          px: 11,
           gap: 8,
           rounded: 8,
           border: 1,
@@ -79,7 +82,7 @@ const list = (h: H, theme: Theme, model: Model) => {
             .on("change", (text) => Message.SearchedLines({ text }))
             .style({ flex_1: true, min_w: 0, text_size: 14, text_color: theme.ink }),
         ),
-      h.div.style({ ...small, px: 2, text_color: theme.muted }).children(found),
+      h.div.style({ ...small, px: 12, text_color: theme.muted }).children(found),
     ),
     // One list with the kinds' names among the lines, so that it can bring the chosen
     // line into sight when the arrows, or a search, take it out of it.
@@ -98,7 +101,7 @@ const list = (h: H, theme: Theme, model: Model) => {
         flex_col: true,
         flex_1: true,
         min_h: 0,
-        px: space.page - 12,
+        px: edge,
         pb: space.parts,
       })
       .children(
@@ -139,7 +142,7 @@ const months = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, line: Line
   if (highest === 0) return false;
   // By the key that a click on a month gives: its latest payslip's.
   const opens = new Map(all.map(({ entry, month }) => [month.payslips.at(-1)?.key, entry]));
-  return card(h, theme).children(
+  return card(h).children(
     heading(
       h,
       theme,
@@ -176,7 +179,7 @@ const months = (h: H, theme: Theme, payslips: ReadonlyArray<Payslip>, line: Line
 
 /** The payslips that have a line, the latest first. Each opens on the line. */
 const where = (h: H, theme: Theme, line: Line) =>
-  card(h, theme).children(
+  card(h).children(
     heading(h, theme, "Dove compare", ""),
     h.column.style({ gap: 2, mx: -8, text_size: 13, line_height: "19px" }).children(
       line.entries.toReversed().map(({ amount, index, slip }) =>
@@ -244,7 +247,7 @@ const story = (h: H, theme: Theme, model: Model, line: Line, kind: string) => {
               h.div.style({ flex_1: true, min_w: 0 }).children(`${kind}${codes}`),
             ),
         ),
-      card(h, theme)
+      card(h)
         .style({ flex: true, flex_row: true, flex_wrap: true, gap: space.card })
         .children(
           figure(h, theme, "In tutto", euro(line.total), inPayslips(line.count)),

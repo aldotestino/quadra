@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { flagPlaces, inShares, wholeOf } from "../src/app/Charts.ts";
-import { marksOf } from "../src/app/Overview.ts";
+import { marksOf } from "../src/app/Money.ts";
 import { nextChange } from "../src/domain/Forecast.ts";
 import { yearSoFar } from "../src/domain/Recap.ts";
 import { monthsOf, read, trend } from "../src/domain/Analysis.ts";

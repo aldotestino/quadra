@@ -24,7 +24,7 @@ import type { Brief } from "../domain/Brief.ts";
 import { wordsOf } from "../domain/Countries.ts";
 import { type Category, type Payslip, round, sum } from "../domain/Payslip.ts";
 import { Message } from "./Model.ts";
-import type { Color, Theme } from "./Theme.ts";
+import type { Color, Colors, Theme } from "./Theme.ts";
 import { type H, small, swatch, toneOf } from "./Widgets.ts";
 
 const AXIS = 60;
@@ -236,7 +236,7 @@ const flags = (h: H, theme: Theme, flagged: ReadonlyArray<Flag>, columns: number
           w: 1,
           top,
           bottom,
-          bg: theme.muted,
+          bg: theme.line,
         }),
         h.div
           .key(`flag-${key}`)
@@ -248,7 +248,7 @@ const flags = (h: H, theme: Theme, flagged: ReadonlyArray<Flag>, columns: number
               : { left: across(at + 0.5), ml: 4 }),
             text_size: 11,
             line_height: "14px",
-            font_medium: true,
+            text_color: theme.muted,
             whitespace_nowrap: true,
           })
           .children(label),
@@ -288,8 +288,8 @@ export const columns = (h: H, theme: Theme, months: ReadonlyArray<Column>, optio
             .style({
               absolute: true,
               bottom: 0,
-              left: "14%",
-              right: "14%",
+              left: "20%",
+              right: "20%",
               h: percent((heights[i] ?? 0) / max),
               gap: 1,
             })
@@ -579,7 +579,7 @@ export const timeline = (
 
 const STACK: ReadonlyArray<{
   readonly name: string;
-  readonly color: keyof Theme;
+  readonly color: keyof Colors;
   readonly categories: ReadonlyArray<Category>;
   /** Whether its categories are unrelated, so what one pays doesn't lower another. */
   readonly apart?: true;
@@ -664,7 +664,11 @@ export const monthly = (
   payslips: ReadonlyArray<Payslip>,
   selected: string | null,
   choose?: (key: string) => Message,
-  more: { readonly unit?: Unit; readonly marks?: ReadonlyMap<string, Callout> } = {},
+  more: {
+    readonly unit?: Unit;
+    readonly marks?: ReadonlyMap<string, Callout>;
+    readonly legend?: false;
+  } = {},
 ) => {
   const stack = stackOf(payslips);
   const shares = more.unit === "share";
@@ -723,9 +727,10 @@ export const monthly = (
     h.row.key(name).style({ gap: 6 }).children(swatch(h, theme[color]), name),
   );
   return h.column.style({ gap: 12 }).children(
-    h.row
-      .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
-      .children(legend),
+    more.legend !== false &&
+      h.row
+        .style({ flex_wrap: true, gap_x: 16, gap_y: 4, ...small, text_color: theme.muted })
+        .children(legend),
     columns(h, theme, months, {
       height: 280,
       format: shares ? whole : euroRounded,
@@ -980,8 +985,8 @@ export const waterfall = (
             left: percent(mark.left),
             w: percent(mark.width),
             min_w: strong ? 12 : 2,
-            top: strong ? 10 : 8,
-            h: strong ? 12 : 16,
+            top: strong ? 10 : 11,
+            h: strong ? 12 : 10,
             rounded: strong ? 6 : 3,
             bg: color,
             ...(strong && { ml: -6 }),

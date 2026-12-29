@@ -8,6 +8,7 @@ mod daily;
 mod dashes;
 mod deel;
 mod dropzone;
+mod field;
 mod hint;
 mod library;
 mod menu;
@@ -16,7 +17,9 @@ mod pdf;
 mod plugins;
 mod ribbons;
 mod scroller;
+mod select;
 mod settings;
+mod stepper;
 #[cfg(test)]
 mod tests;
 mod titlebar;
@@ -182,6 +185,8 @@ fn main() {
                 .element("hint", hint::element)
                 .element("dashes", dashes::element)
                 .element("ribbons", ribbons::element)
+                .element("select", select::element)
+                .element("stepper", stepper::element)
                 .element("dropzone", dropzone::element)
                 .element("titlebar", titlebar::element)
                 .element("scroller", scroller::element)
