@@ -17,7 +17,7 @@ import { summary } from "../src/domain/Deel.ts";
 import { plan } from "../src/domain/Import.ts";
 import { certificatesArrived } from "../src/domain/News.ts";
 import type { Employer, Payslip } from "../src/domain/Payslip.ts";
-import { certificate, simple } from "./fixtures.ts";
+import { certificate, feeCertificate, simple } from "./fixtures.ts";
 
 const FIRST = "01234567890";
 const SECOND = "09876543210";
@@ -88,6 +88,7 @@ describe("a Certificazione Unica", () => {
       tfrKept: 1180,
       tfrMoved: 215.4,
       tfrGrowthTax: 0.45,
+      fees: [],
     });
   });
 
@@ -199,6 +200,90 @@ describe("a Certificazione Unica", () => {
       ],
     };
     expect(parseCertificate(old)).toBeUndefined();
+  });
+});
+
+describe("a certificate about fees", () => {
+  const occasional = (drawn = false) =>
+    feeCertificate({
+      year: 2025,
+      drawn,
+      fees: [{ reason: "M1", boxes: { 4: "250,00", 8: "250,00", 9: "50,00" } }],
+    });
+
+  test("is read from the tax office's copy, even when its form is a drawing", () => {
+    for (const drawn of [false, true]) {
+      const found = read1(occasional(drawn));
+      // The number of the filing, above, isn't the payer's.
+      expect(found).toMatchObject({
+        year: 2025,
+        employer: { id: "11122233344", name: "BANCA ESEMPIO" },
+        income: 0,
+        irpef: null,
+        socialBase: null,
+        fees: [{ reason: "M1", gross: 250, exempt: 0, base: 250, withheld: 50, final: null }],
+      });
+      expect(certificateKey(found)).toBe("cu-2026-11122233344-autonomo");
+      expect(JSON.stringify(found)).not.toContain("RSSMRA80A01H501U");
+    }
+    // Only the cover, without the page that has the amounts.
+    expect(parseCertificate(feeCertificate({ year: 2025, fees: [] }))).toBeUndefined();
+  });
+
+  test("tells what isn't income from what tax just isn't withheld on", () => {
+    const boxes = { 4: "1.000,00", 7: "500,00", 8: "500,00", 9: "115,00" };
+    const exempt = (code?: string) =>
+      read1(
+        feeCertificate({
+          year: 2024,
+          fees: [{ reason: "U", boxes, ...(code !== undefined && { code }) }],
+        }),
+      ).fees[0]?.exempt;
+    expect([exempt("21"), exempt("22"), exempt()]).toEqual([0, 500, 0]);
+  });
+
+  test("says what it is for and where it is declared, with no payslips to compare", () => {
+    const found = checked(read1(occasional()), read([simple("Gennaio 2025")], []).payslips);
+    expect(found).toMatchObject({ payslips: 0, agrees: null });
+    expect(found.verdict).toContain("non ha buste paga da confrontare");
+    expect(
+      found.amounts.map(({ certified, name, payslips }) => [name, certified, payslips]),
+    ).toEqual([
+      ["Compenso lordo", 250, null],
+      ["Imponibile della ritenuta", 250, null],
+      ["Ritenuta d'acconto", 50, null],
+    ]);
+    expect(found.notes).toEqual([
+      "Causale M1, obblighi di fare, non fare o permettere. Nel 730 va nel quadro D, rigo D5.",
+    ]);
+    const of = (reason?: string) =>
+      asides(
+        read1(
+          feeCertificate({
+            year: 2024,
+            fees: [{ boxes: { 4: "10,00" }, ...(reason !== undefined && { reason }) }],
+          }),
+        ),
+      ).join(" ");
+    expect(of("U")).toContain("non va nel 730, ma nel modello Redditi Persone Fisiche");
+    expect(of("X")).toContain("che l'app non conosce");
+    expect(of()).toContain("non si legge");
+  });
+
+  test("is kept beside the one of a job with the same payer", () => {
+    const fee = feeCertificate({
+      year: 2025,
+      payer: FIRST,
+      fees: [{ reason: "M", boxes: { 4: "100,00" } }],
+    });
+    const library = read([whole(), fee], []);
+    expect(library.certificates.length).toBe(2);
+    const [job] = read([whole()], []).certificates;
+    if (job === undefined) throw new Error("not read");
+    expect(plan([], { documents: [fee], unreadable: [] }, [], [job])).toMatchObject({
+      copies: [{ name: `cu-2026-${FIRST}-autonomo.pdf` }],
+      replacements: [],
+    });
   });
 });
 

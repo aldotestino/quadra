@@ -472,6 +472,12 @@ says how it went for the whole certificate, and "Apri il PDF" opens it. A year w
 has their certificates in the order of the jobs. `quadra cu` and the MCP server have the
 same.
 
+A CU can also be about a fee, not a job: occasional work, a bank's bonus, commissions. It
+is on the same page with the fee, the tax withheld, what its "causale" is for and where it is
+declared, and is copied as `cu-2026-01234567890-autonomo.pdf`. The app reads it from what the
+tax office's site gives, under "Cassetto fiscale": it takes the whole PDF, because its cover
+alone has no amounts.
+
 A year without payslips has no page, so its certificate is only in the folder, in
 `quadra cu` and in Raycast. An Italian year that is over, without a certificate, asks
 for one on its page.
@@ -526,8 +532,10 @@ the app closes.
 - With one employer and no expenses it comes to about zero, because the employer settled the
   year already. With two that didn't know of each other, it says what is missing.
 - A certificate that another one counts already isn't added again.
+- An occasional fee that has a certificate, line D5 of the form, is counted before the
+  expenses for it. A year with another kind of fee isn't worked out.
 - The town is the one of that year's surtaxes on the payslips, or the latest that they say.
-- It has the rules of the income of 2025 and 2026. Houses, other income, productivity bonuses
+- It has the rules of the income of 2025 and 2026. Houses, income without a certificate, productivity bonuses
   taxed apart, last year's credits, the IRPEF advance for the next year and the regions' discounts
   for children aren't in it.
 - A year with Spanish payslips too isn't worked out: residence and the taxes paid abroad
@@ -794,6 +802,7 @@ runs, `native/target/release/quadra-host` without it. `site/shots.sh` does it th
 
 What to bring up to date:
 
+- `FEES` in `src/domain/Certificate.ts`, with the kinds of fee and their lines of the 730.
 - `FORMS` in `src/domain/Certificate.ts`, with the boxes of the new Certificazione Unica
   that changed number. The tax office publishes the form in January.
 - `RULES` in `src/domain/Forecast.ts`, with the years that each country's rules cover, and

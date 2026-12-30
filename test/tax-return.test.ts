@@ -7,7 +7,15 @@ import { read } from "../src/domain/Analysis.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { placeNamed } from "../src/domain/Places.ts";
 import { type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
-import { certificate, irpef, pay, simple, simpleSpanish, zucchetti } from "./fixtures.ts";
+import {
+  certificate,
+  feeCertificate,
+  irpef,
+  pay,
+  simple,
+  simpleSpanish,
+  zucchetti,
+} from "./fixtures.ts";
 
 const FIRST = "01234567890";
 const SECOND = "09876543210";
@@ -212,6 +220,44 @@ describe("a year's 730", () => {
     expect(estimate([...slips, second]).sources).toEqual([
       { employer: "ESEMPIO S.P.A.", from: "cu" },
     ]);
+  });
+
+  const fee = (reason: string, boxes: Readonly<Record<number, string>>) =>
+    feeCertificate({ year: 2025, fees: [{ reason, boxes }] });
+
+  test("adds an occasional fee to the pay, with its tax and without days", () => {
+    const found = estimate([settled(), fee("M1", { 4: "250,50", 8: "250,50", 9: "50,10" })]);
+    // 251 € more at 35%, a lower credit for work, and 50 € already withheld.
+    expect(lines(found)).toMatchObject({ 4: 30000, 5: 251, 11: 30251, 16: 7228, 59: 4389 });
+    expect(found.days).toBe(365);
+    expect(found.sources.at(-1)).toEqual({ employer: "BANCA ESEMPIO", from: "cu" });
+    expect(found.notes.join(" ")).toContain("Il compenso di BANCA ESEMPIO qui è al lordo");
+    expect(lines(estimate([settled()]))).not.toHaveProperty("5");
+  });
+
+  test("gives a fee its own credit when there is no job, or when it's the better one", () => {
+    // 23% of 4.000 € is 920 €, and the credit is 1.265 €: the 800 € withheld come back.
+    const alone = estimate([fee("M", { 4: "4.000,00", 8: "4.000,00", 9: "800,00" })]);
+    expect(lines(alone)).toMatchObject({ 4: 0, 5: 4000, 27: 1265, 50: 0, 59: 800 });
+    expect(alone.total).toBe(800);
+    // Ten days of work are worth 690 €, the least there is.
+    const short = certificate({
+      year: 2025,
+      employer: FIRST,
+      days: 10,
+      fiscal: { 1: "1.000,00", 21: "0,00", 391: "33,00" },
+      others: { 725: "53,00" },
+    });
+    expect(lines(estimate([short, fee("M", { 4: "3.000,00", 9: "600,00" })]))).toMatchObject({
+      11: 4000,
+      27: 1265,
+    });
+  });
+
+  test("doesn't put in a 730 a fee that has rules of its own", () => {
+    expect(why([settled(), fee("U", { 4: "1.000,00" })])).toContain("causale U");
+    expect(why([settled(), fee("B", { 4: "1.000,00" })])).toContain("solo quelli occasionali");
+    expect(why([settled(), fee("M", { 4: "1.000,00", 10: "300,00" })])).toContain("causale M");
   });
 
   test("gives the bonuses that weren't paid to a low income", () => {

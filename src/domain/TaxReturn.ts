@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { type Certificate, LOWERS_TAX } from "./Certificate.ts";
+import { type Certificate, type Fee, feeLine, LOWERS_TAX, onlyFees } from "./Certificate.ts";
 import { bracketsOf, incomeOf, placeOf, taxOn } from "./ForecastItaly.ts";
 import { euro, euroRounded } from "./Format.ts";
 import { monthsIn, type Payslip, round, sum } from "./Payslip.ts";
@@ -175,6 +175,14 @@ const workCredit = (income: number, part: number, fixedTerm: boolean) => {
   return income <= 50_000 ? 1910 * ratio((50_000 - income) / 22_000) * part : 0;
 };
 
+/** The credit for occasional work, which takes the employee's one's place when it's more. */
+const feeCredit = (income: number) => {
+  const more = income > 11_000 && income <= 17_000 ? 50 : 0;
+  if (income <= 5500) return 1265;
+  if (income <= 28_000) return 500 + 765 * ratio((28_000 - income) / 22_500) + more;
+  return income <= 50_000 ? 500 * ratio((50_000 - income) / 22_000) : 0;
+};
+
 /** The deduction of the law 207/2024, comma 6. */
 const wedgeCredit = (income: number, part: number) => {
   if (income <= 20_000 || income > 40_000) return 0;
@@ -215,7 +223,8 @@ const sourcesOf = (
 ) => {
   const slips = payslips.filter((slip) => slip.year === year);
   const italian = slips.filter((slip) => slip.country === "it");
-  const { own, unsure } = uncounted(certificates.filter((one) => one.year === year));
+  const certified = certificates.filter((one) => one.year === year);
+  const { own, unsure } = uncounted(certified.filter((one) => !onlyFees(one)));
   if (slips.length > italian.length) {
     return {
       why: `Nel ${year} ci sono anche buste paga spagnole: con redditi in due Paesi contano la residenza e le imposte pagate all'estero, che l'app non sa calcolare.`,
@@ -226,8 +235,21 @@ const sourcesOf = (
       why: `Una CU del ${year} ha anche redditi diversi dal lavoro dipendente, come una pensione: hanno detrazioni loro, che l'app non sa calcolare.`,
     };
   }
+  // The others have reductions of their own, or don't go in a 730 at all.
+  const other = certified.find(({ fees }) =>
+    fees.some((fee) => feeLine(fee) !== "D5" || (fee.final ?? 0) !== 0),
+  );
+  if (other !== undefined) {
+    const reasons = other.fees.flatMap(({ reason }) => reason ?? []);
+    return {
+      why: `La CU di ${other.employer.name ?? other.employer.id} ha un compenso${reasons.length === 0 ? "" : ` con causale ${listed(reasons)}`}: l'app sa mettere nel 730 solo quelli occasionali, del rigo D5.`,
+    };
+  }
+  const fees = certified.flatMap((one) =>
+    one.fees.map((fee) => ({ fee, from: one.employer.name ?? one.employer.id })),
+  );
   const sources = own.map((one) => fromCertificate(one, slips));
-  const all = certificates.filter((one) => one.year === year).map(({ employer }) => employer.id);
+  const all = certified.flatMap((one) => (onlyFees(one) ? [] : one.employer.id));
   /** Whether a later employer's certificate counts these payslips' income already. */
   const counted = (last: Payslip) =>
     own.some(({ employer, others }) => {
@@ -248,7 +270,7 @@ const sourcesOf = (
     }
     sources.push(fromPayslips(of, sum(sources.map(({ income }) => income))));
   }
-  return { sources, unsure };
+  return { sources, fees, unsure };
 };
 
 /** Works out a year's return. `why` says what is missing for it. Undefined when the year has
@@ -270,14 +292,17 @@ export const taxReturn = (
   }
   const read = sourcesOf(payslips, certificates, year);
   if (read.sources === undefined) return { why: read.why };
-  const { sources, unsure } = read;
+  const { fees, sources, unsure } = read;
 
   const add = (amount: (source: Source) => number) => sum(sources.map((one) => whole(amount(one))));
   /** The same when every source says it, and null when one doesn't. */
   const known = (amount: (source: Source) => number | null) =>
     sources.some((one) => amount(one) === null) ? null : add((one) => amount(one) ?? 0);
 
-  const income = add((one) => one.income);
+  const pay = add((one) => one.income);
+  const addFees = (amount: (fee: Fee) => number) => sum(fees.map(({ fee }) => whole(amount(fee))));
+  const paidFees = addFees(({ exempt, gross }) => gross - exempt);
+  const income = pay + paidFees;
   const reference = income + add((one) => one.relief);
   const worked = sum(sources.map(({ days }) => days));
   const days = Math.min(YEAR, worked);
@@ -287,31 +312,38 @@ export const taxReturn = (
   const taxable = Math.max(0, income - deductible);
   const brackets = bracketsOf(year);
   const gross = whole(progressive(taxable, brackets));
-  const work = workCredit(
-    income,
-    part,
-    sources.some(({ fixedTerm }) => fixedTerm),
-  );
-  const middle = income > 25_000 && income <= 35_000 ? 65 : 0;
+  const work =
+    sources.length === 0
+      ? 0
+      : workCredit(
+          income,
+          part,
+          sources.some(({ fixedTerm }) => fixedTerm),
+        );
+  const middle = sources.length > 0 && income > 25_000 && income <= 35_000 ? 65 : 0;
+  // The two can't be added up: the better one counts.
+  const forFees = paidFees > 0 ? whole(feeCredit(income)) : 0;
+  const isForFees = forFees > whole(work + middle);
+  const credit = isForFees ? forFees : whole(work + middle);
   const family = add((one) => one.family);
   const given = add((one) => one.expenses);
   const expenses = declared.credits === undefined ? given : Math.max(0, whole(declared.credits));
   const wedge = whole(wedgeCredit(reference, part));
-  const credits = family + whole(work + middle) + expenses + wedge;
+  const credits = family + credit + expenses + wedge;
   const net = Math.max(0, gross - credits);
-  const withheld = add((one) => one.irpef);
+  const withheld = add((one) => one.irpef) + addFees((fee) => fee.withheld ?? 0);
 
   const bonus = (due: number, paid: number | null) =>
     paid === null ? null : { due: whole(due), paid, change: whole(due) - paid };
   const exempt = bonus(
-    exemptSum(income, reference, part),
+    exemptSum(pay, reference, part),
     known((one) => one.exempt),
   );
   const integrative = bonus(
     integrativeOf({
       reference,
       part,
-      onPay: progressive(income, brackets),
+      onPay: progressive(pay, brackets),
       gross,
       work,
       family,
@@ -386,7 +418,12 @@ export const taxReturn = (
   const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
   const notes = [
     "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
-    "Conta solo il lavoro dipendente. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.",
+    `Conta solo il lavoro dipendente${fees.length === 0 ? "" : " e i compensi occasionali delle CU"}. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.`,
+    ...(fees.length === 0
+      ? []
+      : [
+          `${fees.length === 1 ? "Il compenso" : "I compensi"} di ${listed([...new Set(fees.map(({ from }) => from))])} qui ${fees.length === 1 ? "è" : "sono"} al lordo: nel rigo D5 si possono togliere le spese sostenute per ${fees.length === 1 ? "averlo" : "averli"}.`,
+        ]),
     ...(bare.length === 0
       ? []
       : [
@@ -436,16 +473,30 @@ export const taxReturn = (
     found: {
       year,
       form: year + 1,
-      sources: sources.map(({ employer, from }) => ({ employer, from })),
+      sources: [
+        ...sources.map(({ employer, from }) => ({ employer, from })),
+        ...[...new Set(fees.map(({ from }) => from))].map((employer) => ({
+          employer,
+          from: "cu" as const,
+        })),
+      ],
       days,
       town: surtaxes === null || then === null ? null : `${then.town} (${then.province})`,
       steps: [
+        ...(fees.length === 0
+          ? []
+          : [
+              step("4", "Redditi di lavoro dipendente", pay),
+              step("5", "Altri redditi, dai compensi", paidFees),
+            ]),
         step("11", "Reddito complessivo", income),
         ...some("13", "Oneri deducibili", deductible),
         step("14", "Reddito imponibile", taxable),
         step("16", "Imposta lorda", gross),
         ...some("21–24", "Detrazioni per i familiari", family),
-        step("25", "Detrazione per lavoro dipendente", whole(work + middle)),
+        isForFees
+          ? step("27", "Detrazione per altri redditi", credit)
+          : step("25", "Detrazione per lavoro dipendente", credit),
         ...some("28–38", "Detrazioni per spese", expenses),
         ...some("34", "Ulteriore detrazione", wedge),
         step("50", "Imposta netta", net),

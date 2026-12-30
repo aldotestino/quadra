@@ -96,14 +96,14 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("check_certificates", {
     description:
-      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. `year` is the year of the income, one before the form's. Every year by default.",
+      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. One can be about a fee instead of a job: it has no payslips, and `notes` say what it is for and which return it goes in. `year` is the year of the income, one before the form's. Every year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
     success: Schema.Struct({ certificates: Schema.Array(Checked) }),
     failure: Failure,
   }).annotateMerge(reads),
   Tool.make("estimate_tax_return", {
     description:
-      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income only: pass the person's own expenses in `deductible` and `credits`, as their real 730-3 has them, and read `notes` for what is left out. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out, such as one with Spanish payslips too.",
+      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income, and occasional fees that have a CU, only: pass the person's own expenses in `deductible` and `credits`, as their real 730-3 has them, and read `notes` for what is left out. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out, such as one with Spanish payslips too.",
     parameters: Schema.Struct({
       year: Schema.optionalKey(Schema.Int),
       deductible: Schema.optionalKey(

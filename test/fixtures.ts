@@ -326,6 +326,106 @@ export const simpleSpanish = (month: string) =>
  * way: beside it, under it on the right, or just under and further right. */
 const PLACES = { beside: [19, 0], under: [60, -8], right: [50, -4] } as const;
 
+/** A made-up "Certificazione Unica" about fees, as the tax office's site gives it: with the
+ * filing's number at the top, and a page for each fee, whose boxes start from 1 again. */
+export const feeCertificate = (options: {
+  /** The year of the income. */
+  readonly year: number;
+  readonly payer?: string;
+  readonly name?: string;
+  readonly fees: ReadonlyArray<{
+    readonly reason?: string;
+    /** What box 6 has. */
+    readonly code?: string;
+    readonly boxes: Readonly<Record<number, string>>;
+  }>;
+  /** Whether the form of the first page is a drawing, so its words aren't there. */
+  readonly drawn?: boolean;
+  readonly file?: string;
+  readonly hash?: string;
+}): Document => {
+  const { drawn = false, name = "BANCA ESEMPIO", payer = "11122233344", year } = options;
+  const row = (page: number, y: number, ...words: ReadonlyArray<readonly [number, string]>) => ({
+    page,
+    y,
+    tokens: words.map(([x0, text]) => ({ text, x0, x1: x0 + text.length * 5 })),
+  });
+  const filing = (page: number) =>
+    row(
+      page,
+      816,
+      [80, "Identificativo"],
+      [152, "dichiarazione:"],
+      [224, "99988877766"],
+      [282, "-"],
+    );
+  const rows = [
+    filing(0),
+    ...(drawn
+      ? [row(0, 765, [474, String(year)])]
+      : [
+          row(0, 772, [367, "COMMI"], [402, "6-ter"], [423, "e"], [431, "6-quater,"]),
+          row(0, 766, [375, "RELATIVA"], [417, "ALL’ANNO"], [479, String(year)]),
+        ]),
+    row(0, 679, [125, payer], ...name.split(" ").map((word, i) => [268 + i * 60, word] as const)),
+    row(0, 535, [125, "RSSMRA80A01H501U"], [268, "ROSSI"], [440, "MARIO"]),
+    ...options.fees.flatMap(({ boxes, code, reason }, i) => {
+      const page = i + 1;
+      const figures = (...at: ReadonlyArray<readonly [number, number]>) =>
+        at.flatMap(([number, x]) => {
+          const value = boxes[number];
+          return value === undefined ? [] : [[x, value] as const];
+        });
+      return [
+        filing(page),
+        row(page, 810, [28, "Codice"], [505, "Mod."], [523, "N."], [542, String(page)]),
+        row(
+          page,
+          785,
+          [163, "CERTIFICAZIONE"],
+          [244, "LAVORO"],
+          [287, "AUTONOMO,"],
+          [356, "PROVVIGIONI"],
+          [426, "E"],
+          [434, "REDDITI"],
+          [473, "DIVERSI"],
+        ),
+        row(page, 747, [122, "1"]),
+        row(
+          page,
+          739,
+          [28, "TIPOLOGIA"],
+          ...(reason === undefined ? [] : [[125, reason] as const]),
+        ),
+        row(page, 724, [28, "DATI"], [43, "FISCALI"]),
+        row(page, 712, [158, "2"], [216, "3"], [302, "4"], [454, "5"]),
+        row(page, 703, ...figures([4, 371], [5, 528])),
+        row(page, 676, [122, "6"], [158, "7"], [302, "8"], [454, "9"]),
+        row(
+          page,
+          667,
+          ...(code === undefined ? [] : [[129, code] as const]),
+          ...figures([7, 216], [8, 359], [9, 522]),
+        ),
+        row(page, 640, [158, "10"], [302, "11"], [454, "12"]),
+        row(page, 631, ...figures([10, 216])),
+        row(page, 508, [28, "DATI"], [43, "PREVIDENZIALI"]),
+        row(page, 424, [158, "34"], [302, "35"], [454, "36"]),
+      ];
+    }),
+  ].filter(({ tokens }) => tokens.length > 0);
+  const law = drawn ? "" : `COMMI 6-ter e 6-quater, RELATIVA ALL’ANNO\n${year}\n`;
+  const file = options.file ?? "compenso.pdf";
+  return {
+    file,
+    path: `/tmp/${file}`,
+    hash: options.hash ?? `fee ${year} ${payer}`,
+    pages: [0, ...options.fees].map(() => ({ width: 595, height: 842 })),
+    text: `${law}CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI`,
+    rows,
+  };
+};
+
 /** A made-up "Certificazione Unica", with a token for each word, as the native side reads a
  * form. Boxes are by their numbers: the ones of the income's page, the ones of INPS, which
  * start from 1 again, and the others, whose numbers are theirs alone. */

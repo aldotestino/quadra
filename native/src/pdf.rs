@@ -26,8 +26,10 @@ const SPACE_GAP: f64 = 1.2;
 const ROW_HEIGHT: f64 = 4.;
 /// Teamsystem payslips print an attendance calendar right of the amounts.
 const TEAMSYSTEM: (&str, f64) = ("teamsystem", 445.);
-/// What every "Certificazione Unica" says of itself, whoever prints it: the law it is for.
-const CERTIFICATE: &str = "COMMI 6-ter e 6-quater";
+/// What a "Certificazione Unica" says of itself, whoever prints it: the law it is for, or the
+/// title of its page about fees. The tax office's own copies can have the first as a drawing.
+const CERTIFICATE: [&str; 2] =
+    ["COMMI 6-ter e 6-quater", "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI"];
 
 /// A character, with where it starts, its width and the height of its middle.
 #[derive(Clone)]
@@ -91,7 +93,8 @@ fn is_teamsystem(text: &str) -> bool {
 
 /// A line can break anywhere in those words.
 fn is_certificate(text: &str) -> bool {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").contains(CERTIFICATE)
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    CERTIFICATE.iter().any(|said| text.contains(said))
 }
 
 /// `crop` leaves out what the app's own reader of Teamsystem's payslips can't have.
