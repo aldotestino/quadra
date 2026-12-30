@@ -264,6 +264,27 @@ describe("a year's 730", () => {
     expect(without.notes.join(" ")).toContain("Non è chiaro");
   });
 
+  test("keeps a later job that earned as much as one that a certificate counted", () => {
+    const job = (from: number, to: number, employer: string) =>
+      MONTHS.slice(from, to).map((month) =>
+        simple(`${month} 2025`, month, `${month}.pdf`, employer),
+      );
+    const found = estimate([
+      // The second employer's certificate has 6.000 € of a first job, which isn't here.
+      certificate({
+        year: 2025,
+        employer: SECOND,
+        days: 181,
+        fiscal: { 1: "12.000,00" },
+        others: { 531: "6.000,00" },
+      }),
+      ...job(0, 6, `${SECOND} \nSeconda S.p.A.`),
+      ...job(6, 12, "05555555555 \nTerza S.p.A."),
+    ]);
+    expect(lines(found)).toMatchObject({ 11: 18000 });
+    expect(found.sources.map(({ from }) => from)).toEqual(["cu", "payslips"]);
+  });
+
   test("says that days shared by two jobs count once", () => {
     const of = (employer: string) =>
       certificate({ year: 2025, employer, days: 181, fiscal: { 1: "9.000,00" }, hash: employer });

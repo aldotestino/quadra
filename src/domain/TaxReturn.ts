@@ -267,27 +267,31 @@ const sourcesOf = (
       const of = italian.filter((slip) => (slip.employer?.id ?? null) === id);
       return { id, of, income: fromPayslips(of, 0).income };
     });
-  const together = sum(bare.map(({ income }) => income));
+  /** Whether these payslips end before the last one of that employer: only what came before
+   * can be in its certificate. */
+  const precedes = (of: ReadonlyArray<Payslip>, by: string) => {
+    const its = italian.findLast((slip) => slip.employer?.id === by);
+    return its === undefined || its.key > (of.at(-1)?.key ?? "");
+  };
   /** Whether a certificate has these payslips' income already, and whether that is certain. */
-  const counted = (id: string | null, last: Payslip, income: number) => {
+  const counted = (id: string | null, of: ReadonlyArray<Payslip>, income: number) => {
     // Payslips that don't name their employer fit any, as everywhere in the app.
     if (id === null && jobs.length > 0) {
       return { yes: true, sure: jobs.some((one) => alike(one.income, income)) };
     }
-    if (elsewhere.some((one) => alike(one.income, income) || alike(one.income, together))) {
-      return { yes: true, sure: true };
-    }
-    // A later employer counted something that nothing here explains: it could be this.
-    const could = elsewhere.some(({ by }) => {
-      const its = italian.findLast((slip) => slip.employer?.id === by);
-      return its === undefined || its.key > last.key;
+    const could = elsewhere.filter(({ by }) => precedes(of, by));
+    const sure = could.some((one) => {
+      const before = bare.filter((other) => precedes(other.of, one.by));
+      const together = sum(before.map((other) => other.income));
+      return alike(one.income, income) || alike(one.income, together);
     });
-    return { yes: could, sure: !could };
+    // Otherwise it could still be what a later employer counted, and nothing here explains.
+    return { yes: could.length > 0, sure: sure || could.length === 0 };
   };
   for (const { id, income, of } of bare) {
     const last = of.at(-1);
     if (last === undefined) continue;
-    const already = counted(id, last, income);
+    const already = counted(id, of, income);
     if (!already.sure) unsure = true;
     if (already.yes) continue;
     const later = payslips.some((slip) => slip.key > last.key && slip.employer?.id !== id);
