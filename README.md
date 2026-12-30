@@ -383,9 +383,17 @@ gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/cont
 buste-paga plugin add tim.js ~/Downloads/old-job/*.pdf
 ```
 
-To make another, give an AI assistant that can run commands your PDFs and this skill:
+To make another, give an AI assistant that can run commands your PDFs and the skill in
+[`skills/payslip-plugin`](skills/payslip-plugin/SKILL.md). This installs it, for a GitHub
+account that can see this repository:
 
-> Read `skills/payslip-plugin/SKILL.md` and make a plugin for the payslips in ~/Downloads/old-job
+```bash
+npx skills add aldotestino/buste-paga
+```
+
+Then ask:
+
+> Make a Buste Paga plugin for the payslips in ~/Downloads/old-job
 
 It reads the payslips, so they reach that assistant's provider.
 
@@ -756,22 +764,48 @@ once the release that may come with it is out, so that the page names it.
 Anyone can see the page, but its button leads to the latest release, which only opens for who
 has access to this repository.
 
-Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
-and so does what "E se la RAL fosse un'altra?" says. Its colors are the ones of
-`src/app/Theme.ts`. The eye hides its figures too: an amount in the page goes in a `.f`.
+The page is written with Effect UI too (`site/page`). The build draws it as HTML, and the
+browser goes on from there.
 
-The pictures of the app are in `site/shots`, for the page and for this one: the page's
-build copies them all. After a change to how the app looks, `site/shots.sh` takes them
-again, with those payslips and in a folder of its own, and the page's card with them. It
-builds the app first, and needs [uv](https://docs.astral.sh/uv/) and Chrome besides what
-the app needs.
+The app in it is the app: `src/app/App.ts`, with its messages, its parser and its forecast.
+`site/live` is what stands in for the native side:
+
+- `Host.ts` draws the app's elements with the browser's.
+- `Natives.ts` draws the ones that come from `native/src`. A new one has to be written there too.
+- `Live.ts` answers what the app asks, and gives it the payslips.
+- `Shell.ts` answers `buste-paga` in the page's terminal: which function each command calls is
+  written there again, and the rest is the command's own. A new command has to be added.
+- `Play.ts` says to the app what each of the page's scenes shows.
+
+It's a script of its own, asked for once the page is there. Until then the page shows a
+picture of it, `site/shots/start-*.webp`, which `site/shots.sh` doesn't take: it's a screenshot of
+the app in the page.
+
+Its payslips are made up (`site/payslips.ts`): their amounts come from the app's own forecast,
+and so does what "E se la RAL fosse un'altra?" says. `site/paper.ts` prints them: as PDFs for
+`site/demo.ts`, as a drawing for the page, and as the text that the app reads. Its colors are
+the ones of `src/app/Theme.ts`. The eye hides its figures too: they are written with `words`.
+
+`changelog.html` is the page about the versions, which the link at the end of the first one
+opens. What it says of each is in `site/news.ts`, by hand: shorter than `CHANGELOG.md`, and in
+Italian. A version that isn't there yet has the first words of its changelog, in English, and
+the build says so.
+
+`bun run site:dev` serves the site at <http://localhost:4321>, and builds it again when its code
+changes.
+
+The pictures of the app in this file are in `site/shots`. After a change to how the app looks,
+`site/shots.sh` takes them again, with those payslips and in a folder of its own, and the page's
+card with them. It builds the app first, and needs [uv](https://docs.astral.sh/uv/) and Chrome
+besides what the app needs.
 
 ### Releases
 
 A pull request that changes the app comes with a changeset, made by
 `bun run changeset`. Once on `main`, it goes into a "chore: version packages" pull
 request. Merging that one builds the disk image and the Windows installer, and
-releases both on GitHub.
+releases both on GitHub. That pull request is a good place to write the version's notes in
+`site/news.ts` too.
 
 `bun run dmg` builds the same disk image here. It needs
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.

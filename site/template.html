@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
+    <link rel="canonical" href="{{url}}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:url" content="{{url}}" />
+    <meta property="og:title" content="{{name}}" />
+    <meta property="og:description" content="{{summary}}" />
+    <meta property="og:image" content="https://aldotestino.github.io/buste-paga/card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="{{lightBackground}}" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="{{darkBackground}}" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" href="icon.png" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <style>
+      {{colors}}
+    </style>
+    {{styles}}
+    <script>
+      // Whose logo the buttons have, before they are drawn. An iPad says that it's a Mac.
+      const system = navigator.userAgentData?.platform || navigator.platform;
+      if (/^win/i.test(system)) document.documentElement.dataset.os = "windows";
+      else if (/^mac/i.test(system) && navigator.maxTouchPoints < 2)
+        document.documentElement.dataset.os = "mac";
+    </script>
+    <script type="module" src="{{script}}"></script>
+    <noscript>
+      <style>
+        /* What needs a script to do anything. */
+        .tray,
+        .last,
+        .eye,
+        .loose,
+        .typing,
+        .pasted button,
+        .more {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <div id="page">{{page}}</div>
+    <script type="application/json" id="state">
+      {{state}}
+    </script>
+  </body>
+</html>

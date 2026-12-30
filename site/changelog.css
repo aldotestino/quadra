@@ -1,0 +1,122 @@
+/* The page about the versions: the number of each stays in sight while what it brought goes by. */
+
+.changelog {
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+  padding-block: clamp(112px, 17vh, 176px) clamp(80px, 11vw, 160px);
+}
+.changelog h1 {
+  margin-bottom: clamp(56px, 8vw, 120px);
+}
+.release {
+  display: grid;
+  grid-template-columns: 5fr 8fr;
+  gap: 28px 48px;
+  padding-block: clamp(36px, 4.6vw, 68px);
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 60px;
+  view-timeline: --release;
+}
+.release header {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+}
+.release h2 {
+  font-size: clamp(56px, 8.3vw, 132px);
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+}
+.release h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+.release header p {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.release > div {
+  display: grid;
+  gap: 36px;
+  align-content: start;
+}
+.release h3 {
+  max-width: 20ch;
+  font-size: clamp(28px, 3.2vw, 46px);
+  line-height: 1.04;
+  letter-spacing: -0.034em;
+}
+.release h4 {
+  font-size: 17px;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: clamp(8px, 1vw, 14px);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    var(--shadow);
+}
+.added {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 40px;
+}
+.added p,
+.fixed li {
+  color: var(--muted);
+  font-size: 16px;
+}
+.fixed ul {
+  display: grid;
+  gap: 8px;
+}
+.fixed h4 {
+  margin-bottom: 8px;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .release h2 {
+      animation: passing linear both;
+      animation-timeline: --release;
+    }
+    @keyframes passing {
+      entry 10% {
+        opacity: 0.14;
+      }
+      entry 55% {
+        opacity: 1;
+      }
+      exit 45% {
+        opacity: 1;
+      }
+      exit 95% {
+        opacity: 0.14;
+      }
+    }
+  }
+}
+
+@media (max-width: 960px) {
+  .changelog {
+    width: calc(100% - 36px);
+  }
+  .release {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .release header {
+    position: static;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+}
+@media (max-width: 640px) {
+  .added {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
