@@ -41,7 +41,7 @@ export const privacy = (page: Page) => {
       said(
         page,
         "Restano sul tuo computer",
-        "Senza un account. L’app va in rete solo per Deel, se lo attivi, e per gli aggiornamenti, quando li chiedi.",
+        "Senza un account. L’app va in rete per Deel, se lo attivi, e per gli aggiornamenti, quando li chiedi.",
       ),
       h.ul.class("months").children(
         ...data.months

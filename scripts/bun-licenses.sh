@@ -33,7 +33,8 @@ done
 get https://raw.githubusercontent.com/google/boringssl/main/LICENSE > "$work/text"
 add boringssl
 # These have it where the ways below don't look.
-get https://raw.githubusercontent.com/h2o/picohttpparser/master/picohttpparser.c | sed '/\*\//q' > "$work/text"
+get https://raw.githubusercontent.com/h2o/picohttpparser/master/picohttpparser.c > "$work/whole"
+sed '/\*\//q' "$work/whole" > "$work/text"
 add h2o/picohttpparser
 get https://unpkg.com/acorn/LICENSE > "$work/text"
 add acornjs/acorn

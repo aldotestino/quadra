@@ -8,6 +8,7 @@ mkdir -p "$to"
 cp LICENSE "$to/LICENSE.txt"
 # Of the Bun that is inside the command. See scripts/bun-licenses.sh.
 cp assets/licenses/bun.txt "$to/bun.txt"
-system=$(rustc -vV | sed -n 's/^host: //p')
+# From there, where rustup knows which Rust to use.
+system=$(cd native && rustc -vV | sed -n 's/^host: //p')
 (cd native && cargo metadata --locked --format-version 1 --filter-platform "$system") |
   bun scripts/licenses.ts "$to/third-party.txt"

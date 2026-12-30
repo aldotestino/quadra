@@ -24,8 +24,8 @@ Drop a payslip's PDF on the window: it's copied into `~/Documents/payslips` as `
 and every chart updates. The app reads each line, shows where the money goes, says why this
 month's net isn't last month's and works out the next twelve payslips. It creates that folder
 if it's missing, and the settings can choose another one. Changes made to the folder
-from outside show up too. Payslips stay on this computer: [Privacy](#privacy) has the two
-things it goes online for.
+from outside show up too. Payslips stay on this computer: [Privacy](#privacy) says
+when it goes online.
 
 The app speaks Italian, so this page calls its pages and buttons by their own names, in
 quotes. The payslips in the pictures are made up.
@@ -671,6 +671,10 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
   signed in, and the payslips are downloaded when that is asked for, or by the automatic
   sync when it's on. For [updates](#updates): when asked, through GitHub's command. The
   logins are those two commands', and the app never sees them.
+- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it. If Bun itself crashes,
+  it sends its authors a trace of the error, at `bun.report`, which they say has nothing personal.
+  The daily check, the assistants and Raycast run that command too. `DO_NOT_TRACK=1` in the
+  environment stops it.
 - **AI assistants.** Connecting one is a choice, in the settings. What it reads reaches its
   provider, and so do the PDFs given to one to [make a plugin](#plugins).
 - **A shared screen.** [Hiding the figures](#hiding-the-figures) takes them out of the

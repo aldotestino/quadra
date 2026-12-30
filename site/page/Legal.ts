@@ -52,13 +52,16 @@ const PARTS: ReadonlyArray<Part> = [
       [
         "L’app",
         [
-          "Legge i PDF nella cartella che scegli, sul tuo computer. Non manda statistiche né segnalazioni di errori. Va in rete in due casi:",
+          "Legge i PDF nella cartella che scegli, sul tuo computer. Non manda statistiche. Va in rete in tre casi:",
         ],
         [
           "Per Deel, se lo configuri: chiede al comando di Deel se hai fatto l’accesso e cosa c’è di nuovo, e scarica da Deel le buste paga e le Certificazioni Uniche. Lo fa quando lo chiedi, e da sola se attivi la sincronizzazione.",
         ],
         [
           "Per gli aggiornamenti, quando li cerchi: chiede a GitHub l’ultima versione, con il comando di GitHub. Gli accessi a Deel e a GitHub li tengono i loro comandi, e l’app non li vede.",
+        ],
+        [
+          "Se si blocca Bun, il programma di altri che fa funzionare il comando “quadra”: manda ai suoi autori una segnalazione tecnica dell’errore, che secondo loro non contiene dati personali. Il comando lo usano anche la sincronizzazione, gli assistenti AI e Raycast. Per impedirlo imposta la variabile DO_NOT_TRACK=1 nel tuo sistema.",
         ],
       ],
       [
