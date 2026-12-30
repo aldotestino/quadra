@@ -46,6 +46,8 @@ const FILES = new Bun.Glob("**/{LICENSE,LICENCE,UNLICENSE,COPYING,COPYRIGHT,NOTI
 /** Code about licenses, and not a license. */
 const CODE = /\.(rs|js|ts|py|sh|toml|json|ya?ml|html)$/;
 const LINE = "=".repeat(80);
+const SOURCE =
+  "Quadra is under the GNU Affero General Public License, version 3, which is in LICENSE.txt. Its source is at https://github.com/aldotestino/quadra, with a tag for each version.";
 
 /** What ends up in the app: not what only builds it or tests it. */
 const linked = ({ packages, resolve }: typeof Metadata.Type) => {
@@ -117,7 +119,12 @@ const program = Effect.gen(function* () {
   );
   yield* fs.writeFileString(
     out,
-    `${["Quadra has these in it, each under its own license. Their texts follow.", list.join("\n"), ...written].join("\n\n")}\n`,
+    `${[
+      SOURCE,
+      "Quadra has these in it, each under its own license. Their texts follow.",
+      list.join("\n"),
+      ...written,
+    ].join("\n\n")}\n`,
   );
   yield* Console.log(`${all.length} licenses in ${out}`);
   for (const { license, name } of all) {

@@ -3,7 +3,7 @@ name = "quadra-host"
 # The app's version is in package.json.
 version = "0.0.0"
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]

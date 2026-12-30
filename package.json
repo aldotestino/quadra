@@ -2,7 +2,7 @@
   "name": "quadra",
   "version": "1.3.0",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "host": "cd native && cargo build --release",

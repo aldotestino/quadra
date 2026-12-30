@@ -107,7 +107,7 @@ const PARTS: ReadonlyArray<Part> = [
         "Senza garanzie",
         [
           "L’app è gratuita ed è data così com’è, senza garanzie. Nei limiti permessi dalla legge, chi la fa non risponde dei danni che vengono dal suo uso. Il testo che vale è quello della ",
-          ["licenza MIT", `${REPOSITORY}/blob/main/LICENSE`],
+          ["licenza AGPL 3.0", `${REPOSITORY}/blob/main/LICENSE`],
           ".",
         ],
       ],
@@ -127,8 +127,8 @@ const PARTS: ReadonlyArray<Part> = [
         "Quadra",
         [
           "Il codice è aperto, con ",
-          ["licenza MIT", `${REPOSITORY}/blob/main/LICENSE`],
-          ": puoi usarlo, cambiarlo e distribuirlo, se lasci la nota sul copyright. ",
+          ["licenza AGPL 3.0", `${REPOSITORY}/blob/main/LICENSE`],
+          ": puoi usarlo, cambiarlo e distribuirlo. Se lo distribuisci, o fai usare in rete una versione cambiata, devi dare anche il suo codice, con la stessa licenza. L’estensione per Raycast ha la licenza MIT. ",
           ["Come contribuire", `${REPOSITORY}/blob/main/CONTRIBUTING.md`],
           " è su GitHub.",
         ],

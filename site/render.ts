@@ -115,7 +115,10 @@ const licenses = Effect.fn("licenses")(function* (file: string, packages: Readon
     ([name, from]) =>
       Effect.map(fs.readFileString(from), (text) => `# ${name}\n\n${text.trim()}\n`),
   );
-  yield* fs.writeFileString(file, texts.join("\n\n"));
+  yield* fs.writeFileString(
+    file,
+    ["Quadra's source is at https://github.com/aldotestino/quadra\n", ...texts].join("\n\n"),
+  );
 });
 
 /** Puts the whole site in a folder. The app is a script of its own, asked for when the
