@@ -765,6 +765,8 @@ The app in it is the app: `src/app/App.ts`, with its messages, its parser and it
 - `Host.ts` draws the app's elements with the browser's.
 - `Natives.ts` draws the ones that come from `native/src`. A new one has to be written there too.
 - `Live.ts` answers what the app asks, and gives it the payslips.
+- `Shell.ts` answers `buste-paga` in the page's terminal: which function each command calls is
+  written there again, and the rest is the command's own. A new command has to be added.
 - `Play.ts` says to the app what each of the page's scenes shows.
 
 It's a script of its own, asked for once the page is there. Until then the page shows a

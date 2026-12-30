@@ -395,6 +395,40 @@ export const Drag = Mount.makeStream("Drag", {}, (node: HTMLElement) =>
   ),
 );
 
+// The terminal
+
+const Printed = Schema.Struct({
+  tab: Schema.Number,
+  /** How many of its lines have their answer. */
+  answers: Schema.Number,
+});
+
+/** Follows what the terminal prints, and types from wherever it's clicked. */
+export const Follow = Mount.make(
+  "Follow",
+  { args: Printed },
+  Effect.fnUntraced(function* (
+    node: HTMLElement,
+    first: typeof Printed.Type,
+    changes: Stream.Stream<typeof Printed.Type>,
+  ) {
+    const type = () => node.querySelector("input")?.focus({ preventScroll: true });
+    yield* listen(node, "click", () => {
+      // Who has selected something is about to copy it.
+      if (getSelection()?.isCollapsed !== false) type();
+    });
+    let { tab } = first;
+    yield* Stream.runForEach(changes, (args) =>
+      Effect.sync(() => {
+        node.scrollTop = node.scrollHeight;
+        if (args.tab !== tab) type();
+        tab = args.tab;
+      }),
+    ).pipe(Effect.forkScoped);
+    return Component.noop;
+  }),
+);
+
 // The name at the end
 
 const NAME = "Buste Paga";

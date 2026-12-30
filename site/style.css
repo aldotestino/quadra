@@ -584,20 +584,6 @@ input[type="range"]::-moz-range-thumb {
 .bars i:last-child {
   opacity: 1;
 }
-.terminal {
-  overflow-x: auto;
-  font:
-    13px/1.85 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Consolas,
-    monospace;
-}
-.terminal b {
-  color: #8f939c;
-  font-weight: 400;
-}
-
 .install {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -688,9 +674,6 @@ input[type="range"]::-moz-range-thumb {
   .widget .label,
   .widget .note {
     font-size: 11.5px;
-  }
-  .terminal {
-    font-size: 12px;
   }
   .install {
     grid-template-columns: minmax(0, 1fr);

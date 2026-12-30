@@ -376,21 +376,6 @@ export const widgets = (page: Page) => {
   );
 };
 
-export const terminal = (page: Page) => {
-  const { data, h } = page;
-  const prompt = (command: string) => [h.b.children("$"), ` ${command}\n`];
-  return h.pre
-    .class("terminal")
-    .attrs({ tabindex: "0", role: "region", "aria-label": "Il comando buste-paga nel Terminale" })
-    .children(
-      ...prompt("buste-paga overview"),
-      ...words(page, data.terminal),
-      "\n\n",
-      ...prompt("buste-paga compare 2026-12 --with 2025-12"),
-      ...prompt("buste-paga cu 2025"),
-    );
-};
-
 // "Voci"
 
 /** A field that looks for a line as the app does, and that line's months. */

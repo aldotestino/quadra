@@ -538,6 +538,186 @@ h1 span {
 .command .said p {
   color: #9a9ea7;
 }
+/* The window goes past the tile's corner, so only its top left is drawn. */
+.console {
+  position: relative;
+  flex: 1 0 clamp(340px, 30vw, 400px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 4px calc(-1 * clamp(20px, 2.3vw, 32px)) calc(-1 * clamp(20px, 2.3vw, 32px))
+    clamp(0px, 4vw, 56px);
+  overflow: hidden;
+  border-radius: 14px 0 0;
+  background: #1c1e22;
+  box-shadow:
+    0 0 0 1px #ffffff1c,
+    0 30px 80px -10px #000;
+  font:
+    12.5px/1.75 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.console .top {
+  display: flex;
+  flex: none;
+  align-items: end;
+  gap: 16px;
+  height: 42px;
+  padding-left: 16px;
+}
+.knobs {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-self: center;
+}
+.knobs i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.knobs i:nth-child(2) {
+  background: #febc2e;
+}
+.knobs i:nth-child(3) {
+  background: #28c840;
+}
+.tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  height: 34px;
+}
+.console button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.console button:focus-visible {
+  outline-offset: -3px;
+}
+.tab {
+  display: flex;
+  flex: 0 1 210px;
+  align-items: center;
+  min-width: 0;
+  border-radius: 9px 9px 0 0;
+  color: #8f939c;
+}
+.tab:hover {
+  color: #edeef0;
+}
+.tab.on {
+  background: #121316;
+  color: #edeef0;
+}
+.tab button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab .close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0;
+  border-radius: 6px;
+  color: #8f939c;
+  font-size: 15px;
+}
+.console .more {
+  flex: none;
+  width: 34px;
+  color: #8f939c;
+  font-size: 18px;
+  line-height: 1;
+}
+.tab .close:hover,
+.console .more:hover {
+  color: #edeef0;
+}
+.console .more:disabled {
+  visibility: hidden;
+}
+.screen {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 14px 18px 24px;
+  overflow: auto;
+  background: #121316;
+  cursor: text;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff2e transparent;
+}
+.screen pre {
+  min-height: 3.5em;
+  margin-bottom: 0.6em;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.screen b {
+  color: #7f9bf0;
+  font-weight: 400;
+}
+.typing {
+  display: flex;
+  white-space: pre;
+}
+.typing > span {
+  position: relative;
+  flex: 1;
+}
+.offered {
+  color: #6d717a;
+}
+.offered > span {
+  visibility: hidden;
+}
+.offered kbd {
+  margin-left: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #ffffff12;
+  color: #8f939c;
+  font: inherit;
+  font-size: 11px;
+}
+.typing input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  caret-color: #7f9bf0;
+  caret-shape: block;
+}
+@media (pointer: coarse) {
+  /* Any smaller, and an iPhone zooms the page on it. */
+  .typing {
+    font-size: 16px;
+  }
+  .offered .key {
+    display: none;
+  }
+}
 .formats {
   grid-column: span 5;
 }
@@ -738,6 +918,16 @@ h1 span {
   }
 }
 @media (max-width: 640px) {
+  /* Tables stay tables, and go on to the right. */
+  .screen pre {
+    white-space: pre;
+  }
+  .tab.on {
+    flex-shrink: 0.2;
+  }
+  .tab:not(.on) .close {
+    display: none;
+  }
   .bar nav {
     display: none;
   }

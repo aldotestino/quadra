@@ -6,13 +6,13 @@ import {
   salary,
   searched,
   split,
-  terminal,
   town,
   translation,
   widgets,
   words,
   yearly,
 } from "./Parts.ts";
+import { Terminal } from "./Terminal.ts";
 
 // What the app does, one thing in each tile.
 
@@ -93,16 +93,20 @@ export const desk = (page: Page) =>
     );
 
 export const command = (page: Page) =>
-  page.h.article
-    .class("tile command")
-    .children(
-      said(
-        page,
-        "Un comando per il Terminale",
-        "Le stesse cifre, da leggere o da dare a uno script.",
-      ),
-      terminal(page),
-    );
+  page.h.article.class("tile command").children(
+    said(
+      page,
+      "Un comando per il Terminale",
+      "Le stesse cifre, da leggere o da dare a uno script. Provalo.",
+    ),
+    Terminal(page.h, {
+      props: {
+        hidden: page.model.hidden,
+        version: page.data.version,
+        overview: page.data.terminal,
+      },
+    }),
+  );
 
 export const assistants = (page: Page) => {
   const { h } = page;
