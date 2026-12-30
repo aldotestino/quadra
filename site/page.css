@@ -922,10 +922,8 @@ h1 span {
   .screen pre {
     white-space: pre;
   }
-  .tab.on {
-    flex-shrink: 0.2;
-  }
-  .tab:not(.on) .close {
+  /* There is room for two. */
+  .tab:nth-child(2) ~ .more {
     display: none;
   }
   .bar nav {
