@@ -24,6 +24,8 @@ export const Model = Schema.Struct({
   search: Schema.String,
   line: Schema.NullOr(Schema.String),
   month: Schema.NullOr(Schema.Number),
+  /** What was copied a moment ago. */
+  copied: Schema.NullOr(Schema.String),
 });
 export type Model = typeof Model.Type;
 
@@ -38,6 +40,9 @@ export const Message = UiSchema.TaggedEnum({
   PointedAtPart: { part: Schema.NullOr(Schema.Number) },
   SearchedLines: { text: Schema.String },
   ChoseLine: { label: Schema.String },
+  ClickedCopy: { text: Schema.String },
+  Copied: { text: Schema.String },
+  ForgotCopy: {},
   PointedAtMonth: { month: Schema.NullOr(Schema.Number) },
 });
 export type Message = typeof Message.Type;

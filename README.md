@@ -383,9 +383,17 @@ gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/cont
 buste-paga plugin add tim.js ~/Downloads/old-job/*.pdf
 ```
 
-To make another, give an AI assistant that can run commands your PDFs and this skill:
+To make another, give an AI assistant that can run commands your PDFs and the skill in
+[`skills/payslip-plugin`](skills/payslip-plugin/SKILL.md). This installs it, for a GitHub
+account that can see this repository:
 
-> Read `skills/payslip-plugin/SKILL.md` and make a plugin for the payslips in ~/Downloads/old-job
+```bash
+npx skills add aldotestino/buste-paga
+```
+
+Then ask:
+
+> Make a Buste Paga plugin for the payslips in ~/Downloads/old-job
 
 It reads the payslips, so they reach that assistant's provider.
 

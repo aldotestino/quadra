@@ -48,6 +48,10 @@ const ICONS = {
   ],
   check: ["M20 6 9 17l-5-5"],
   plus: ["M5 12h14", "M12 5v14"],
+  copy: [
+    "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2",
+    "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+  ],
   search: ["m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16"],
 } as const;
 export const icon = <M>(h: Html.H<M>, name: keyof typeof ICONS) =>
@@ -454,7 +458,7 @@ export const searched = (page: Page) => {
 const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
   [
     "La mia busta paga non viene da Deel. Funziona?",
-    "Con un plugin. Per il gruppo TIM e per SAP c’è già. Per le altre, italiane o spagnole, lo può scrivere un assistente AI dai tuoi PDF.",
+    "Con un plugin. Per il gruppo TIM e per SAP c’è già. Per le altre, italiane o spagnole, lo scrive il tuo assistente AI, con una skill già pronta.",
   ],
   [
     "Chi vede le mie buste paga?",
@@ -489,6 +493,57 @@ export const questions = (h: H) =>
         ),
       ),
     );
+
+// A plugin of one's own
+
+const SKILL = "skills/payslip-plugin";
+
+/** Something to paste elsewhere, with a button that copies it. */
+const pasted = ({ h, model }: Page, text: string, prompt = "") => {
+  const copied = model.copied === text;
+  return h.div.class("pasted").children(
+    h.code.children(prompt !== "" && h.b.children(prompt), text),
+    h.button
+      .class(copied ? "copied" : "")
+      .attrs({
+        type: "button",
+        title: copied ? "Copiato" : "Copia",
+        "aria-label": copied ? "Copiato" : `Copia: ${text}`,
+      })
+      .on("click", Message.ClickedCopy({ text }))
+      .children(icon(h, copied ? "check" : "copy")),
+  );
+};
+
+export const recipe = (page: Page) => {
+  const { h } = page;
+  return h.ol
+    .class("recipe")
+    .children(
+      h.li.children(
+        h.h4.children("Installa la skill"),
+        h.p.children(
+          "È su GitHub, in ",
+          h.a.attr("href", `${REPOSITORY}/tree/main/${SKILL}`).children(SKILL),
+          ". Serve Node.js.",
+        ),
+        pasted(page, "npx skills add aldotestino/buste-paga", "$ "),
+      ),
+      h.li.children(
+        h.h4.children("Chiedi il plugin"),
+        h.p.children(
+          "A Claude Code, Codex o un altro. Legge i PDF, che quindi arrivano a chi lo fornisce.",
+        ),
+        pasted(page, "Fai un plugin di Buste Paga per i PDF in ~/Downloads/vecchio-lavoro"),
+      ),
+      h.li.children(
+        h.h4.children("Controlla e usa"),
+        h.p.children(
+          "Lo prova finché ogni busta paga torna al centesimo, ti chiede conferma di RAL e ferie, e lo installa.",
+        ),
+      ),
+    );
+};
 
 // Installing
 

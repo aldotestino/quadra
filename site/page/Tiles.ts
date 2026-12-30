@@ -3,6 +3,7 @@ import {
   eye,
   icon,
   monthly,
+  recipe,
   salary,
   searched,
   split,
@@ -158,3 +159,16 @@ export const formats = (page: Page) => {
       ),
     );
 };
+
+export const plugin = (page: Page) =>
+  page.h.article
+    .class("tile plugin")
+    .attr("id", "plugin")
+    .children(
+      said(
+        page,
+        "La tua non c’è? Insegnagliela",
+        "Un plugin è un solo file, e non lo devi scrivere tu: lo fa il tuo assistente AI, dai tuoi PDF.",
+      ),
+      recipe(page),
+    );

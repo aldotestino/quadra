@@ -736,6 +736,99 @@ h1 span {
   font-size: 15px;
 }
 
+.plugin {
+  grid-column: 1 / -1;
+}
+.plugin .said p {
+  max-width: 62ch;
+}
+.recipe {
+  display: grid;
+  /* A text, what to paste and the rest: each on a line of its own, across the steps. */
+  grid-template: auto 1fr auto / repeat(3, minmax(0, 1fr));
+  gap: 6px clamp(24px, 3vw, 44px);
+  counter-reset: step;
+}
+.recipe li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  counter-increment: step;
+}
+.recipe h4 {
+  font-size: 17px;
+}
+.recipe h4::before {
+  content: counter(step);
+  margin-right: 10px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.recipe p {
+  color: var(--muted);
+  font-size: 15px;
+}
+.recipe a {
+  color: var(--ink);
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+.pasted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.pasted code {
+  flex: 1;
+  min-width: 0;
+  padding-block: 6px;
+  font:
+    13px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.pasted code b {
+  color: var(--muted);
+  font-weight: 400;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pasted button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pasted button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.pasted .copied,
+.pasted .copied:hover {
+  color: var(--up);
+}
+.pasted .icon {
+  width: 16px;
+}
+
 /* The questions */
 
 .faq {
@@ -905,6 +998,15 @@ h1 span {
   .said > p {
     margin-top: 10px;
     font-size: 17px;
+  }
+  .recipe {
+    grid-template: none / minmax(0, 1fr);
+    gap: 28px;
+  }
+  .recipe li {
+    grid-row: auto;
+    grid-template-rows: none;
+    gap: 6px;
   }
   .bento > .tile {
     grid-column: 1 / -1;

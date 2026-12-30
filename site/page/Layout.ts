@@ -11,6 +11,7 @@ import {
   forecast,
   formats,
   history,
+  plugin,
   privacy,
   translated,
 } from "./Tiles.ts";
@@ -155,6 +156,7 @@ export const layout = (page: Page) => {
               assistants(page),
               command(page),
               formats(page),
+              plugin(page),
             ),
         ),
       h.section
