@@ -73,7 +73,9 @@ given to one reaches its provider.
 ## License
 
 Quadra is under the [AGPL, version 3](LICENSE), and its Raycast extension under the
-[MIT license](raycast/LICENSE). You keep the copyright of what you contribute. By contributing you
+[MIT license](raycast/LICENSE). The two files of the app that the extension runs,
+`src/domain/Format.ts` and `src/domain/Search.ts`, are under both. You keep the copyright of what
+you contribute. By contributing you
 agree that it's under the license of the part it goes in, and confirm that you have the right to
 give it. If you copy code from elsewhere, say where it's from and under which license: it has to be
 one that the AGPL allows.

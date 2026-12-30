@@ -9,6 +9,8 @@ A plugin is one JavaScript file that turns a PDF's words and their positions int
 
 The person needs the Quadra app. It was called Buste Paga up to version 1.3.0, with a `buste-paga` command. Its command is `quadra`, or `"/Applications/Quadra.app/Contents/Helpers/quadra"` when that isn't on the `PATH`. If `quadra plugin --help` fails, the app has to be updated first.
 
+The plugin that comes out of this is the person's own, under the license they choose: Quadra's license doesn't cover it.
+
 ## Steps
 
 ### 1. Gather the payslips

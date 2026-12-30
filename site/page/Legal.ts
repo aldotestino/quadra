@@ -128,7 +128,7 @@ const PARTS: ReadonlyArray<Part> = [
         [
           "Il codice è aperto, con ",
           ["licenza AGPL 3.0", `${REPOSITORY}/blob/main/LICENSE`],
-          ": puoi usarlo, cambiarlo e distribuirlo. Se lo distribuisci, o fai usare in rete una versione cambiata, devi dare anche il suo codice, con la stessa licenza. L’estensione per Raycast ha la licenza MIT. ",
+          ": puoi usarlo, cambiarlo e distribuirlo. Se lo distribuisci, o fai usare in rete una versione cambiata, devi dare anche il suo codice, con la stessa licenza. L’estensione per Raycast ha la licenza MIT. Un plugin che scrivi è tuo, con la licenza che scegli. ",
           ["Come contribuire", `${REPOSITORY}/blob/main/CONTRIBUTING.md`],
           " è su GitHub.",
         ],

@@ -843,7 +843,7 @@ say. `assets/licenses/bun.txt` has those of Bun, which is inside the command:
 
 ## License
 
-Copyright © 2026 Aldo Testino and the Quadra contributors.
+Copyright © 2026 Aldo Testino, Davide Abbattista and the Quadra contributors.
 
 Quadra is free software, under the
 [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Anyone can use it,
@@ -854,9 +854,13 @@ any warranty.
 These have a license of their own:
 
 - `raycast`, which is under the [MIT license](raycast/LICENSE), the only one that Raycast takes.
-  Once built it has some of the app's files in it, which stay under the AGPL.
+  The two files of the app that it runs, `src/domain/Format.ts` and `src/domain/Search.ts`, are
+  under either license, so that the extension is under the MIT one once built too.
 - The libraries that the app is made with, whose texts are in the app's `licenses` folder.
 - The icons in `assets/icons`, which are [Lucide's](assets/icons/LICENSE).
+
+Plugins aren't covered: one that you write is yours, under the license you choose, also when it
+starts from the example in `skills/payslip-plugin`.
 
 Quadra is an independent project. It isn't affiliated with Deel, Zucchetti, TeamSystem, SAP, TIM
 or the others it names, whose trademarks are their own. What it works out is an estimate, and no
