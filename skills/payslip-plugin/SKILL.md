@@ -7,7 +7,7 @@ description: Builds a plugin that teaches the Quadra app to read an employer's o
 
 A plugin is one JavaScript file that turns a PDF's words and their positions into a payslip. Everything else in the app (charts, comparisons, forecast) works from what it returns, so a figure that is wrong here is wrong everywhere.
 
-The person needs the Quadra app. It was called Buste Paga up to version 1.3.0, with a `buste-paga` command. Its command is `quadra`. When that isn't on the `PATH`, on a Mac it is `"/Applications/Quadra.app/Contents/Helpers/quadra"`, and on Windows `"%LOCALAPPDATA%\Programs\Quadra\bin\quadra.exe"`, or the same under `Programs\Buste Paga` for an app that was installed with that name. If `quadra plugin --help` fails, the app has to be updated first.
+The person needs the Quadra app. It was called Buste Paga up to version 1.3.0, with a `buste-paga` command. Its command is `quadra`. When that isn't on the `PATH`, on a Mac it is `"/Applications/Quadra.app/Contents/Helpers/quadra"`. On Windows it is `quadra.exe` in `Programs\Quadra\bin` of the person's local app data folder, or in `Programs\Buste Paga\bin` for an app that was first installed with that name: in PowerShell, `& "$env:LOCALAPPDATA\Programs\Quadra\bin\quadra.exe"`. If `quadra plugin --help` fails, the app has to be updated first.
 
 The plugin that comes out of this is the person's own, under the license they choose: Quadra's license doesn't cover it.
 
