@@ -8,6 +8,7 @@ on:
     paths:
       - "scripts/installer*"
       - "scripts/pdfium.sh"
+      - "scripts/licenses*"
       - "src/cli/Native.ts"
       - "build.ts"
       - "native/build.rs"

@@ -1,0 +1,47 @@
+/* The page about privacy, terms and licenses: each part's name beside what it says. */
+
+.legal {
+  width: min(1320px, 100% - 48px);
+  margin-inline: auto;
+  padding-block: clamp(112px, 17vh, 176px) clamp(80px, 11vw, 160px);
+}
+.legal .date {
+  margin-block: 18px clamp(48px, 7vw, 100px);
+  color: var(--muted);
+}
+.part {
+  display: grid;
+  grid-template-columns: 5fr 8fr;
+  gap: 28px 48px;
+  padding-block: clamp(36px, 4.6vw, 68px);
+  border-top: 1px solid var(--line);
+}
+.part h2 {
+  font-size: clamp(28px, 3.2vw, 46px);
+  line-height: 1.04;
+  letter-spacing: -0.034em;
+}
+.part > div {
+  display: grid;
+  gap: 32px;
+  max-width: 68ch;
+}
+.part h3 {
+  font-size: 17px;
+}
+.part p {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.part a {
+  color: var(--ink);
+}
+
+@media (max-width: 960px) {
+  .legal {
+    width: calc(100% - 36px);
+  }
+  .part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -18,6 +18,7 @@ const program = Effect.gen(function* () {
         routes: {
           "/": () => new Response(Bun.file(`${OUT}/index.html`)),
           "/changelog": () => new Response(Bun.file(`${OUT}/changelog.html`)),
+          "/legal": () => new Response(Bun.file(`${OUT}/legal.html`)),
         },
         fetch: (request) => {
           const file = Bun.file(`${OUT}${new URL(request.url).pathname}`);

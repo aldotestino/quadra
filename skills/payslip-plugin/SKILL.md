@@ -19,7 +19,7 @@ The app's repository may already have a plugin for it, in [`plugins`](https://gi
 
 ```bash
 for name in tim sap; do
-  gh api -H "Accept: application/vnd.github.raw" "repos/aldotestino/buste-paga/contents/plugins/$name.js" > "$name.js"
+  curl -fsSLO "https://raw.githubusercontent.com/aldotestino/buste-paga/main/plugins/$name.js"
 done
 ```
 

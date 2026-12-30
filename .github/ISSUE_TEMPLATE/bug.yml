@@ -1,0 +1,48 @@
+name: Bug / Problema
+description: Something doesn't work, or a payslip is read wrong. In English or Italian.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Don't attach payslips, CUs or screenshots with real figures or names.**
+        Describe the problem in words, or with invented figures.
+
+        **Questa pagina è pubblica. Non allegare buste paga, CU o schermate con importi o nomi veri.**
+        Descrivi il problema a parole, o con importi inventati.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect? / Cosa succede, e cosa ti aspettavi?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen / Come farlo succedere
+  - type: input
+    id: version
+    attributes:
+      label: Quadra's version / Versione di Quadra
+      placeholder: 1.4.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System / Sistema
+      placeholder: macOS 27, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: layout
+    attributes:
+      label: Who makes the payslip / Chi fa la busta paga
+      description: The payroll software or provider, if the problem is with a payslip. / Il software o il fornitore delle paghe, se riguarda una busta paga.
+      placeholder: Zucchetti, TeamSystem, SAP
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Personal data / Dati personali
+      options:
+        - label: There are no real payslips, figures, names or tax codes here. / Qui non ci sono buste paga, importi, nomi o codici fiscali veri.
+          required: true

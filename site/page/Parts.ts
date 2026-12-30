@@ -8,7 +8,7 @@ import { Dither, Drag, DrawRibbons, RunApp } from "./Mounts.ts";
 
 // The pieces of the page. Each is only the thing itself: `Layout.ts` says where it goes.
 
-const REPOSITORY = "https://github.com/aldotestino/buste-paga";
+export const REPOSITORY = "https://github.com/aldotestino/buste-paga";
 const RELEASES = `${REPOSITORY}/releases/latest`;
 
 /** A sentence with its amounts, which the eye can hide. */
@@ -466,7 +466,7 @@ const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
   ],
   [
     "Serve un account?",
-    "Per usarla no. Serve quello di GitHub per scaricare l’app e i suoi aggiornamenti, e quello di Deel se vuoi prendere le buste paga da lì.",
+    "Per scaricarla e usarla no. Serve quello di GitHub per aggiornarla da dentro l’app, e quello di Deel se vuoi prendere le buste paga da lì.",
   ],
   [
     "Ho cambiato lavoro. Le legge insieme?",
@@ -591,6 +591,7 @@ export const ending = <M>(h: Html.H<M>, version: string) => {
         link("GitHub", REPOSITORY),
         link(`Novità della ${version}`, "changelog"),
         link("Segnala un problema", `${REPOSITORY}/issues`),
+        link("Privacy e note legali", "legal"),
       ),
     h.div
       .class("name")

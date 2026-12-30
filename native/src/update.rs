@@ -1,7 +1,7 @@
 //! Updates the app from its releases on GitHub.
 //!
-//! The repository is private, so GitHub's own command downloads them with the
-//! person's login, which never passes through here.
+//! GitHub's own command downloads them, with the person's login, which never passes
+//! through here.
 
 #[cfg(target_os = "macos")]
 #[path = "update/mac.rs"]

@@ -4,6 +4,7 @@ import { HtmlServer } from "effect/ui/html";
 import { type Color, themeOf } from "../src/app/Theme.ts";
 import { dataOf, VERSION } from "./data.ts";
 import { Changelog } from "./page/Changelog.ts";
+import { Legal } from "./page/Legal.ts";
 import { Site } from "./page/Site.ts";
 import { releasesOf } from "./releases.ts";
 
@@ -84,6 +85,35 @@ const changelog = Effect.fn("changelog")(function* (file: string) {
   });
 });
 
+/** The page about privacy, terms and licenses. */
+const legal = Effect.fn("legal")(function* (file: string) {
+  const page = yield* HtmlServer.renderToHtml(Legal, { version: VERSION }, DRAWN);
+  yield* write(file, page, ["style.css", "page.css", "legal.css"], {
+    title: "Privacy e note legali di Quadra",
+    description:
+      "Quali dati usano Quadra e il suo sito, a quali condizioni si usa l’app, e le licenze.",
+    url: `${HOME}legal`,
+    name: "Privacy e note legali di Quadra",
+    summary: "Privacy, condizioni d’uso e licenze.",
+    script: "legal.js",
+  });
+});
+
+/** The licenses of what the site's scripts have in them. */
+const licenses = Effect.fn("licenses")(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const texts = yield* Effect.forEach(
+    [
+      ["Quadra", "LICENSE"],
+      ["Effect", "node_modules/effect/LICENSE"],
+      ["Lucide", "assets/icons/LICENSE"],
+    ] as const,
+    ([name, from]) =>
+      Effect.map(fs.readFileString(from), (text) => `# ${name}\n\n${text.trim()}\n`),
+  );
+  yield* fs.writeFileString(file, texts.join("\n\n"));
+});
+
 /** Puts the whole site in a folder. The app is a script of its own, asked for when the
  * first page is there. */
 export const build = Effect.fn("build")(function* (out: string) {
@@ -92,7 +122,7 @@ export const build = Effect.fn("build")(function* (out: string) {
   yield* fs.remove(out, { recursive: true, force: true });
   const script = yield* Effect.promise(() =>
     Bun.build({
-      entrypoints: ["site/page/client/index.ts", "site/page/client/changelog.ts"],
+      entrypoints: ["index", "changelog", "legal"].map((name) => `site/page/client/${name}.ts`),
       target: "browser",
       minify: true,
       splitting: true,
@@ -106,7 +136,7 @@ export const build = Effect.fn("build")(function* (out: string) {
     return yield* new SiteError({ message: script.logs.map(({ message }) => message).join("\n") });
   }
   yield* fs.makeDirectory(path.join(out, "shots"), { recursive: true });
-  for (const file of [...STYLES, "changelog.css", "icon.png", "card.png"]) {
+  for (const file of [...STYLES, "changelog.css", "legal.css", "icon.png", "card.png"]) {
     yield* fs.copyFile(path.join("site", file), path.join(out, file));
   }
   for (const file of SHOTS.flatMap((name) => [`${name}-light.webp`, `${name}-dark.webp`])) {
@@ -114,4 +144,6 @@ export const build = Effect.fn("build")(function* (out: string) {
   }
   yield* index(path.join(out, "index.html"));
   yield* changelog(path.join(out, "changelog.html"));
+  yield* legal(path.join(out, "legal.html"));
+  yield* licenses(path.join(out, "licenses.txt"));
 });
