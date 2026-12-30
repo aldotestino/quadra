@@ -671,10 +671,11 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
   signed in, and the payslips are downloaded when that is asked for, or by the automatic
   sync when it's on. For [updates](#updates): when asked, through GitHub's command. The
   logins are those two commands', and the app never sees them.
-- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it. If Bun itself crashes,
-  it sends its authors a trace of the error, at `bun.report`, which they say has nothing personal.
-  The daily check, the assistants and Raycast run that command too. `DO_NOT_TRACK=1` in the
-  environment stops it.
+- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it, which sends its
+  authors a trace of the error when it crashes. The command is built without that part
+  (`--trim-without=CrashReport` in `scripts/bundle.sh` and `scripts/installer.sh`), so it sends
+  nothing. Up to version 1.4.0 it had it: a crash of Bun sent the trace to `bun.report`, also from
+  the daily check, the assistants and Raycast. They say that it has nothing personal.
 - **AI assistants.** Connecting one is a choice, in the settings. What it reads reaches its
   provider, and so do the PDFs given to one to [make a plugin](#plugins).
 - **A shared screen.** [Hiding the figures](#hiding-the-figures) takes them out of the
