@@ -188,7 +188,8 @@ describe("the TIM group's layout", () => {
     const slip = slipOf(tim(month));
     expect(slip).toMatchObject({
       key: "2027-03",
-      employer: { id: "TIM A200", name: "Olivetti" },
+      // The tax number, as on the Certificazione Unica.
+      employer: { id: "02298700010", name: "Olivetti" },
       net: 780,
       reconciles: true,
       unknown: [],
@@ -211,6 +212,17 @@ describe("the TIM group's layout", () => {
       ["memoEmployer", "Previdenza complementare, quota dell'azienda", 14],
       ["memoTfr", "TFR alla previdenza complementare", 70],
     ]);
+  });
+
+  test("counts the employer's share of the fee to join the fund, but not in the net", () => {
+    const fees = [
+      line("16F1", "Q. Iscriz c Dip Telemaco", "5,00", "deduction"),
+      line("16F2", "Q. Iscriz c Az Telemaco", "-5,00", "info"),
+    ];
+    const slip = slipOf(tim({ ...month, lines: [...month.lines, ...fees], net: "775,00" }));
+    expect(slip).toMatchObject({ net: 775, reconciles: true, unknown: [] });
+    expect(linesOf(slip)).toContainEqual(["memoEmployer", "Q. Iscriz c Az Telemaco", 5]);
+    expect(total(slip, "memoEmployer")).toBe(19);
   });
 
   test("names a line the same way every month", () => {

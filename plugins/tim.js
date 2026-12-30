@@ -25,7 +25,9 @@ const SALARIES = 13;
 const YEARLY_BONUS = 1032.91;
 const HOURS_A_DAY = 8;
 
-const COMPANIES = { A200: "Olivetti" };
+/** By the code on the payslip. The id is the tax number, which is what a Certificazione Unica
+ * has too: the app matches the two by it. */
+const COMPANIES = { A200: { id: "02298700010", name: "Olivetti" } };
 const MONTHS =
   "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split(
     " ",
@@ -64,7 +66,7 @@ const employerOf = (rows) => {
     .flatMap(({ tokens }) => tokens)
     .map(({ text }) => text.match(/^\d{8} ([A-Z]\d{3}) [A-Z]{4} [A-Z]\d{3}$/)?.[1])
     .find(Boolean);
-  return code === undefined ? null : { id: `TIM ${code}`, name: COMPANIES[code] ?? null };
+  return code === undefined ? null : (COMPANIES[code] ?? { id: `TIM ${code}`, name: null });
 };
 
 /** A line's name, without its code, its figures and the month it's about: the app compares
@@ -107,6 +109,17 @@ const fundLines = (summary) => {
     ...given("memoTfr", "TFR alla previdenza complementare", summary.slice(tfr, tfr + 1)),
   ];
 };
+
+/** The employer's share of the fee to join the fund: only for information, among the lines. */
+const joiningFee = (lines) =>
+  lines.flatMap(({ page, tokens, y }) => {
+    const last = tokens.at(-1);
+    if (!/Iscriz c Az\b/.test(lineOf({ tokens })) || !isAmount(last.text) || last.x1 >= INFO)
+      return [];
+    const code = lineOf({ tokens }).match(/^[\dA-Z/][\dA-Z]{3}(?=\s)/)?.[0] ?? "";
+    const amount = Math.abs(toNumber(last.text));
+    return [{ code, label: labelOf(tokens, code), category: "memoEmployer", amount, page, y }];
+  });
 
 const netOf = (rows, below) => {
   const printed = cell(below, NET);
@@ -154,7 +167,7 @@ export default {
       year: Number(period[2]),
       month: MONTHS.indexOf(period[1].toLowerCase()) + 1,
       employer: employerOf(rows),
-      lines: [...linesOf(lines), ...fundLines(summary)],
+      lines: [...linesOf(lines), ...joiningFee(lines), ...fundLines(summary)],
       net: netOf(rows, summary.slice(lines.length)),
       ral: salaryOf(rows),
       salaries: SALARIES,
