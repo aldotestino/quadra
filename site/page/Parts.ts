@@ -46,9 +46,10 @@ const ICONS = {
     "m2 2 20 20",
   ],
   check: ["M20 6 9 17l-5-5"],
+  plus: ["M5 12h14", "M12 5v14"],
   search: ["m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16"],
 } as const;
-export const icon = (h: H, name: keyof typeof ICONS) =>
+export const icon = <M>(h: Html.H<M>, name: keyof typeof ICONS) =>
   h.svg
     .class("icon")
     .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
@@ -93,6 +94,7 @@ export const SECTIONS = [
   ["#app", "L’app"],
   ["#funzioni", "Funzioni"],
   ["#privacy", "Privacy"],
+  ["#faq", "FAQ"],
 ] as const;
 /** `home` is where the first page is, from another one. */
 export const bar = <M>(h: Html.H<M>, links: typeof SECTIONS, home = "") =>
@@ -387,6 +389,47 @@ export const terminal = (page: Page) => {
       ...prompt("buste-paga cu 2025"),
     );
 };
+
+// Questions
+
+const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
+  [
+    "La mia busta paga non viene da Deel. Funziona?",
+    "Con un plugin. Per il gruppo TIM e per SAP c’è già. Per le altre, italiane o spagnole, lo può scrivere un assistente AI dai tuoi PDF.",
+  ],
+  [
+    "Chi vede le mie buste paga?",
+    "Nessuno: i PDF restano sul tuo computer, e l’app li legge lì. Se colleghi un assistente AI, quello che legge arriva a chi lo fornisce.",
+  ],
+  [
+    "Serve un account?",
+    "Per usarla no. Serve quello di GitHub per scaricare l’app e i suoi aggiornamenti, e quello di Deel se vuoi prendere le buste paga da lì.",
+  ],
+  [
+    "Ho cambiato lavoro. Le legge insieme?",
+    "Sì, anche due nello stesso mese. I totali di un anno si possono dividere per datore di lavoro.",
+  ],
+  [
+    "Quanto è precisa la previsione?",
+    "È una stima, e non sostituisce un consulente. Straordinari, rimborsi, 730 e detrazioni per i familiari non ci sono.",
+  ],
+  [
+    "Su Windows cambia qualcosa?",
+    "Non ci sono i widget e l’estensione per Raycast, e per Deel serve un token invece dell’accesso dal browser. Il resto è uguale.",
+  ],
+];
+
+export const questions = (h: H) =>
+  h.div
+    .class("questions")
+    .children(
+      ...QUESTIONS.map(([question, answer]) =>
+        h.details.children(
+          h.summary.children(h.h3.children(question), icon(h, "plus")),
+          h.p.children(answer),
+        ),
+      ),
+    );
 
 // Installing
 

@@ -1,7 +1,7 @@
 import { Mount } from "effect/ui";
 import { Message, type Page } from "./Model.ts";
 import { Fly } from "./Mounts.ts";
-import { app, bar, download, ending, install, loose, SECTIONS, skip } from "./Parts.ts";
+import { app, bar, download, ending, install, loose, questions, SECTIONS, skip } from "./Parts.ts";
 import type { Scene } from "./Scene.ts";
 import {
   assistants,
@@ -157,6 +157,10 @@ export const layout = (page: Page) => {
               formats(page),
             ),
         ),
+      h.section
+        .class("wrap faq")
+        .id("faq")
+        .children(h.h2.children("Domande frequenti"), questions(h)),
       h.section
         .class("wrap end")
         .id("scarica")

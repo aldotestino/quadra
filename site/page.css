@@ -261,6 +261,7 @@ h1 span {
   padding-block: clamp(80px, 11vw, 160px) 0;
 }
 .features > h2,
+.faq h2,
 .end h2 {
   max-width: 14ch;
   font-size: clamp(36px, 5.4vw, 82px);
@@ -476,6 +477,79 @@ h1 span {
   font-size: 15px;
 }
 
+/* The questions */
+
+.faq {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  gap: 40px 72px;
+  padding-top: clamp(96px, 13vw, 200px);
+}
+.faq h2 {
+  position: sticky;
+  top: 104px;
+  align-self: start;
+}
+.questions details {
+  border-bottom: 1px solid var(--line);
+  interpolate-size: allow-keywords;
+}
+.questions details:first-child {
+  border-top: 1px solid var(--line);
+}
+.questions summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding-block: 22px;
+  cursor: pointer;
+  list-style: none;
+}
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+.questions h3 {
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.25;
+  letter-spacing: -0.016em;
+}
+.questions .icon {
+  flex: none;
+  color: var(--muted);
+}
+.questions summary:hover .icon {
+  color: var(--ink);
+}
+.questions [open] .icon {
+  rotate: 45deg;
+}
+.questions p {
+  max-width: 56ch;
+  padding: 0 40px 26px 0;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .questions .icon {
+    transition: rotate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .questions details::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.3s,
+      content-visibility 0.3s allow-discrete;
+  }
+  .questions details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+
+/* How to install it */
+
 .end {
   display: grid;
   grid-template-columns: 5fr 6fr;
@@ -572,8 +646,12 @@ h1 span {
   .bento > .tile {
     grid-column: 1 / -1;
   }
+  .faq,
   .end {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .faq h2 {
+    position: static;
   }
 }
 @media (max-width: 640px) {
