@@ -4,8 +4,8 @@ import { button, card, copyable, type H, heading, icon, space } from "./Widgets.
 
 // How to use the payslips outside the window.
 
-/** The command's name in the terminal. On a Mac that updated itself from Buste Paga, the link
- * that is there has the old name, which works for both. */
+/** The command's name in the terminal. An app that couldn't take its new name has the link of
+ * before: see `native/src/renamed.rs`. */
 export const commandName = ({ system }: Model) =>
   system.command.includes("/Buste Paga.app/") ? "buste-paga" : "quadra";
 /** For assistants the app can't connect by itself. They get the command's full

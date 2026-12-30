@@ -47,7 +47,7 @@ test("nobody is told to sign in to Deel in a way that doesn't work there", () =>
   expect([says(mac, LOGIN), says(mac, "DEEL_TOKEN")]).toEqual([true, false]);
 });
 
-test("an app that updated itself from Buste Paga says the command that the terminal has", () => {
+test("an app that couldn't take its new name says the command that the terminal has", () => {
   const command = "/Applications/Buste Paga.app/Contents/Helpers/quadra";
   const updated = saysOf(settings({ name: "mac", command })).join(" ");
   expect(updated).toContain("buste-paga --help");

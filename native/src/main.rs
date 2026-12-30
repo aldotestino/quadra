@@ -20,6 +20,8 @@ mod menu;
 mod news;
 mod pdf;
 mod plugins;
+#[cfg(target_os = "macos")]
+mod renamed;
 mod ribbons;
 mod scroller;
 mod select;
@@ -203,6 +205,10 @@ fn main() {
             command(&arguments[1..])
         }
         None => {
+            #[cfg(target_os = "macos")]
+            if renamed::reopens() {
+                return;
+            }
             // Before the app starts, or it would miss the click that opened it.
             #[cfg(target_os = "macos")]
             news::listen();

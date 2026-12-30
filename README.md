@@ -118,14 +118,13 @@ gh workflow run windows-installer.yml --ref <branch>
 Up to version 1.3.0 the app was called Buste Paga, and its command `buste-paga`. "Cerca
 aggiornamenti…" brings it to the new name, with its payslips, settings and plugins.
 
-- An app that updates itself stays where it was: `/Applications/Buste Paga.app`, or
-  `Programs\Buste Paga` on Windows. So Finder still shows the old name. To have the new one on
-  a Mac, move the old app to the Trash, install the new one from its `.dmg`, then connect the
-  AI assistants again, in the settings, and make the link to the command again. The assistants
-  keep a `buste-paga` server that no longer runs, to remove.
-- In an updated app, assistants, links and Raycast find the command where it was. On a Mac the
-  link in the terminal is still `buste-paga`, which the settings then say too, until
-  [another one](#install) is made. On Windows both names work.
+- On a Mac, the first time that the new version opens it becomes `Quadra.app`
+  (`native/src/renamed.rs`). The same happens to an old app when the new one is dragged in
+  beside it and opened: the old one goes to the Trash.
+- Where it was there is a hidden link to it, so the assistants, the links and Raycast find the
+  command as before. Leave it there. Who had `buste-paga` in `~/.local/bin` gets `quadra` too.
+- On Windows the program, the shortcuts and the command have the new name, in the folder where
+  the app was: `Programs\Buste Paga`. In the terminal `buste-paga` still works too.
 - `BUSTE_PAGA_DIR` and `BUSTE_PAGA_PLUGINS` still work, when there is no `QUADRA_DIR` or
   `QUADRA_PLUGINS`.
 - What nobody sees has the first name, so that nothing is lost: the app's ID, the folder of its

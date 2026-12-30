@@ -29,7 +29,8 @@ pub fn installed() -> Result<PathBuf, String> {
     if path.starts_with("/Volumes") || path.components().any(|part| part.as_os_str() == "AppTranslocation") {
         return Err("Sposta Quadra nella cartella Applicazioni, poi riprova.".into());
     }
-    Ok(path)
+    // Opened from a link, as the one that `renamed.rs` leaves, what is replaced is the app.
+    Ok(path.canonicalize().unwrap_or(path))
 }
 
 fn url(path: &Path) -> Retained<NSURL> {

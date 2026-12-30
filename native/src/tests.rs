@@ -931,6 +931,62 @@ fn knows_which_assistants_are_connected() {
     assert_eq!(status(), json!([agent("claude", true), agent("codex", true), agent("opencode", true)]));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn an_app_called_buste_paga_gets_its_new_name() {
+    use crate::renamed;
+    use std::os::unix::fs::symlink;
+
+    let place = |name: &str| {
+        let place = folder(name);
+        let (apps, commands) = (place.join("Applications"), place.join("bin"));
+        std::fs::create_dir_all(&commands).unwrap();
+        (apps.join("Buste Paga.app"), apps.join("Quadra.app"), commands)
+    };
+    let install = |app: &Path, id: &str| {
+        for file in ["Contents/MacOS/buste-paga", "Contents/Helpers/quadra"] {
+            std::fs::create_dir_all(app.join(file).parent().unwrap()).unwrap();
+            std::fs::write(app.join(file), app.to_string_lossy().as_bytes()).unwrap();
+        }
+        let info = format!(r#"<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>"#);
+        std::fs::write(app.join("Contents/Info.plist"), info).unwrap();
+    };
+    const ID: &str = "ai.aldotestino.buste-paga";
+    let delete = |app: &Path| std::fs::remove_dir_all(app).map_err(|error| error.to_string());
+    let kept = |_: &Path| -> Result<(), String> { panic!("nothing to remove") };
+
+    // It has updated itself. The link that the README had was made too early, and leads nowhere.
+    let (old, new, commands) = place("renamed-update");
+    install(&old, ID);
+    symlink(old.join("Contents/MacOS/buste-paga"), commands.join("buste-paga")).unwrap();
+    symlink(new.join("Contents/Helpers/quadra"), commands.join("quadra")).unwrap();
+    assert_eq!(renamed::settle(&old, &commands, kept), Ok(true));
+    assert!(new.join("Contents/Helpers/quadra").is_file() && old.is_symlink());
+    for command in ["buste-paga", "quadra"] {
+        assert!(commands.join(command).is_file(), "{command}");
+    }
+    // Once only, wherever it's opened from.
+    assert_eq!(renamed::settle(&new, &commands, kept), Ok(false));
+    assert_eq!(renamed::settle(&old, &commands, kept), Ok(false));
+
+    // The new one was dragged in beside it.
+    let (old, new, commands) = place("renamed-both");
+    install(&old, ID);
+    install(&new, ID);
+    symlink(old.join("Contents/MacOS/buste-paga"), commands.join("buste-paga")).unwrap();
+    assert_eq!(renamed::settle(&old, &commands, kept), Ok(false));
+    assert_eq!(renamed::settle(&new, &commands, delete), Ok(false));
+    assert_eq!(std::fs::read_link(&old).unwrap(), Path::new("Quadra.app"));
+    assert_eq!(std::fs::read_link(commands.join("quadra")).unwrap(), new.join("Contents/Helpers/quadra"));
+
+    // Somebody else's app with that name stays, and nobody gets a command they never had.
+    let (old, new, commands) = place("renamed-other");
+    install(&old, "com.example.other");
+    install(&new, ID);
+    assert_eq!(renamed::settle(&new, &commands, kept), Ok(false));
+    assert!(old.is_dir() && !old.is_symlink() && !commands.join("quadra").is_symlink());
+}
+
 #[test]
 fn finds_the_latest_version() {
     let gh = |name: &str, body: &str| {
