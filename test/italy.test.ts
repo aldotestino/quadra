@@ -223,6 +223,10 @@ describe("the TIM group's layout", () => {
     expect(slip).toMatchObject({ net: 775, reconciles: true, unknown: [] });
     expect(linesOf(slip)).toContainEqual(["memoEmployer", "Q. Iscriz c Az Telemaco", 5]);
     expect(total(slip, "memoEmployer")).toBe(19);
+    // It's paid once, by both, so the forecast doesn't go on with it.
+    const planned = profileOf([slip]);
+    if (planned?.country !== "it") throw new Error("no Italian forecast");
+    expect(planned.fund).toMatchObject({ rate: 1, employerRate: 1.4 });
   });
 
   test("names a line the same way every month", () => {
