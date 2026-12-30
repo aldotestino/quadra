@@ -153,7 +153,7 @@ export const formats = (page: Page) => {
     .children(
       said(page, "Quali buste paga legge", "Italiane e spagnole."),
       h.dl.children(
-        row("Da sola", "Quelle di Deel: Zucchetti, Teamsystem e le spagnole"),
+        row("Da sola", "Quelle di Deel: Zucchetti, TeamSystem e le spagnole"),
         row("Con un plugin pronto", "Gruppo TIM, come Olivetti, e “Libro unico” di SAP"),
         row("Con un plugin nuovo", "Le altre: lo scrive un assistente AI, dai tuoi PDF"),
       ),

@@ -77,7 +77,7 @@ again for access to Documents after each install.
 
 ### Windows
 
-For Windows 10 or 11 on x64. Download the `-setup.exe` from the
+For Windows 10, from version 1809, or 11, on x64. Download the `-setup.exe` from the
 [latest release](https://github.com/aldotestino/quadra/releases/latest) and run it: it
 installs the app for one person, without an administrator, and can add the `quadra`
 command to the terminal. The installer isn't signed, so SmartScreen may stop it: choose
@@ -384,7 +384,7 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
 ## What it reads
 
 The app reads the payslips that Deel gives, on its own: Italian ones, in Zucchetti's and
-Teamsystem's layouts, and Spanish ones. For any other it needs a [plugin](#plugins), and it
+TeamSystem's layouts, and Spanish ones. For any other it needs a [plugin](#plugins), and it
 says so. A folder can have all of them. Spanish payslips have no holiday hours, and a
 yearly salary only for whole months with the "pagas extra" spread over the year.
 
@@ -467,7 +467,7 @@ certificate beside the payslips of the same employer: the income, the IRPEF with
 contributions, what went to the pension fund, the TFR paid out or moved to the fund, and the
 tax bonuses. An amount that the certificate and the payslips both have either agrees, within
 five cents, or says by how much it doesn't. One that the payslips don't have is left without
-a mark: Teamsystem's payslips, for one, don't print the income since January. A sentence
+a mark: TeamSystem's payslips, for one, don't print the income since January. A sentence
 says how it went for the whole certificate, and "Apri il PDF" opens it. A year with two jobs
 has their certificates in the order of the jobs. `quadra cu` and the MCP server have the
 same.

@@ -466,7 +466,11 @@ const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
   ],
   [
     "Serve un account?",
-    "Per scaricarla e usarla no. Serve quello di GitHub per aggiornarla da dentro l’app, e quello di Deel se vuoi prendere le buste paga da lì.",
+    "Per scaricarla e usarla no. Per aggiornarla da dentro l’app servono il comando di GitHub e un account di GitHub: senza, scarichi la nuova versione da qui. Per prendere le buste paga da Deel serve il tuo account di Deel.",
+  ],
+  [
+    "Quanto costa?",
+    "Niente. È open source, con licenza AGPL 3.0: il codice è su GitHub, e chiunque può leggerlo, cambiarlo e contribuire.",
   ],
   [
     "Ho cambiato lavoro. Le legge insieme?",
@@ -478,7 +482,7 @@ const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
   ],
   [
     "Su Windows cambia qualcosa?",
-    "Non ci sono i widget e l’estensione per Raycast, e per Deel serve un token invece dell’accesso dal browser. Il resto è uguale.",
+    "Non ci sono i widget e l’estensione per Raycast, e per Deel serve un token invece dell’accesso dal browser. Le scorciatoie hanno Ctrl, e gli aggiornamenti si cercano dalle impostazioni.",
   ],
 ];
 

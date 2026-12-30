@@ -27,7 +27,7 @@ const windows = settings({ name: "windows", command: COMMAND });
 const mac = settings();
 
 test("the window speaks of the system it's on", () => {
-  const ofAMac = /\bMac\b|macOS|Finder|Portachiavi|⌘/;
+  const ofAMac = /\bMac\b|macOS|Finder|Anteprima|Portachiavi|⌘/;
   for (const view of ["settings", "pdf", "overview"] as const) {
     const said = (model: Model) => [...saysOf({ ...model, view }), ...labelsOf({ ...model, view })];
     expect(said(windows).filter((text) => ofAMac.test(text))).toEqual([]);
