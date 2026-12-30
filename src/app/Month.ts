@@ -347,7 +347,7 @@ const itemList = (h: H, theme: Theme, model: Model, slip: Payslip) => {
 };
 
 export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
-  const { keys, reveal } = words(model);
+  const { keys, open, reveal } = words(model);
   const item = model.item === null ? undefined : slip.items[model.item];
   // Named by payslip, so each one starts from its top.
   const pane = h
@@ -463,7 +463,7 @@ export const pdf = (h: H, theme: Theme, model: Model, slip: Payslip) => {
                     ]
                   : []),
                 h.div.style({ flex_1: true }),
-                tool("Apri in Anteprima", "external-link", Message.OpenedFile()),
+                tool(open, "external-link", Message.OpenedFile()),
                 tool(reveal, "folder-open", Message.RevealedFile()),
               ),
             pane,

@@ -5,6 +5,8 @@ import type { Model } from "./Model.ts";
 const mac = {
   /** Who chooses the look that "Sistema" follows. */
   looks: "per il Mac",
+  /** Opens the PDF with what the system has for them. */
+  open: "Apri in Anteprima",
   reveal: "Mostra nel Finder",
   /** While the folder is being read for the first time. */
   permission: "Se macOS chiede l'accesso alla cartella Documenti, scegli Consenti.",
@@ -15,6 +17,7 @@ const mac = {
 
 const windows: typeof mac = {
   looks: "per Windows",
+  open: "Apri con l'app predefinita",
   reveal: "Mostra in Esplora file",
   permission: "La prima volta può volerci qualche secondo.",
   keys: (key) => `Ctrl+${key}`,

@@ -35,6 +35,8 @@ interface Answer {
   readonly takes?: string;
   /** The ones that it has besides `--json`, and whether each one has a value. */
   readonly flags?: Readonly<Record<string, boolean>>;
+  /** It has no `--json`: what it prints is text and nothing else. */
+  readonly plain?: true;
   readonly run: (asked: Asked) => string;
 }
 
@@ -100,6 +102,7 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   text: {
     says: "Print the raw text of a payslip's PDF",
     takes: "[<month>]",
+    plain: true,
     run: ({ words }) =>
       withMonth(words[0], (slip) => documents.find(({ path }) => path === slip.path)?.text ?? ""),
   },
@@ -158,12 +161,15 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   export: {
     says: "Print every line of every payslip as CSV, for a spreadsheet",
     takes: "[<year>]",
-    flags: { summary: false, english: false },
+    flags: { summary: false, english: false, out: true },
+    plain: true,
     run: ({ flags, words }) =>
       withYear(words[0], (wanted) => {
         const those = payslips.filter(({ year }) => wanted === undefined || year === wanted);
-        return those.length === 0
-          ? refused(`No payslips for ${wanted}`)
+        if (those.length === 0) return refused(`No payslips for ${wanted}`);
+        // There is nowhere to write a file from a page.
+        return flags.has("out")
+          ? refused("--out scrive un file: funziona solo con l'app installata.")
           : csv(flags.has("summary") ? payslipRows(those) : lineRows(those), flags.has("english"));
       }),
   },
@@ -181,12 +187,18 @@ const ELSEWHERE = [
   "mcp",
 ];
 
-const usage = (name: string, { flags = {}, says, takes = "" }: Answer) =>
-  [
-    `DESCRIPTION\n  ${says}`,
-    `USAGE\n  quadra ${name} [flags] ${takes}`.trimEnd(),
-    `FLAGS\n${[...Object.keys(flags), "json"].map((flag) => `  --${flag}`).join("\n")}`,
+/** Every flag of a command, and whether each one has a value. */
+const flagsOf = ({ flags = {}, plain }: Answer): Readonly<Record<string, boolean>> =>
+  plain === true ? flags : { ...flags, json: false };
+
+const usage = (name: string, answer: Answer) => {
+  const flags = Object.keys(flagsOf(answer));
+  return [
+    `DESCRIPTION\n  ${answer.says}`,
+    `USAGE\n  quadra ${name} [flags] ${answer.takes ?? ""}`.trimEnd(),
+    ...(flags.length > 0 ? [`FLAGS\n${flags.map((flag) => `  --${flag}`).join("\n")}`] : []),
   ].join("\n\n");
+};
 const HELP = [
   "DESCRIPTION\n  Read your payslips and drive the Quadra app",
   "USAGE\n  quadra <subcommand> [flags]",
@@ -221,7 +233,7 @@ const quadra = (rest: ReadonlyArray<string>, version: string) => {
   const answer = Object.hasOwn(ANSWERS, known) ? ANSWERS[known] : undefined;
   if (answer === undefined) return `${HELP}\n\nERROR\n  Unknown subcommand "${name}" for "quadra"`;
   if (after.includes("--help") || after.includes("-h")) return usage(known, answer);
-  const { unknown, ...rests } = asked(after, { json: false, ...answer.flags });
+  const { unknown, ...rests } = asked(after, flagsOf(answer));
   return unknown === undefined
     ? answer.run(rests)
     : `${usage(known, answer)}\n\nERROR\n  Unrecognized flag: ${unknown} in command quadra ${known}`;

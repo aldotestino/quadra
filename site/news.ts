@@ -5,6 +5,28 @@ import type { Notes } from "./page/Release.ts";
 // A version that isn't here yet is on the page with the first words of its changelog.
 
 export const NEWS: Readonly<Record<string, Notes>> = {
+  "1.4.0": {
+    date: "30 dicembre 2026",
+    title: "Buste Paga diventa Quadra, ed è open source",
+    added: [
+      [
+        "Quadra",
+        "Il nuovo nome, da “i conti quadrano”, con una nuova icona. Buste paga, impostazioni e plugin restano dove sono.",
+      ],
+      [
+        "Open source",
+        "Il codice è pubblico, con licenza AGPL 3.0: chiunque può leggerlo, cambiarlo e contribuire.",
+      ],
+      [
+        "Il comando",
+        "Nel Terminale ora è “quadra”. Quello di prima funziona ancora, e così gli assistenti AI e Raycast già collegati.",
+      ],
+    ],
+    fixed: [
+      "L’app prende il nuovo nome da sola: su Mac la prima volta che si apre dopo l’aggiornamento, su Windows mentre si installa.",
+      "L’app ha dentro le licenze delle librerie con cui è fatta.",
+    ],
+  },
   "1.3.0": {
     date: "29 dicembre 2026",
     title: "Anche su Windows, e con la Certificazione Unica",
