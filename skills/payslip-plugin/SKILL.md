@@ -1,13 +1,13 @@
 ---
 name: payslip-plugin
-description: Builds a plugin that teaches the Buste Paga Mac app to read an employer's or payroll provider's payslips. Use when the app refuses a payslip ("non è una busta paga che l'app sa leggere senza un plugin"), or an installed plugin stops reading one.
+description: Builds a plugin that teaches the Quadra app to read an employer's or payroll provider's payslips. Use when the app refuses a payslip ("non è una busta paga che l'app sa leggere senza un plugin"), or an installed plugin stops reading one.
 ---
 
 # Payslip plugin
 
 A plugin is one JavaScript file that turns a PDF's words and their positions into a payslip. Everything else in the app (charts, comparisons, forecast) works from what it returns, so a figure that is wrong here is wrong everywhere.
 
-The person needs the Buste Paga app. Its command is `buste-paga`, or `"/Applications/Buste Paga.app/Contents/MacOS/buste-paga"` when that isn't on the `PATH`. If `buste-paga plugin --help` fails, the app has to be updated first.
+The person needs the Quadra app. It was called Buste Paga up to version 1.3.0, with a `buste-paga` command. Its command is `quadra`, or `"/Applications/Quadra.app/Contents/Helpers/quadra"` when that isn't on the `PATH`. If `quadra plugin --help` fails, the app has to be updated first.
 
 ## Steps
 
@@ -15,7 +15,7 @@ The person needs the Buste Paga app. Its command is `buste-paga`, or `"/Applicat
 
 Tell the person that you'll read their payslips, so what is in them reaches your provider, and ask where the PDFs are. Ask for every one they have in this layout: the unusual months are the ones that break a plugin. The first and last of a job, December, one with a 13th or 14th salary, one with a tax settlement or a 730.
 
-The app's repository may already have a plugin for it, in [`plugins`](https://github.com/aldotestino/buste-paga/tree/main/plugins): try those first, with `buste-paga plugin test`. If you aren't in that repository, download them:
+The app's repository may already have a plugin for it, in [`plugins`](https://github.com/aldotestino/buste-paga/tree/main/plugins): try those first, with `quadra plugin test`. If you aren't in that repository, download them:
 
 ```bash
 for name in tim sap; do
@@ -28,7 +28,7 @@ Done when you have the paths and the person's go-ahead, and know the country. On
 ### 2. Learn the layout
 
 ```bash
-buste-paga plugin rows payslip.pdf
+quadra plugin rows payslip.pdf
 ```
 
 prints every row as `p<page> y<height>`, then `[x0–x1] text` for each token. Look at the PDF itself too, if you can. Compare at least two months, to tell what is fixed from what changes.
@@ -44,9 +44,9 @@ Keep the person out of it: no names, tax numbers or amounts of theirs, so that a
 ### 4. Try it until it's right
 
 ```bash
-buste-paga plugin test layout.js payslip1.pdf payslip2.pdf   # a table, then what is wrong
-buste-paga plugin test layout.js payslip1.pdf --json         # every line
-buste-paga plugin test layout.js                             # the person's whole folder
+quadra plugin test layout.js payslip1.pdf payslip2.pdf   # a table, then what is wrong
+quadra plugin test layout.js payslip1.pdf --json         # every line
+quadra plugin test layout.js                             # the person's whole folder
 ```
 
 The first two are for this layout's PDFs. The last one shows whether the plugin takes payslips that aren't its own.
@@ -73,12 +73,12 @@ Done when the person has confirmed them, or you return `null` for the ones that 
 ### 6. Install it
 
 ```bash
-buste-paga plugin add layout.js payslip1.pdf payslip2.pdf    # tries it on these, then installs it
-buste-paga add payslip1.pdf payslip2.pdf                     # copies the payslips into the app
-buste-paga list
+quadra plugin add layout.js payslip1.pdf payslip2.pdf    # tries it on these, then installs it
+quadra add payslip1.pdf payslip2.pdf                     # copies the payslips into the app
+quadra list
 ```
 
-An open window updates by itself. Done when `buste-paga list` has every month and no `⚠︎` about them. Tell the person where the plugin is, and that the app's settings can turn it off or remove it.
+An open window updates by itself. Done when `quadra list` has every month and no `⚠︎` about them. Tell the person where the plugin is, and that the app's settings can turn it off or remove it.
 
 ## The format
 

@@ -123,7 +123,7 @@ const tools = Toolkit.make(
   }),
   Tool.make("show_in_app", {
     description:
-      "Brings the Buste Paga window forward, opening the app if needed, and shows the overview, the forecast of the next 12 months, every line of the payslips, the recap of a month's year, a month in brief, why its net changed, its PDF, or the settings.",
+      "Brings the Quadra window forward, opening the app if needed, and shows the overview, the forecast of the next 12 months, every line of the payslips, the recap of a month's year, a month in brief, why its net changed, its PDF, or the settings.",
     parameters: Schema.Struct({
       view: Schema.optionalKey(View),
       month: Schema.optionalKey(Month),
@@ -135,7 +135,7 @@ const tools = Toolkit.make(
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false),
   Tool.make("get_app_status", {
-    description: "Returns what the open Buste Paga window shows. Fails when the app is closed.",
+    description: "Returns what the open Quadra window shows. Fails when the app is closed.",
     success: Status,
     failure: Failure,
   }).annotateMerge(reads),
@@ -202,10 +202,10 @@ const handlers = tools.toLayer(
 /** The MCP server, over stdin and stdout. */
 export const layer = (version: string) =>
   McpServer.layerStdio({
-    name: "buste-paga",
+    name: "quadra",
     version,
     instructions:
-      "Reads the Italian and Spanish payslips on this computer, and Italy's yearly certificates (Certificazione Unica), and drives the Buste Paga app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
+      "Reads the Italian and Spanish payslips on this computer, and Italy's yearly certificates (Certificazione Unica), and drives the Quadra app. Only sync_from_deel uses the network. Labels and explanations are in Italian.",
     protocols: [
       McpProtocol.v2025_11_25,
       McpProtocol.v2025_06_18,

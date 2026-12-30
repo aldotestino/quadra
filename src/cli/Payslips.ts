@@ -37,7 +37,7 @@ const NO_FILES: Extraction = { documents: [], unreadable: [] };
 export type Replace = boolean | ReadonlyArray<string>;
 
 /** Everything the command line and the MCP server can do. */
-export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Payslips", {
+export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips", {
   make: Effect.gen(function* () {
     const native = yield* Native;
     const fs = yield* FileSystem.FileSystem;
@@ -212,7 +212,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
 
     /** Downloads what is new or different on Deel and adds it. */
     const sync = Effect.fn("Payslips.sync")(function* (replace: Replace) {
-      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
+      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "quadra-" });
       const fetched = yield* native.fetchDeel(path.join(temporary, "deel"), false);
       const { certificates, ignored, payslips } = yield* library;
       const found = summary(fetched, plan(payslips, fetched, ignored, certificates));
@@ -227,7 +227,7 @@ export class Payslips extends Context.Service<Payslips>()("buste-paga/cli/Paysli
       const { account, error } = yield* native.deel;
       if (account === null && error === null) return yield* native.notify([SIGNED_OUT]);
 
-      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-" });
+      const temporary = yield* fs.makeTempDirectoryScoped({ prefix: "quadra-" });
       // A Mac that has just woken up may not be online yet.
       const fetched = yield* native
         .fetchDeel(path.join(temporary, "deel"), true)

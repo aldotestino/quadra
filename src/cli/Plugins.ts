@@ -113,7 +113,7 @@ export const rows = (document: Document) =>
     .join("\n");
 
 /** Tries and installs the readers that people add. */
-export class Plugins extends Context.Service<Plugins>()("buste-paga/cli/Plugins", {
+export class Plugins extends Context.Service<Plugins>()("quadra/cli/Plugins", {
   make: Effect.gen(function* () {
     const native = yield* Native;
     const fs = yield* FileSystem.FileSystem;

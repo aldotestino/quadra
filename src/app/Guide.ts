@@ -4,11 +4,14 @@ import { button, card, copyable, type H, heading, icon, space } from "./Widgets.
 
 // How to use the payslips outside the window.
 
-const HELP = "buste-paga --help";
+/** The command's name in the terminal. An app that couldn't take its new name has the link of
+ * before: see `native/src/renamed.rs`. */
+export const commandName = ({ system }: Model) =>
+  system.command.includes("/Buste Paga.app/") ? "buste-paga" : "quadra";
 /** For assistants the app can't connect by itself. They get the command's full
  * path, because apps don't search `~/.local/bin`. */
 const configuration = (command: string) =>
-  JSON.stringify({ mcpServers: { "buste-paga": { command, args: ["mcp"] } } }, null, 2);
+  JSON.stringify({ mcpServers: { quadra: { command, args: ["mcp"] } } }, null, 2);
 
 const NAMES: Record<AgentId, string> = {
   claude: "Claude Code",
@@ -64,14 +67,16 @@ export const assistants = (h: H, theme: Theme, model: Model) => {
     );
 };
 
-export const terminal = (h: H, theme: Theme, model: Model) =>
-  card(h)
+export const terminal = (h: H, theme: Theme, model: Model) => {
+  const help = `${commandName(model)} --help`;
+  return card(h)
     .key("terminal")
     .children(
       h.row
         .style({ justify_between: true, gap: 16 })
         .children(
           heading(h, theme, "Riga di comando", "Le stesse informazioni, anche dal Terminale."),
-          copyable(h, theme, HELP, model.copied === HELP).style({ flex_none: true }),
+          copyable(h, theme, help, model.copied === help).style({ flex_none: true }),
         ),
     );
+};

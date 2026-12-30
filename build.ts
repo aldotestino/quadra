@@ -27,13 +27,13 @@ const assets = Effect.gen(function* () {
 });
 
 const app = defineApp({
-  name: "Buste Paga",
+  name: "Quadra",
   id: "ai.aldotestino.buste-paga",
   version,
   entry: "src/app/main.ts",
   icon: "assets/icon.png",
   assets: () => Effect.runPromise(Effect.provide(assets, BunServices.layer)),
-  host: `native/target/release/buste-paga-host${process.platform === "win32" ? ".exe" : ""}`,
+  host: `native/target/release/quadra-host${process.platform === "win32" ? ".exe" : ""}`,
   desktop: { window: { width: 1240, height: 860 } },
 });
 

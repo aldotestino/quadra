@@ -25,21 +25,21 @@ use crate::update;
 
 /// Something the app does by itself. `src/app/Menu.ts` knows the names.
 #[derive(Clone, PartialEq, Debug, Action)]
-#[action(namespace = buste_paga, no_json)]
+#[action(namespace = quadra, no_json)]
 struct Choose(&'static str);
 
 /// Opens a page in the browser.
 #[cfg(target_os = "macos")]
 #[derive(Clone, PartialEq, Debug, Action)]
-#[action(namespace = buste_paga, no_json)]
+#[action(namespace = quadra, no_json)]
 struct Browse(&'static str);
 
-actions!(buste_paga, [Close]);
+actions!(quadra, [Close]);
 #[cfg(target_os = "macos")]
-actions!(buste_paga, [About, Hide, HideOthers, ShowAll, Minimize, Zoom]);
+actions!(quadra, [About, Hide, HideOthers, ShowAll, Minimize, Zoom]);
 
 #[cfg(target_os = "macos")]
-const NAME: &str = "Buste Paga";
+const NAME: &str = "Quadra";
 
 /// The first shortcut of an item is the one its menu shows.
 const SHORTCUTS: [(&str, &str); 16] = [

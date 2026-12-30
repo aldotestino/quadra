@@ -281,7 +281,7 @@ export const fundYear = (value: FundYear) =>
 /** Each certificate with what it says beside what its payslips add up to. */
 export const certificates = (found: ReadonlyArray<Checked>) =>
   found.length === 0
-    ? "Nessuna Certificazione Unica nella cartella per quest'anno, o per nessuno. Aggiungila con `buste-paga add`."
+    ? "Nessuna Certificazione Unica nella cartella per quest'anno, o per nessuno. Aggiungila con `quadra add`."
     : found
         .map((one) =>
           [

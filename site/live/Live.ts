@@ -158,8 +158,8 @@ const nativeSide = (options: Options, host: () => LiveHost) => {
           name: options.system,
           command:
             options.system === "mac"
-              ? "/Applications/Buste Paga.app/Contents/MacOS/buste-paga"
-              : "C:\\Users\\Giulia\\AppData\\Local\\Buste Paga\\buste-paga.exe",
+              ? "/Applications/Quadra.app/Contents/Helpers/quadra"
+              : "C:\\Users\\Giulia\\AppData\\Local\\Programs\\Quadra\\bin\\quadra.exe",
         },
       });
       appearance();

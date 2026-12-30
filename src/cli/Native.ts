@@ -34,22 +34,31 @@ const unexpected = (error: { readonly message: string }) =>
   new NativeError({ message: error.message });
 
 /** The app's native binary: the PDF reader, the payslip folder and the open window. */
-export class Native extends Context.Service<Native>()("buste-paga/cli/Native", {
+export class Native extends Context.Service<Native>()("quadra/cli/Native", {
   make: Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-    // Installed, this command sits beside the app's binary. A link to it may
-    // sit anywhere, so follow it first.
+    // Installed, this command is inside the app. A link to it may sit anywhere, so follow it
+    // first.
     const here = path.dirname(yield* fs.realPath(process.execPath));
-    const installed = path.join(here, program("Buste Paga"));
+    // The app is a folder away, because its name and this command's are the same to macOS and
+    // Windows. `buste-paga.exe`, which assistants connected before the new name run, is beside it.
+    const installed = !WINDOWS
+      ? path.join(here, "../MacOS/Quadra")
+      : path.basename(here).toLowerCase() === "bin"
+        ? path.join(here, "../Quadra.exe")
+        : path.join(here, "Quadra.exe");
     const built = path.join(
       import.meta.dirname,
       "../../native/target/release",
-      program("buste-paga-host"),
+      program("quadra-host"),
     );
-    const configured = yield* Config.String("BUSTE_PAGA_HOST").pipe(Config.option);
+    const configured = yield* Config.String("QUADRA_HOST").pipe(
+      Config.orElse(() => Config.String("BUSTE_PAGA_HOST")),
+      Config.option,
+    );
     const host = Option.getOrElse(configured, () => built);
     const binary = (yield* fs.exists(installed)) ? installed : host;
 

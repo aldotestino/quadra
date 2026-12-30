@@ -304,7 +304,7 @@ pub fn status() -> Value {
 
 /// Where the window keeps downloads until they are copied into the folder.
 pub fn downloads() -> PathBuf {
-    std::env::temp_dir().join("buste-paga-deel")
+    std::env::temp_dir().join("quadra-deel")
 }
 
 static SEEN: Mutex<()> = Mutex::new(());

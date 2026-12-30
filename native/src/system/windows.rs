@@ -36,7 +36,7 @@ fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
-/// Where the app keeps its files.
+/// Where the app keeps its files: in a folder with its first name, so that an update finds them.
 pub fn data() -> PathBuf {
     let local = std::env::var_os("LOCALAPPDATA").map_or_else(|| home().join(r"AppData\Local"), PathBuf::from);
     local.join("Buste Paga")
@@ -61,6 +61,12 @@ pub fn documents() -> PathBuf {
 /// The file name of one of the app's own programs.
 pub fn program(name: &str) -> String {
     format!("{name}.exe")
+}
+
+/// The `quadra` command, given the app's own program. They can't be in the same folder,
+/// where Windows takes `Quadra.exe` and `quadra.exe` for one file.
+pub fn command(program: &Path) -> PathBuf {
+    program.with_file_name("bin").join("quadra.exe")
 }
 
 /// The file names that a command can have. npm also makes one without an extension, which

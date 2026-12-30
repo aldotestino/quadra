@@ -2,7 +2,7 @@ import { type DeelStatus, INSTALL, LOGIN, NODE, nodeWorks, TOKEN } from "../doma
 import { ago } from "../domain/Format.ts";
 import { Message, type Model, type ThemeChoice } from "./Model.ts";
 import { deelReady } from "./State.ts";
-import { assistants, terminal } from "./Guide.ts";
+import { assistants, commandName, terminal } from "./Guide.ts";
 import { hasMenuBar, signsInWithBrowser, words } from "./System.ts";
 import type { Theme } from "./Theme.ts";
 import {
@@ -158,8 +158,8 @@ const setup = (h: H, theme: Theme, model: Model, status: DeelStatus) => {
       .style({ ...small, text_color: theme.muted })
       .children(
         browser
-          ? "Con questo comando l'accesso è in sola lettura e resta nel Portachiavi del Mac: Buste Paga non lo vede."
-          : "Il token resta nel tuo account di Windows, dove i tuoi programmi possono leggerlo. Buste Paga lo lascia alla CLI di Deel.",
+          ? "Con questo comando l'accesso è in sola lettura e resta nel Portachiavi del Mac: Quadra non lo vede."
+          : "Il token resta nel tuo account di Windows, dove i tuoi programmi possono leggerlo. Quadra lo lascia alla CLI di Deel.",
       ),
   );
 };
@@ -307,7 +307,7 @@ const plugins = (h: H, theme: Theme, model: Model) => {
         theme,
         "Plugin",
         installed.length === 0
-          ? "Leggono le buste paga che l'app non conosce. Non ne hai: si aggiungono dal Terminale, con buste-paga plugin add."
+          ? `Leggono le buste paga che l'app non conosce. Non ne hai: si aggiungono dal Terminale, con ${commandName(model)} plugin add.`
           : "Leggono le buste paga che l'app non conosce. Se ne disattivi uno, l'app fa senza finché non lo riattivi.",
       ),
       ...installed.map(({ file, on }) =>

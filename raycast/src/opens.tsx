@@ -5,7 +5,7 @@ import { show } from "./cli.ts";
 /** What a figure of a widget does: it opens its page in the app. */
 export const opens = (view: View, month?: string) => (
   <ActionPanel>
-    <Action title="Apri in Buste Paga" icon={Icon.AppWindow} onAction={() => show(view, month)} />
+    <Action title="Apri in Quadra" icon={Icon.AppWindow} onAction={() => show(view, month)} />
     <Action
       title="Cerca buste paga"
       icon={Icon.MagnifyingGlass}

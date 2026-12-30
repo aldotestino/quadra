@@ -73,7 +73,7 @@ export default function Certificates() {
                     <ActionPanel>
                       {one.month !== null && (
                         <Action
-                          title={`Apri il ${one.year} in Buste Paga`}
+                          title={`Apri il ${one.year} in Quadra`}
                           icon={Icon.AppWindow}
                           onAction={() => show("year", one.month ?? undefined)}
                         />

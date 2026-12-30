@@ -101,7 +101,7 @@ const Changes = ({ month }: { readonly month: string }) => {
       actions={
         <ActionPanel>
           <Action
-            title="Apri in Buste Paga"
+            title="Apri in Quadra"
             icon={Icon.AppWindow}
             onAction={() => show("changes", month)}
           />
@@ -114,7 +114,7 @@ const Changes = ({ month }: { readonly month: string }) => {
 const Actions = ({ first, slip }: { readonly first: boolean; readonly slip: Summary }) => (
   <ActionPanel>
     <Action
-      title="Apri in Buste Paga"
+      title="Apri in Quadra"
       icon={Icon.AppWindow}
       onAction={() => show("summary", slip.month)}
     />

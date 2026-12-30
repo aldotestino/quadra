@@ -8,7 +8,7 @@ cat <<'NOTES'
 
 ### Install
 
-**Mac**, with Apple silicon. Open the `.dmg` and drag Buste Paga to Applications.
+**Mac**, with Apple silicon. Open the `.dmg` and drag Quadra to Applications.
 
 Apple hasn't checked this app, so macOS stops it the first time. Open it once,
 then choose **Open Anyway** in System Settings → Privacy & Security.

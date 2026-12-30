@@ -74,7 +74,7 @@ pub fn ask() -> Result<(), String> {
     if reply.recv().unwrap_or(false) {
         Ok(())
     } else {
-        Err("macOS blocca le notifiche di Buste Paga. Consentile in Impostazioni di Sistema → Notifiche.".into())
+        Err("macOS blocca le notifiche di Quadra. Consentile in Impostazioni di Sistema → Notifiche.".into())
     }
 }
 

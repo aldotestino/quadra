@@ -69,10 +69,10 @@ pub fn open_news(about: Value) {
     emit("news", about);
 }
 
-/// `BUSTE_PAGA_DIR`, else the folder chosen in the settings, else
+/// `QUADRA_DIR`, else the folder chosen in the settings, else
 /// `~/Documents/payslips`. The command line reads the same settings.
 pub fn folder() -> PathBuf {
-    std::env::var_os("BUSTE_PAGA_DIR")
+    system::variable("DIR")
         .map(PathBuf::from)
         .or_else(|| Settings::load().folder)
         .unwrap_or_else(|| system::documents().join("payslips"))
@@ -276,8 +276,8 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             .detach();
         }
         Some("choose-folder") => {
-            if std::env::var_os("BUSTE_PAGA_DIR").is_some() {
-                return done(Err("la cartella è decisa da BUSTE_PAGA_DIR".into()));
+            if system::variable("DIR").is_some() {
+                return done(Err("la cartella è decisa da QUADRA_DIR".into()));
             }
             let chosen = cx.prompt_for_paths(PathPromptOptions {
                 files: false,
@@ -478,7 +478,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         tick();
         // So that the window, its shortcut and its notifications are one app to Windows.
         #[cfg(windows)]
-        cx.set_app_identity(news::ID, "Buste Paga");
+        cx.set_app_identity(news::ID, "Quadra");
         #[cfg(windows)]
         system::fit_on_screen(window);
         #[cfg(target_os = "macos")]

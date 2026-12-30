@@ -1,6 +1,7 @@
 import { closeMainWindow, getPreferenceValues } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { promisify } from "node:util";
 import type { Listed } from "../../src/cli/Output.ts";
 import type { View } from "../../src/domain/Control.ts";
@@ -8,28 +9,32 @@ import type { View } from "../../src/domain/Control.ts";
 // Everything comes from the app's own command. Only types, and files without other imports,
 // are taken from the app's code.
 
-const DEFAULT = "/Applications/Buste Paga.app/Contents/MacOS/buste-paga";
+const DEFAULT = "/Applications/Quadra.app/Contents/Helpers/quadra";
+/** Where it is in an app that was installed as Buste Paga, updated or not. */
+const BEFORE = "/Applications/Buste Paga.app/Contents/MacOS/buste-paga";
 const execute = promisify(execFile);
 
-const OUTDATED = "Questa versione di Buste Paga è troppo vecchia per l'estensione. Aggiorna l'app.";
+const OUTDATED = "Questa versione di Quadra è troppo vecchia per l'estensione. Aggiorna l'app.";
 
 /** What to tell the person when the command fails. */
 const reason = (error: unknown) => {
   const { code, stderr = "" } = error as { code?: unknown; stderr?: string };
   if (code === "ENOENT") {
-    return "Non trovo l'app Buste Paga. Installala, o scrivi dov'è il comando nelle preferenze dell'estensione.";
+    return "Non trovo l'app Quadra. Installala, o scrivi dov'è il comando nelle preferenze dell'estensione.";
   }
   if (/Unknown subcommand|Unrecognized flag/.test(stderr)) {
     return OUTDATED;
   }
-  const said = stderr.split("\n").findLast((line) => line.startsWith("buste-paga: "));
-  return said?.replace("buste-paga: ", "") ?? "Il comando buste-paga non ha risposto.";
+  const said = stderr.split("\n").findLast((line) => /^(quadra|buste-paga): /.test(line));
+  return said?.replace(/^[a-z-]+: /, "") ?? "Il comando quadra non ha risposto.";
 };
 
 const run = async (...words: ReadonlyArray<string>) => {
-  const { command } = getPreferenceValues<{ command?: string }>();
+  const chosen = getPreferenceValues<{ command?: string }>().command?.trim() || DEFAULT;
+  const command =
+    chosen === DEFAULT && !existsSync(DEFAULT) && existsSync(BEFORE) ? BEFORE : chosen;
   try {
-    const { stdout } = await execute(command?.trim() || DEFAULT, [...words], {
+    const { stdout } = await execute(command, [...words], {
       maxBuffer: 64 * 1024 * 1024,
     });
     return stdout;
@@ -57,6 +62,6 @@ export const show = async (view: View, month?: string) => {
     await run("open", ...(month === undefined ? [] : [month]), "--view", view);
     await closeMainWindow();
   } catch (error) {
-    await showFailureToast(error, { title: "Non riesco ad aprire Buste Paga" });
+    await showFailureToast(error, { title: "Non riesco ad aprire Quadra" });
   }
 };

@@ -78,7 +78,7 @@ pub fn ask() -> Result<(), String> {
     match notifier().and_then(|notifier| notifier.Setting().ok()) {
         None | Some(NotificationSetting::Enabled) => Ok(()),
         Some(_) => {
-            Err("Windows blocca le notifiche di Buste Paga. Consentile in Impostazioni → Sistema → Notifiche.".into())
+            Err("Windows blocca le notifiche di Quadra. Consentile in Impostazioni → Sistema → Notifiche.".into())
         }
     }
 }

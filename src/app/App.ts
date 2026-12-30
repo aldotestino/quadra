@@ -88,8 +88,8 @@ const banners = (h: H, theme: Theme, model: Model) => {
               found === null
                 ? "Cerco aggiornamenti…"
                 : busy === "installing"
-                  ? `Scarico Buste Paga ${found.version}. Quando è pronta, l'app si riavvia.`
-                  : `È disponibile Buste Paga ${found.version}.`,
+                  ? `Scarico Quadra ${found.version}. Quando è pronta, l'app si riavvia.`
+                  : `È disponibile Quadra ${found.version}.`,
             ),
           found !== null &&
             busy === null &&
@@ -299,7 +299,7 @@ const window = (h: H, model: Model) => {
 };
 
 export const App = Gpui.component({
-  name: "BustePaga",
+  name: "Quadra",
   model: Model,
   message: Message,
   // The native side sends the folder again after a reload.

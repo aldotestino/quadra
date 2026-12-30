@@ -873,32 +873,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
-name = "buste-paga-host"
-version = "0.0.0"
-dependencies = [
- "block2 0.6.2",
- "effect-gpui-host",
- "embed-resource",
- "gpui-kit",
- "image",
- "libloading",
- "notify",
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "objc2-pdf-kit",
- "objc2-user-notifications",
- "raw-window-handle",
- "rquickjs",
- "serde_json",
- "smallvec",
- "uds_windows",
- "windows 0.62.2",
-]
-
-[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5853,6 +5827,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "quadra-host"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "effect-gpui-host",
+ "embed-resource",
+ "gpui-kit",
+ "image",
+ "libloading",
+ "notify",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "objc2-pdf-kit",
+ "objc2-user-notifications",
+ "raw-window-handle",
+ "rquickjs",
+ "serde_json",
+ "smallvec",
+ "uds_windows",
+ "windows 0.62.2",
 ]
 
 [[package]]

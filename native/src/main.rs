@@ -1,5 +1,5 @@
-//! Buste Paga's native side: the effect-gpui host with a payslip folder, a
-//! PDF page and a title bar added to it, plus the commands the `buste-paga` CLI runs.
+//! Quadra's native side: the effect-gpui host with a payslip folder, a
+//! PDF page and a title bar added to it, plus the commands the `quadra` CLI runs.
 
 // No console opens with the window. A build for development keeps it, for its messages.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -20,6 +20,8 @@ mod menu;
 mod news;
 mod pdf;
 mod plugins;
+#[cfg(target_os = "macos")]
+mod renamed;
 mod ribbons;
 mod scroller;
 mod select;
@@ -203,6 +205,10 @@ fn main() {
             command(&arguments[1..])
         }
         None => {
+            #[cfg(target_os = "macos")]
+            if renamed::reopens() {
+                return;
+            }
             // Before the app starts, or it would miss the click that opened it.
             #[cfg(target_os = "macos")]
             news::listen();
@@ -230,7 +236,7 @@ fn main() {
         }
     };
     if let Err(error) = result {
-        eprintln!("buste-paga-host: {error}");
+        eprintln!("quadra-host: {error}");
         std::process::exit(1);
     }
 }

@@ -31,7 +31,7 @@ export const INSTALL = "npm install -g @deel-org/cli";
 export const LOGIN = "deel auth login --read-only";
 /** How to sign in on Windows, where Deel's command can't do it with the browser yet. */
 export const TOKEN =
-  "Su Windows la CLI di Deel non può ancora accedere dal browser. Crea su Deel un token personale in sola lettura e salvalo nella variabile DEEL_TOKEN del tuo account: cerca «variabili di ambiente» nel menu Start. Poi chiudi e riapri Buste Paga.";
+  "Su Windows la CLI di Deel non può ancora accedere dal browser. Crea su Deel un token personale in sola lettura e salvalo nella variabile DEEL_TOKEN del tuo account: cerca «variabili di ambiente» nel menu Start. Poi chiudi e riapri Quadra.";
 
 /** Whether Node.js is recent enough for Deel's command. */
 export const nodeWorks = (version: string | null) => {

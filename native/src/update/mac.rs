@@ -27,9 +27,10 @@ pub fn installed() -> Result<PathBuf, String> {
     }
     // macOS runs a downloaded app from a read-only copy until it's moved.
     if path.starts_with("/Volumes") || path.components().any(|part| part.as_os_str() == "AppTranslocation") {
-        return Err("Sposta Buste Paga nella cartella Applicazioni, poi riprova.".into());
+        return Err("Sposta Quadra nella cartella Applicazioni, poi riprova.".into());
     }
-    Ok(path)
+    // Opened from a link, as the one that `renamed.rs` leaves, what is replaced is the app.
+    Ok(path.canonicalize().unwrap_or(path))
 }
 
 fn url(path: &Path) -> Retained<NSURL> {
@@ -38,8 +39,8 @@ fn url(path: &Path) -> Retained<NSURL> {
 
 /// Copies the app out of its disk image into `to`, and makes sure it's whole.
 fn unpack(image: &Path, version: &str, to: &Path) -> Result<PathBuf, String> {
-    let (volume, app) = (to.join("volume"), to.join("Buste Paga.app"));
-    let (from, mount) = (volume.join("Buste Paga.app"), volume.to_string_lossy());
+    let (volume, app) = (to.join("volume"), to.join("Quadra.app"));
+    let (from, mount) = (volume.join("Quadra.app"), volume.to_string_lossy());
     tool("/usr/bin/hdiutil", &["attach", "-nobrowse", "-readonly", "-mountpoint", &mount, &image.to_string_lossy()])?;
     let copied = tool("/usr/bin/ditto", &[&from.to_string_lossy(), &app.to_string_lossy()]);
     // Left mounted, it would only be in the way until the Mac restarts.

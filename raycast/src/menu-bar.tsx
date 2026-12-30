@@ -16,7 +16,7 @@ export default function MenuBar() {
     <MenuBarExtra
       icon={Icon.Receipt}
       isLoading={useLoading("menu-bar", eye, isLoading, data !== undefined)}
-      tooltip="Buste Paga"
+      tooltip="Quadra"
     >
       {error && <MenuBarExtra.Item title={error.message} />}
       {data && !latest && <MenuBarExtra.Item title="Nessuna busta paga" />}
@@ -62,7 +62,7 @@ export default function MenuBar() {
         <MenuBarExtra.Item title="Sincronizza con Deel" onAction={launch("sync")} />
       </MenuBarExtra.Section>
       <MenuBarExtra.Section>
-        <MenuBarExtra.Item title="Apri Buste Paga" onAction={() => show("overview")} />
+        <MenuBarExtra.Item title="Apri Quadra" onAction={() => show("overview")} />
       </MenuBarExtra.Section>
     </MenuBarExtra>
   );

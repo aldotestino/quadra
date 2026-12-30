@@ -17,7 +17,7 @@ import { Payslip } from "../../src/domain/Payslip.ts";
 import { documentOf } from "../paper.ts";
 import { DEMO } from "../payslips.ts";
 
-// The `buste-paga` command, for the page's terminal. `src/cli/main.ts` needs Bun and the
+// The `quadra` command, for the page's terminal. `src/cli/main.ts` needs Bun and the
 // native side, so what is written again here is only which function answers each command.
 // Those are the same, and so is what prints them. The payslips are the made-up ones.
 
@@ -38,7 +38,7 @@ interface Answer {
   readonly run: (asked: Asked) => string;
 }
 
-const refused = (text: string) => `buste-paga: ${text}`;
+const refused = (text: string) => `quadra: ${text}`;
 
 const print = <A, I>(
   { flags }: Asked,
@@ -184,12 +184,12 @@ const ELSEWHERE = [
 const usage = (name: string, { flags = {}, says, takes = "" }: Answer) =>
   [
     `DESCRIPTION\n  ${says}`,
-    `USAGE\n  buste-paga ${name} [flags] ${takes}`.trimEnd(),
+    `USAGE\n  quadra ${name} [flags] ${takes}`.trimEnd(),
     `FLAGS\n${[...Object.keys(flags), "json"].map((flag) => `  --${flag}`).join("\n")}`,
   ].join("\n\n");
 const HELP = [
-  "DESCRIPTION\n  Read your payslips and drive the Buste Paga app",
-  "USAGE\n  buste-paga <subcommand> [flags]",
+  "DESCRIPTION\n  Read your payslips and drive the Quadra app",
+  "USAGE\n  quadra <subcommand> [flags]",
   `SUBCOMMANDS\n${Object.entries(ANSWERS)
     .map(([name, { says }]) => `  ${name.padEnd(10)}${says}`)
     .join("\n")}`,
@@ -212,20 +212,19 @@ const asked = (rest: ReadonlyArray<string>, takes: Readonly<Record<string, boole
   return { words, flags, unknown };
 };
 
-const bustePaga = (rest: ReadonlyArray<string>, version: string) => {
+const quadra = (rest: ReadonlyArray<string>, version: string) => {
   const [name = "--help", ...after] = rest;
-  if (name === "--version" || name === "-v") return `buste-paga v${version}`;
+  if (name === "--version" || name === "-v") return `quadra v${version}`;
   if (name === "--help" || name === "-h") return HELP;
   if (ELSEWHERE.includes(name)) return refused(`${name} funziona solo con l'app installata.`);
   const known = name === "fonte" ? "fund" : name;
   const answer = Object.hasOwn(ANSWERS, known) ? ANSWERS[known] : undefined;
-  if (answer === undefined)
-    return `${HELP}\n\nERROR\n  Unknown subcommand "${name}" for "buste-paga"`;
+  if (answer === undefined) return `${HELP}\n\nERROR\n  Unknown subcommand "${name}" for "quadra"`;
   if (after.includes("--help") || after.includes("-h")) return usage(known, answer);
   const { unknown, ...rests } = asked(after, { json: false, ...answer.flags });
   return unknown === undefined
     ? answer.run(rests)
-    : `${usage(known, answer)}\n\nERROR\n  Unrecognized flag: ${unknown} in command buste-paga ${known}`;
+    : `${usage(known, answer)}\n\nERROR\n  Unrecognized flag: ${unknown} in command quadra ${known}`;
 };
 
 /** Its words. Quotes keep some together, as in a shell. */
@@ -243,15 +242,15 @@ export const answer = (line: string, version: string): string => {
   switch (name) {
     case "":
       return "";
-    case "buste-paga":
-      return bustePaga(rest, version);
+    case "quadra":
+      return quadra(rest, version);
     case "ls":
       return payslips.map(({ file }) => file).join("\n");
     case "help":
       return HELP;
     default:
       return Object.hasOwn(ANSWERS, name)
-        ? `zsh: command not found: ${name}\nProva con: buste-paga ${line.trim()}`
+        ? `zsh: command not found: ${name}\nProva con: quadra ${line.trim()}`
         : `zsh: command not found: ${name}`;
   }
 };

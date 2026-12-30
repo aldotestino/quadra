@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "buste-paga",
+      "name": "quadra",
       "dependencies": {
         "effect": "4.2.1",
         "effect-gpui": "0.5.1",

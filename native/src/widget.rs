@@ -96,6 +96,14 @@ pub fn renew() -> Result<(), String> {
     settings::write(&path, &json!(version))
 }
 
+/// Makes macOS forget the widgets of an app that isn't in `app` anymore. `renew` has it take
+/// them from the new place.
+#[cfg(target_os = "macos")]
+pub fn moved(app: &Path) {
+    let _ = std::fs::remove_file(settings::beside("widget-version.json"));
+    let _ = call("/usr/bin/pluginkit", &["-r", &app.join("Contents/PlugIns/BustePagaWidget.appex").to_string_lossy()]);
+}
+
 /// Whether `version` isn't the one written in `path`.
 #[cfg(target_os = "macos")]
 pub fn is_new(path: &Path, version: &str) -> bool {

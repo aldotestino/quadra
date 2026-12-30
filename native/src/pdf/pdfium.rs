@@ -76,10 +76,10 @@ functions! {
     render_form = FPDF_FFLDraw(Handle, Handle, Handle, c_int, c_int, c_int, c_int, c_int, c_int);
 }
 
-/// `BUSTE_PAGA_PDFIUM`, else the one beside the app. Always a full path, so that Windows
+/// `QUADRA_PDFIUM`, else the one beside the app. Always a full path, so that Windows
 /// doesn't look for it anywhere else.
 fn library() -> Option<PathBuf> {
-    std::env::var_os("BUSTE_PAGA_PDFIUM")
+    crate::system::variable("PDFIUM")
         .map(PathBuf::from)
         .or_else(|| Some(std::env::current_exe().ok()?.with_file_name("pdfium.dll")))
 }

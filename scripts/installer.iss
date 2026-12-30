@@ -4,9 +4,10 @@
 ; An update runs it too, with /VERYSILENT and /UPDATES=<the app's process>: it waits for the
 ; app to close, and opens the new one. See native/src/update/windows.rs.
 
-#define Name "Buste Paga"
+#define Name "Quadra"
 #define Version GetEnv("VERSION")
-; `ID` in native/src/windows/news.rs.
+; `ID` in native/src/windows/news.rs. It has the app's first name, "Buste Paga", so that this
+; updates what was installed with it, in the folder where it is.
 #define Id "ai.aldotestino.buste-paga"
 
 [Setup]
@@ -18,7 +19,7 @@ AppPublisher=Aldo Testino
 AppPublisherURL=https://github.com/aldotestino/buste-paga
 SourceDir=..
 OutputDir=dist
-OutputBaseFilename=Buste-Paga-{#Version}-x64-setup
+OutputBaseFilename=Quadra-{#Version}-x64-setup
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\{#Name}.exe
 PrivilegesRequired=lowest
@@ -29,7 +30,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 WizardStyle=modern
-; Assistants keep `buste-paga mcp` running, and its file can't be replaced until it stops.
+; Assistants keep `quadra mcp` running, and its file can't be replaced until it stops.
 CloseApplications=force
 RestartApplications=no
 ChangesEnvironment=yes
@@ -38,16 +39,22 @@ ChangesEnvironment=yes
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [Tasks]
-Name: "path"; Description: "Usa il comando buste-paga nel Terminale"
+Name: "path"; Description: "Usa il comando quadra nel Terminale"
 Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [InstallDelete]
+; From before the app's new name.
+Type: files; Name: "{app}\Buste Paga.exe"
+Type: files; Name: "{autoprograms}\Buste Paga.lnk"
+Type: files; Name: "{autodesktop}\Buste Paga.lnk"
 ; What the version before had and this one doesn't.
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
 Source: "dist\bundle\{#Name}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Where assistants connected before the app's new name look for the command.
+Source: "dist\bundle\{#Name}\bin\quadra.exe"; DestDir: "{app}"; DestName: "buste-paga.exe"; Flags: ignoreversion onlyifdestfileexists
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Name}.exe"; AppUserModelID: "{#Id}"
@@ -60,7 +67,7 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#Id}"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\buste-paga"; ValueType: string; ValueData: "URL:{#Name}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\buste-paga"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\buste-paga\shell\open\command"; ValueType: string; ValueData: """{app}\{#Name}.exe"" ""%1"""
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: path; Check: not InPath
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\bin"; Tasks: path; Check: not InPath
 
 [Run]
 Filename: "{app}\{#Name}.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
@@ -68,7 +75,7 @@ Filename: "{app}\{#Name}.exe"; Flags: nowait; Check: Updating
 
 [UninstallRun]
 ; The daily check. `TASK` in native/src/windows/daily.rs.
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""{#Name}"""; Flags: runhidden; RunOnceId: "daily"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""Buste Paga"""; Flags: runhidden; RunOnceId: "daily"
 
 [Code]
 const
@@ -113,21 +120,33 @@ end;
 
 function InPath: Boolean;
 begin
-  Result := Pos(';' + Uppercase(ExpandConstant('{app}')) + ';', ';' + Uppercase(PathOfPerson) + ';') > 0;
+  Result := Pos(';' + Uppercase(ExpandConstant('{app}\bin')) + ';', ';' + Uppercase(PathOfPerson) + ';') > 0;
 end;
 
-{ Takes only the app's folder away, and leaves the rest as it is. }
-procedure CurUninstallStepChanged(Step: TUninstallStep);
+{ Takes only this folder away, and leaves the rest as it is. }
+procedure TakeFromPath(Folder: String);
 var
   Path: String;
   At: Integer;
 begin
-  if Step <> usPostUninstall then
-    exit;
   Path := ';' + PathOfPerson + ';';
-  At := Pos(';' + Uppercase(ExpandConstant('{app}')) + ';', Uppercase(Path));
+  At := Pos(';' + Uppercase(Folder) + ';', Uppercase(Path));
   if At = 0 then
     exit;
-  Delete(Path, At, Length(ExpandConstant('{app}')) + 1);
+  Delete(Path, At, Length(Folder) + 1);
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Copy(Path, 2, Length(Path) - 2));
+end;
+
+{ The command was in the app's folder before its new name. Left there, `quadra` would open
+  the app's window. }
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssInstall then
+    TakeFromPath(ExpandConstant('{app}'));
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if Step = usPostUninstall then
+    TakeFromPath(ExpandConstant('{app}\bin'));
 end;
