@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { Effect, type Scope } from "effect";
 import { Gpui } from "effect-gpui";
 import { AtomRegistry } from "effect/reactivity";
@@ -114,6 +115,9 @@ const nativeSide = (options: Options, host: () => LiveHost) => {
           auto: action.auto ?? false,
           at: performance.timeOrigin + performance.now(),
         });
+        break;
+      case "update-check":
+        tell("update", { current: version, found: null, error: null });
         break;
       case "agent-connect":
         agents = agents.map((agent) =>

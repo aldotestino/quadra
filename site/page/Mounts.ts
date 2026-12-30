@@ -160,6 +160,7 @@ export const Fly = Mount.makeStream(
         const lens = node.querySelector<HTMLElement>("[data-lens]");
         if (lens === null) return;
         if (calm()) {
+          node.classList.add("still");
           const rest = () => shoot(film(node), LOOKS.whole[0], lens.clientWidth, lens.clientHeight);
           yield* resized(lens, rest);
           return;

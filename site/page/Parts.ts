@@ -153,7 +153,7 @@ const grayOf = (gray: number) =>
     .join()})`;
 
 /** The last payslip, as it is printed. */
-export const paper = ({ data, h }: Page) =>
+export const paper = ({ data, h, model }: Page) =>
   h.svg
     .class("sheet")
     .attrs({
@@ -180,7 +180,7 @@ export const paper = ({ data, h }: Page) =>
             ...(bold && { "font-weight": "700" }),
             ...(isFigure && { "text-anchor": "end" }),
           })
-          .children(text);
+          .children(model.hidden ? text.replace(/\d[\d.]*,\d+(?!\d|\s?%)/g, HIDDEN) : text);
       }),
     );
 

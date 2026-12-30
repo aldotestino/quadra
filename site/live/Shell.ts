@@ -228,12 +228,18 @@ const bustePaga = (rest: ReadonlyArray<string>, version: string) => {
     : `${usage(known, answer)}\n\nERROR\n  Unrecognized flag: ${unknown} in command buste-paga ${known}`;
 };
 
+/** Its words. Quotes keep some together, as in a shell. */
+const wordsOf = (line: string) =>
+  Array.from(line.matchAll(/(?:"[^"]*"|'[^']*'|\S)+/g), ([word]) =>
+    word.replace(
+      /"([^"]*)"|'([^']*)'/g,
+      (_, double?: string, single?: string) => double ?? single ?? "",
+    ),
+  );
+
 /** What a line typed in the terminal prints. */
 export const answer = (line: string, version: string): string => {
-  const [name = "", ...rest] = line
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.replace(/^(["'])(.*)\1$/, "$2"));
+  const [name = "", ...rest] = wordsOf(line);
   switch (name) {
     case "":
       return "";
