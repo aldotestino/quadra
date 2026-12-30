@@ -331,6 +331,10 @@ describe("a year's 730", () => {
       true,
       true,
     ]);
+    // But not when one job fills it alone, or two that are certain do.
+    const few = of("05555555555", 10, "01/06/2025", "31/08/2025");
+    expect(days(of(FIRST, 365, "01/01/2025"), few)).toEqual([365, true, false]);
+    expect(days(first, of(SECOND, 184, "01/07/2025"), few)).toEqual([365, true, false]);
     // Until October, whose number is also the one of the next box.
     const autumn = (employer: string) => of(employer, 304, "01/01/2025", "31/10/2025");
     expect(days(autumn(FIRST), autumn(SECOND))).toEqual([304, true, false]);

@@ -117,20 +117,28 @@ const daysOfAll = (sources: ReadonlyArray<Source>) => {
   const dated = sources.flatMap(({ days, period }) =>
     period === null ? [] : [{ days, period, span: period[1] - period[0] + 1 }],
   );
-  const there = new Set(
-    dated.flatMap(({ period: [from], span }) => Array.from({ length: span }, (_, i) => from + i)),
-  );
+  const covered = (jobs: typeof dated) =>
+    new Set(
+      jobs.flatMap(({ period: [from], span }) => Array.from({ length: span }, (_, i) => from + i)),
+    ).size;
+  const there = covered(dated);
   const added = sum(sources.map(({ days }) => days));
   const known = sum(dated.map(({ days }) => days));
-  const shared = sum(dated.map(({ span }) => span)) > there.size;
+  const days = Math.min(YEAR, added - known + Math.min(known, there));
+  const shared = sum(dated.map(({ span }) => span)) > there;
+  /** The days that there are for sure: a job's own, or the ones of the jobs that had them all. */
+  const least = Math.max(
+    covered(dated.filter((job) => job.days >= job.span)),
+    ...sources.map((job) => job.days),
+  );
   return {
     added,
-    days: Math.min(YEAR, added - known + Math.min(known, there.size)),
+    days,
     /** Whether some days could still be counted twice: a job without its dates can share any,
      * and so can one that had fewer days than its dates have. */
     unsure:
-      sources.length > 1 &&
-      (dated.length < sources.length || (shared && dated.some(({ days, span }) => days < span))),
+      days > least &&
+      (dated.length < sources.length || (shared && dated.some((job) => job.days < job.span))),
   };
 };
 
