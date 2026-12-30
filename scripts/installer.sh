@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 app="dist/bundle/Buste Paga"
 
 scripts/pdfium.sh
-(cd native && cargo build --release)
+# Optimizing the app and its libraries as one takes minutes on Windows, for each build.
+(cd native && CARGO_PROFILE_RELEASE_LTO=false cargo build --release)
 bun build.ts bundle
 bun build --compile --minify --windows-icon=assets/icon.ico \
   --outfile "$app/buste-paga.exe" src/cli/main.ts
