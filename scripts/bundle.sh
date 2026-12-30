@@ -12,7 +12,20 @@ bun build.ts bundle
 mkdir -p "$app/Contents/Helpers"
 # A plain disk image, made before the command was added. See dmg.sh.
 rm -f "dist/$name.dmg"
-bun build --compile --minify --outfile "$app/Contents/Helpers/quadra" src/cli/main.ts
+# Without the part of Bun that sends its authors a report when Bun crashes: the privacy page
+# says that the command sends none. Bun's documentation doesn't have this option, so the build
+# stops if another Bun leaves that part in: it is what reads this variable.
+#
+# And without Bun's habit of taking a `.env` and a `bunfig.toml` from the folder where the
+# command is started, which an assistant starts in whichever project is open: the second one
+# can name a script to run.
+bun build --compile --minify --trim-without=CrashReport \
+  --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
+  --outfile "$app/Contents/Helpers/quadra" src/cli/main.ts
+if grep -aq BUN_ENABLE_CRASH_REPORTING "$app/Contents/Helpers/quadra"; then
+  echo "The command would send Bun's crash reports." >&2
+  exit 1
+fi
 # Where the command was before the app's new name: terminals, assistants and Raycast know it.
 ln -s ../Helpers/quadra "$app/Contents/MacOS/buste-paga"
 plutil -insert NSDocumentsFolderUsageDescription \

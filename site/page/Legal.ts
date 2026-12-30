@@ -52,7 +52,7 @@ const PARTS: ReadonlyArray<Part> = [
       [
         "L’app",
         [
-          "Legge i PDF nella cartella che scegli, sul tuo computer. Non manda statistiche. Va in rete in tre casi:",
+          "Legge i PDF nella cartella che scegli, sul tuo computer. Non manda statistiche né segnalazioni di errori. Va in rete in due casi:",
         ],
         [
           "Per Deel, se lo configuri: chiede al comando di Deel se hai fatto l’accesso e cosa c’è di nuovo, e scarica da Deel le buste paga e le Certificazioni Uniche. Dell’accesso chiede anche quando apri le impostazioni. Il resto lo fa quando lo chiedi, e da sola se attivi la sincronizzazione.",
@@ -61,10 +61,10 @@ const PARTS: ReadonlyArray<Part> = [
           "Per gli aggiornamenti, quando li cerchi: chiede a GitHub l’ultima versione e, se scegli di aggiornare, la scarica da lì, con il comando di GitHub.",
         ],
         [
-          "Se si blocca Bun, il programma di altri che fa funzionare il comando “quadra”: manda ai suoi autori una segnalazione tecnica dell’errore, che secondo loro non contiene dati personali. Il comando lo usano anche la sincronizzazione, gli assistenti AI e Raycast. Per impedirlo imposta la variabile DO_NOT_TRACK=1 nel tuo sistema.",
+          "Gli accessi a Deel e a GitHub li tengono i loro comandi, e l’app non li vede. Su Windows quello a Deel è un token in una variabile del tuo account, che i tuoi programmi possono leggere: Quadra lo lascia al comando di Deel.",
         ],
         [
-          "Gli accessi a Deel e a GitHub li tengono i loro comandi, e l’app non li vede. Su Windows quello a Deel è un token in una variabile del tuo account, che i tuoi programmi possono leggere: Quadra lo lascia al comando di Deel.",
+          "Fino alla versione 1.4.0 c’è un terzo caso. Se si blocca Bun, il programma di altri che fa funzionare il comando “quadra”, manda ai suoi autori una segnalazione tecnica dell’errore, che secondo loro non contiene dati personali. Il comando lo usano anche la sincronizzazione, gli assistenti AI e Raycast. Le versioni dopo non la mandano: basta aggiornare l’app.",
         ],
       ],
       [

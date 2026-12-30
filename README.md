@@ -671,10 +671,11 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
   signed in, and the payslips are downloaded when that is asked for, or by the automatic
   sync when it's on. For [updates](#updates): when asked, through GitHub's command. The
   logins are those two commands', and the app never sees them.
-- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it. If Bun itself crashes,
-  it sends its authors a trace of the error, at `bun.report`, which they say has nothing personal.
-  The daily check, the assistants and Raycast run that command too. `DO_NOT_TRACK=1` in the
-  environment stops it.
+- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it, which sends its
+  authors a trace of the error when it crashes. The command is built without that part
+  (`--trim-without=CrashReport` in `scripts/bundle.sh` and `scripts/installer.sh`), so it sends
+  nothing. Up to version 1.4.0 it had it: a crash of Bun sent the trace to `bun.report`, also from
+  the daily check, the assistants and Raycast. They say that it has nothing personal.
 - **AI assistants.** Connecting one is a choice, in the settings. What it reads reaches its
   provider, and so do the PDFs given to one to [make a plugin](#plugins).
 - **A shared screen.** [Hiding the figures](#hiding-the-figures) takes them out of the
@@ -704,7 +705,9 @@ Those are the names that the app gives to what it copies. It reads every PDF in 
 whatever it's called.
 
 `QUADRA_DIR` makes the app and the command use another folder of payslips, whatever the
-settings say, and `QUADRA_PLUGINS` another one of plugins.
+settings say, and `QUADRA_PLUGINS` another one of plugins. They count when they are in the
+environment: the command doesn't read a `.env`, nor a `bunfig.toml`, from the folder where it's
+started.
 
 ## Development
 
