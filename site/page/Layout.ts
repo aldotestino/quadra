@@ -1,7 +1,7 @@
 import { Mount } from "effect/ui";
 import { Message, type Page } from "./Model.ts";
 import { Fly } from "./Mounts.ts";
-import { app, bar, download, ending, install, loose, skip } from "./Parts.ts";
+import { app, bar, download, ending, install, loose, SECTIONS, skip } from "./Parts.ts";
 import type { Scene } from "./Scene.ts";
 import {
   assistants,
@@ -93,11 +93,7 @@ export const layout = (page: Page) => {
   );
   return h.div.children(
     skip(h),
-    bar(h, [
-      ["#app", "L’app"],
-      ["#funzioni", "Funzioni"],
-      ["#privacy", "Privacy"],
-    ]),
+    bar(h, SECTIONS),
     h.main.id("contenuto").children(
       h.section
         .class("hero")
@@ -169,6 +165,6 @@ export const layout = (page: Page) => {
           install(h),
         ),
     ),
-    ending(page),
+    ending(h, page.data.version),
   );
 };

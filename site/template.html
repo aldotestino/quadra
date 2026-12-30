@@ -3,20 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Buste Paga: le tue buste paga, spiegate al centesimo</title>
-    <meta
-      name="description"
-      content="Un'app per Mac e Windows che legge i PDF delle buste paga, spiega ogni voce e dice perché il netto è cambiato. Le buste paga restano sul tuo computer."
-    />
-    <link rel="canonical" href="https://aldotestino.github.io/buste-paga/" />
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
+    <link rel="canonical" href="{{url}}" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="it_IT" />
-    <meta property="og:url" content="https://aldotestino.github.io/buste-paga/" />
-    <meta property="og:title" content="Buste Paga" />
-    <meta
-      property="og:description"
-      content="Le tue buste paga, spiegate al centesimo. Per Mac e Windows."
-    />
+    <meta property="og:url" content="{{url}}" />
+    <meta property="og:title" content="{{name}}" />
+    <meta property="og:description" content="{{summary}}" />
     <meta property="og:image" content="https://aldotestino.github.io/buste-paga/card.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
@@ -35,7 +29,7 @@
       else if (/^mac/i.test(system) && navigator.maxTouchPoints < 2)
         document.documentElement.dataset.os = "mac";
     </script>
-    <script type="module" src="page.js"></script>
+    <script type="module" src="{{script}}"></script>
     <noscript>
       <style>
         /* What needs a script to do anything. */

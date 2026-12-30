@@ -776,7 +776,12 @@ and so does what "E se la RAL fosse un'altra?" says. `site/paper.ts` prints them
 `site/demo.ts`, as a drawing for the page, and as the text that the app reads. Its colors are
 the ones of `src/app/Theme.ts`. The eye hides its figures too: they are written with `words`.
 
-`bun run site:dev` serves it at <http://localhost:4321>, and builds it again when its code
+`changelog.html` is the page about the versions, which the link at the end of the first one
+opens. What it says of each is in `site/news.ts`, by hand: shorter than `CHANGELOG.md`, and in
+Italian. A version that isn't there yet has the first words of its changelog, in English, and
+the build says so.
+
+`bun run site:dev` serves the site at <http://localhost:4321>, and builds it again when its code
 changes.
 
 The pictures of the app in this file are in `site/shots`. After a change to how the app looks,
@@ -789,7 +794,8 @@ besides what the app needs.
 A pull request that changes the app comes with a changeset, made by
 `bun run changeset`. Once on `main`, it goes into a "chore: version packages" pull
 request. Merging that one builds the disk image and the Windows installer, and
-releases both on GitHub.
+releases both on GitHub. That pull request is a good place to write the version's notes in
+`site/news.ts` too.
 
 `bun run dmg` builds the same disk image here. It needs
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.

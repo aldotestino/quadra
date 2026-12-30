@@ -110,7 +110,8 @@ export const makeHost = (frame: Frame, onCommit: () => void): LiveHost => {
     const hover = props["hover_style"] as Record<string, unknown> | undefined;
     element.style.cssText = css(style, hover);
     element.classList.toggle("scrolls", scrolls(style));
-    element.classList.toggle("hovers", hover !== undefined);
+    element.classList.toggle("hovers", hover?.["bg"] !== undefined);
+    element.classList.toggle("fades", hover?.["opacity"] !== undefined);
   };
 
   return {

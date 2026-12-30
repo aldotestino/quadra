@@ -1,10 +1,13 @@
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Console, Effect, FileSystem, Path, Schema } from "effect";
+import type { Renderer } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 import { type Color, themeOf } from "../src/app/Theme.ts";
-import { dataOf } from "./data.ts";
+import { dataOf, VERSION } from "./data.ts";
+import { Changelog } from "./page/Changelog.ts";
 import { Site } from "./page/Site.ts";
+import { releasesOf } from "./releases.ts";
 
-// Draws the page as HTML, and gathers what the browser needs to go on from there.
+// Draws the pages as HTML, and gathers what the browser needs to go on from there.
 
 class SiteError extends Schema.TaggedError<SiteError, { readonly brand: unique symbol }>()(
   "SiteError",
@@ -18,40 +21,83 @@ const variables = (isDark: boolean) =>
 const COLORS = `:root { ${variables(false)} }
 @media (prefers-color-scheme: dark) { :root { ${variables(true)} } }`;
 
+const HOME = "https://aldotestino.github.io/buste-paga/";
 const STYLES = ["style.css", "live.css", "page.css"];
+const SHOTS = ["start", "lines", "year", "forecast"];
 
-/** The page as HTML. */
-const render = Effect.gen(function* () {
+/** Puts a page in the HTML that all of them have around. */
+const write = Effect.fn("write")(function* (
+  file: string,
+  page: { readonly html: string; readonly state: Renderer.State },
+  styles: ReadonlyArray<string>,
+  words: Readonly<Record<"title" | "description" | "url" | "name" | "summary" | "script", string>>,
+) {
   const fs = yield* FileSystem.FileSystem;
-  const data = dataOf();
-  if (data === null) return yield* new SiteError({ message: "the made-up payslips are missing" });
-  const page = yield* HtmlServer.renderToHtml(Site, { data }, { includeProps: true, static: true });
   const values: Readonly<Record<string, string>> = {
+    ...words,
     colors: COLORS,
     lightBackground: themeOf(false).background satisfies Color,
     darkBackground: themeOf(true).background satisfies Color,
-    styles: STYLES.map((name) => `<link rel="stylesheet" href="${name}" />`).join("\n    "),
+    styles: styles.map((name) => `<link rel="stylesheet" href="${name}" />`).join("\n    "),
     page: page.html,
     state: HtmlServer.serializeState(page.state),
   };
-  const template = yield* fs.readFileString("site/index.html");
-  return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? "");
+  const template = yield* fs.readFileString("site/template.html");
+  yield* fs.writeFileString(
+    file,
+    template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? ""),
+  );
 });
 
-/** Puts the whole site in a folder. The app is a script of its own, asked for when the page is
- * there. */
+const DRAWN = { includeProps: true, static: true } as const;
+
+/** The page about the app. */
+const index = Effect.fn("index")(function* (file: string) {
+  const data = dataOf();
+  if (data === null) return yield* new SiteError({ message: "the made-up payslips are missing" });
+  yield* write(file, yield* HtmlServer.renderToHtml(Site, { data }, DRAWN), STYLES, {
+    title: "Buste Paga: le tue buste paga, spiegate al centesimo",
+    description:
+      "Un’app per Mac e Windows che legge i PDF delle buste paga, spiega ogni voce e dice perché il netto è cambiato. Le buste paga restano sul tuo computer.",
+    url: HOME,
+    name: "Buste Paga",
+    summary: "Le tue buste paga, spiegate al centesimo. Per Mac e Windows.",
+    script: "index.js",
+  });
+});
+
+/** The page about its versions. */
+const changelog = Effect.fn("changelog")(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const releases = releasesOf(yield* fs.readFileString("CHANGELOG.md"), VERSION);
+  for (const { english, version } of releases) {
+    if (english) yield* Console.warn(`${version} has no notes in site/news.ts yet`);
+  }
+  const page = yield* HtmlServer.renderToHtml(Changelog, { version: VERSION, releases }, DRAWN);
+  yield* write(file, page, ["style.css", "page.css", "changelog.css"], {
+    title: "Novità di Buste Paga",
+    description: "Cosa ha portato ogni versione di Buste Paga, l’app che spiega le buste paga.",
+    url: `${HOME}changelog`,
+    name: "Novità di Buste Paga",
+    summary: "Cosa ha portato ogni versione.",
+    script: "changelog.js",
+  });
+});
+
+/** Puts the whole site in a folder. The app is a script of its own, asked for when the
+ * first page is there. */
 export const build = Effect.fn("build")(function* (out: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.remove(out, { recursive: true, force: true });
   const script = yield* Effect.promise(() =>
     Bun.build({
-      entrypoints: ["site/page/client.ts"],
+      entrypoints: ["site/page/client/index.ts", "site/page/client/changelog.ts"],
       target: "browser",
       minify: true,
       splitting: true,
       outdir: out,
-      naming: { entry: "page.js", chunk: "[name]-[hash].js" },
+      naming: { entry: "[name].js", chunk: "[name]-[hash].js" },
       define: { "process.env.NODE_ENV": '"production"' },
       tsconfig: "site/tsconfig.json",
     }),
@@ -60,11 +106,12 @@ export const build = Effect.fn("build")(function* (out: string) {
     return yield* new SiteError({ message: script.logs.map(({ message }) => message).join("\n") });
   }
   yield* fs.makeDirectory(path.join(out, "shots"), { recursive: true });
-  for (const file of [...STYLES, "icon.png", "card.png"]) {
+  for (const file of [...STYLES, "changelog.css", "icon.png", "card.png"]) {
     yield* fs.copyFile(path.join("site", file), path.join(out, file));
   }
-  for (const file of ["start-light.webp", "start-dark.webp"]) {
+  for (const file of SHOTS.flatMap((name) => [`${name}-light.webp`, `${name}-dark.webp`])) {
     yield* fs.copyFile(path.join("site/shots", file), path.join(out, "shots", file));
   }
-  yield* fs.writeFileString(path.join(out, "index.html"), yield* render);
+  yield* index(path.join(out, "index.html"));
+  yield* changelog(path.join(out, "changelog.html"));
 });

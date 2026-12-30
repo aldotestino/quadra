@@ -14,7 +14,11 @@ const program = Effect.gen(function* () {
     Effect.sync(() =>
       Bun.serve({
         port: PORT,
-        routes: { "/": () => new Response(Bun.file(`${OUT}/index.html`)) },
+        // As on GitHub Pages, a page is there without its ".html".
+        routes: {
+          "/": () => new Response(Bun.file(`${OUT}/index.html`)),
+          "/changelog": () => new Response(Bun.file(`${OUT}/changelog.html`)),
+        },
         fetch: (request) => {
           const file = Bun.file(`${OUT}${new URL(request.url).pathname}`);
           return Effect.runPromise(

@@ -1,4 +1,5 @@
 import { Mount } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { HIDDEN, number } from "../../src/domain/Format.ts";
 import { PAGE } from "../paper.ts";
 import { covered, type H, Message, type Page } from "./Model.ts";
@@ -26,7 +27,7 @@ export const euro = (page: Pick<Page, "h" | "model">, value: number, decimals = 
 const MAC =
   "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701";
 const WINDOWS = "M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z";
-export const logo = (h: H, system: "mac" | "windows") =>
+export const logo = <M>(h: Html.H<M>, system: "mac" | "windows") =>
   h.svg
     .class(`logo ${system}`)
     .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
@@ -55,7 +56,7 @@ export const icon = (h: H, name: keyof typeof ICONS) =>
 
 // Buttons
 
-export const download = (h: H, size: "" | "small" = "") =>
+export const download = <M>(h: Html.H<M>, size: "" | "small" = "") =>
   h.a
     .class(`button ${size}`)
     .attr("href", RELEASES)
@@ -81,23 +82,32 @@ export const eye = ({ h, model }: Page) =>
     .on("click", Message.ClickedEye())
     .children(icon(h, model.hidden ? "eye-off" : "eye"));
 
-const brand = (h: H) =>
+const brand = <M>(h: Html.H<M>, home: string) =>
   h.a
     .class("brand")
-    .attr("href", "#top")
+    .attr("href", home === "" ? "#top" : home)
     .children(h.img.attrs({ src: "icon.png", alt: "", width: "32", height: "32" }), "Buste Paga");
 
-export const bar = (h: H, links: ReadonlyArray<readonly [href: string, name: string]>) =>
+/** The parts of the first page. */
+export const SECTIONS = [
+  ["#app", "L’app"],
+  ["#funzioni", "Funzioni"],
+  ["#privacy", "Privacy"],
+] as const;
+/** `home` is where the first page is, from another one. */
+export const bar = <M>(h: Html.H<M>, links: typeof SECTIONS, home = "") =>
   h.header
     .class("bar")
     .children(
-      brand(h),
+      brand(h, home),
       h.nav
         .attr("aria-label", "Sezioni")
-        .children(...links.map(([href, name]) => h.a.attr("href", href).children(name))),
+        .children(
+          ...links.map(([href, name]) => h.a.attr("href", `${home}${href}`).children(name)),
+        ),
       download(h, "small"),
     );
-export const skip = (h: H) =>
+export const skip = <M>(h: Html.H<M>) =>
   h.a.class("skip").attr("href", "#contenuto").children("Vai al contenuto");
 
 // The app
@@ -413,18 +423,17 @@ export const install = (h: H) => {
 
 const NAME = { width: 1440, height: 330 } as const;
 
-/** Links to GitHub, and the app's name, as wide as the page, that comes apart into dots. */
-export const ending = ({ data, h }: Page) => {
-  const link = (name: string, path: string) =>
-    h.a.attr("href", `${REPOSITORY}${path}`).children(name);
+/** Links, and the app's name, as wide as the page, that comes apart into dots. */
+export const ending = <M>(h: Html.H<M>, version: string) => {
+  const link = (name: string, href: string) => h.a.attr("href", href).children(name);
   return h.footer.children(
     h.nav
       .class("links")
-      .attr("aria-label", "GitHub")
+      .attr("aria-label", "Altro")
       .children(
-        link("GitHub", ""),
-        link(`Versione ${data.version}`, "/releases/latest"),
-        link("Segnala un problema", "/issues"),
+        link("GitHub", REPOSITORY),
+        link(`Novità della ${version}`, "changelog"),
+        link("Segnala un problema", `${REPOSITORY}/issues`),
       ),
     h.div
       .class("name")

@@ -88,6 +88,8 @@
 .g-button:not(:disabled),
 .g-switch,
 .g-select {
+  display: flex;
+  align-items: center;
   cursor: pointer;
 }
 .g-input {
@@ -99,9 +101,12 @@
   color: inherit;
   opacity: 0.5;
 }
+/* Apart, because the app asks for one or the other: a color that isn't there is no color. */
 .g.hovers:not(:disabled):hover {
   background-color: var(--hover-bg) !important;
-  opacity: var(--hover-opacity, 1) !important;
+}
+.g.fades:not(:disabled):hover {
+  opacity: var(--hover-opacity) !important;
 }
 .g-button:focus-visible,
 .g-select:focus-visible,
