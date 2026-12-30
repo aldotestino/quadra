@@ -1,5 +1,20 @@
 # quadra
 
+## 1.4.1
+
+### Patch Changes
+
+- b957449: Fixed, in what a Certificazione Unica is compared with:
+
+  - The "ulteriore detrazione" of the law 207/2024 lowers the IRPEF withheld, as on the certificate. It was counted among the bonuses, so the IRPEF of a certificate that has it didn't agree.
+  - Olivetti's certificates find their payslips, and the pension fund has the employer's share of the fee to join it. Both are in the `tim.js` plugin: install it again with `quadra plugin add tim.js`.
+
+  The forecast no longer repeats every month the fee to join a pension fund, when the latest payslip has it.
+
+- fba0baf: The `quadra` command no longer sends anything when Bun, which it has inside, crashes. Until now a crash of Bun sent its authors a trace of the error, also when the daily check, an AI assistant or Raycast ran the command.
+- 38710f5: On Windows, the button above the PDF that opens it in another app no longer names Preview, which is the Mac's: it says "Apri con l'app predefinita".
+- fba0baf: The `quadra` command no longer reads a `.env` or a `bunfig.toml` from the folder where it is started. It took its settings from them, and a `bunfig.toml` could name a script for it to run. An AI assistant starts the command in the folder of the project that is open, so update before opening one that you don't trust.
+
 ## 1.4.0
 
 ### Minor Changes
