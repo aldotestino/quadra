@@ -55,7 +55,10 @@ export class Native extends Context.Service<Native>()("quadra/cli/Native", {
       "../../native/target/release",
       program("quadra-host"),
     );
-    const configured = yield* Config.String("QUADRA_HOST").pipe(Config.option);
+    const configured = yield* Config.String("QUADRA_HOST").pipe(
+      Config.orElse(() => Config.String("BUSTE_PAGA_HOST")),
+      Config.option,
+    );
     const host = Option.getOrElse(configured, () => built);
     const binary = (yield* fs.exists(installed)) ? installed : host;
 

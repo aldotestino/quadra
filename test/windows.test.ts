@@ -46,3 +46,12 @@ test("nobody is told to sign in to Deel in a way that doesn't work there", () =>
   expect([says(windows, LOGIN), says(windows, "DEEL_TOKEN")]).toEqual([false, true]);
   expect([says(mac, LOGIN), says(mac, "DEEL_TOKEN")]).toEqual([true, false]);
 });
+
+test("an app that updated itself from Buste Paga says the command that the terminal has", () => {
+  const command = "/Applications/Buste Paga.app/Contents/Helpers/quadra";
+  const updated = saysOf(settings({ name: "mac", command })).join(" ");
+  expect(updated).toContain("buste-paga --help");
+  expect(updated).toContain("buste-paga plugin add");
+  expect(updated).not.toContain("quadra --help");
+  for (const model of [mac, windows]) expect(saysOf(model)).toContain("quadra --help");
+});

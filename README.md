@@ -123,8 +123,9 @@ aggiornamenti…" brings it to the new name, with its payslips, settings and plu
   a Mac, move the old app to the Trash, install the new one from its `.dmg`, then connect the
   AI assistants again, in the settings, and make the link to the command again. The assistants
   keep a `buste-paga` server that no longer runs, to remove.
-- In an updated app, assistants, links and Raycast find the command where it was. On Windows
-  `buste-paga` still works in the terminal too.
+- In an updated app, assistants, links and Raycast find the command where it was. On a Mac the
+  link in the terminal is still `buste-paga`, which the settings then say too, until
+  [another one](#install) is made. On Windows both names work.
 - `BUSTE_PAGA_DIR` and `BUSTE_PAGA_PLUGINS` still work, when there is no `QUADRA_DIR` or
   `QUADRA_PLUGINS`.
 - What nobody sees has the first name, so that nothing is lost: the app's ID, the folder of its

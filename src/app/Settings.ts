@@ -2,7 +2,7 @@ import { type DeelStatus, INSTALL, LOGIN, NODE, nodeWorks, TOKEN } from "../doma
 import { ago } from "../domain/Format.ts";
 import { Message, type Model, type ThemeChoice } from "./Model.ts";
 import { deelReady } from "./State.ts";
-import { assistants, terminal } from "./Guide.ts";
+import { assistants, commandName, terminal } from "./Guide.ts";
 import { hasMenuBar, signsInWithBrowser, words } from "./System.ts";
 import type { Theme } from "./Theme.ts";
 import {
@@ -307,7 +307,7 @@ const plugins = (h: H, theme: Theme, model: Model) => {
         theme,
         "Plugin",
         installed.length === 0
-          ? "Leggono le buste paga che l'app non conosce. Non ne hai: si aggiungono dal Terminale, con quadra plugin add."
+          ? `Leggono le buste paga che l'app non conosce. Non ne hai: si aggiungono dal Terminale, con ${commandName(model)} plugin add.`
           : "Leggono le buste paga che l'app non conosce. Se ne disattivi uno, l'app fa senza finché non lo riattivi.",
       ),
       ...installed.map(({ file, on }) =>
