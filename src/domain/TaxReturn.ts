@@ -114,22 +114,23 @@ const periodOf = ({ days, end, others, start, year }: Certificate): Source["peri
 /** The days of work of all the jobs. The ones that two of them share count once: so there can't
  * be more than the days when there was a job. */
 const daysOfAll = (sources: ReadonlyArray<Source>) => {
-  const dated = sources.flatMap(({ days, period }) => (period === null ? [] : [{ days, period }]));
+  const dated = sources.flatMap(({ days, period }) =>
+    period === null ? [] : [{ days, period, span: period[1] - period[0] + 1 }],
+  );
   const there = new Set(
-    dated.flatMap(({ period: [from, to] }) =>
-      Array.from({ length: to - from + 1 }, (_, i) => from + i),
-    ),
+    dated.flatMap(({ period: [from], span }) => Array.from({ length: span }, (_, i) => from + i)),
   );
   const added = sum(sources.map(({ days }) => days));
   const known = sum(dated.map(({ days }) => days));
-  const days = Math.min(YEAR, added - known + Math.min(known, there.size));
-  const spans = sum(dated.map(({ period: [from, to] }) => to - from + 1));
+  const shared = sum(dated.map(({ span }) => span)) > there.size;
   return {
     added,
-    days,
-    /** Whether some days could still be counted twice: nothing says which ones. */
+    days: Math.min(YEAR, added - known + Math.min(known, there.size)),
+    /** Whether some days could still be counted twice: a job without its dates can share any,
+     * and so can one that had fewer days than its dates have. */
     unsure:
-      sources.length > 1 && days === added && (dated.length < sources.length || spans > there.size),
+      sources.length > 1 &&
+      (dated.length < sources.length || (shared && dated.some(({ days, span }) => days < span))),
   };
 };
 
@@ -524,7 +525,7 @@ export const taxReturn = (
       : []),
     ...(worked.unsure
       ? [
-          `I giorni di lavoro sono la somma di quelli di ogni lavoro, ${days}. Se due lavori si sono sovrapposti, i giorni in comune contano una volta sola e le detrazioni sono più basse di così.`,
+          `Di alcuni lavori non si sa quali giorni hanno in comune con gli altri. Se ce ne sono, i giorni di lavoro sono meno di ${days} e le detrazioni più basse di così.`,
         ]
       : []),
     ...(unsure

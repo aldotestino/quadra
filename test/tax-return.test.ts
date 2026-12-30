@@ -302,7 +302,7 @@ describe("a year's 730", () => {
       return [
         days,
         said.includes("in comune tra due lavori"),
-        said.includes("si sono sovrapposti"),
+        said.includes("non si sa quali giorni"),
       ];
     };
     const first = of(FIRST, 181, "01/03/2020", "30/06/2025");
@@ -318,6 +318,22 @@ describe("a year's 730", () => {
     expect(days(first, of(SECOND, 100, "99/99/2025"))).toEqual([281, false, true]);
     expect(days(first, of(SECOND, 100, "01/12/2025"))).toEqual([281, false, true]);
     expect(days(first)).toEqual([181, false, false]);
+    // One overlap is known, and another job could have one too: both are said.
+    const spring = (employer: string) => of(employer, 120, "01/01/2025", "30/04/2025");
+    expect(days(spring(FIRST), spring(SECOND), of("05555555555", 30, "99/99/2025"))).toEqual([
+      150,
+      true,
+      true,
+    ]);
+    // Even when they fill the year.
+    expect(days(of(FIRST, 200, "99/99/2025"), of(SECOND, 200, "99/99/2025"))).toEqual([
+      365,
+      true,
+      true,
+    ]);
+    // Until October, whose number is also the one of the next box.
+    const autumn = (employer: string) => of(employer, 304, "01/01/2025", "31/10/2025");
+    expect(days(autumn(FIRST), autumn(SECOND))).toEqual([304, true, false]);
   });
 
   const fee = (reason: string, boxes: Readonly<Record<number, string>>) =>

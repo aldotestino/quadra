@@ -245,25 +245,18 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     }
     return null;
   };
-  /** A date, which is a day, a month and a year between its box's number and the next one's. */
+  /** A date: the first three numbers after its box's one, when they are a day, a month and a
+   * year. The next box's number can't end it, as a day or a month can be the same number. */
   const dateIn = (number: number, pages: ReadonlyArray<number>) => {
     for (const label of labels) {
       if (label.text !== String(number) || !pages.includes(label.page)) continue;
-      const next = labels.find(
-        (other) =>
-          other.text === String(number + 1) &&
-          other.page === label.page &&
-          Math.abs(other.y - label.y) < 4 &&
-          other.x0 > label.x0,
-      );
-      if (next === undefined) continue;
-      const [day = "", month = "", year = "", ...more] = words
+      const [day = "", month = "", year = ""] = words
         .filter(
           (word) =>
             word !== label &&
             word.page === label.page &&
             word.x0 > label.x0 &&
-            word.x0 < next.x0 - 2 &&
+            word.x0 - label.x0 < 110 &&
             label.y - word.y <= ABOVE &&
             word.y - label.y <= BELOW &&
             /^\d+$/.test(word.text),
@@ -271,8 +264,7 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
         .toSorted((a, b) => a.x0 - b.x0)
         .map(({ text }) => text);
       const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-      const isDate = /^(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date);
-      if (more.length === 0 && isDate) return date;
+      if (/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date)) return date;
     }
     return null;
   };

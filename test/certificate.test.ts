@@ -121,6 +121,27 @@ describe("a Certificazione Unica", () => {
     );
   });
 
+  test("has the dates of the job, whatever numbers they have", () => {
+    // A day or a month can be the number of a box: 8, 9 and 10 are the ones around them.
+    const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    const dates = lengths.flatMap((length, month) =>
+      Array.from({ length }, (_, day) => [day + 1, month + 1] as const),
+    );
+    const padded = (value: number) => String(value).padStart(2, "0");
+    for (const [day, month] of dates) {
+      const date = `2025-${padded(month)}-${padded(day)}`;
+      for (const start of [`${padded(day)}/${padded(month)}/2025`, `${day}/${month}/2025`]) {
+        const open = { year: 2025, fiscal: { 1: "100,00" }, start };
+        expect(read1(certificate(open))).toMatchObject({ start: date, end: null });
+        expect(read1(certificate({ ...open, end: start }))).toMatchObject({
+          start: date,
+          end: date,
+          days: 185,
+        });
+      }
+    }
+  });
+
   test("doesn't take a day, a code or a year for a figure, nor for a box's number", () => {
     // The fixture has the days worked, a date, the form's code and the years of the surtaxes
     // beside the boxes. None of them is an amount, and none is taken for the number of one.
