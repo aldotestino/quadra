@@ -534,7 +534,8 @@ the app closes.
 - A certificate that another one counts already isn't added again.
 - Payslips that don't name their employer are taken as a certificate's own. When it isn't clear
   whether something is counted once, a note says so.
-- The days of two jobs are added up. The app doesn't know which ones they share, and says so.
+- The days that two jobs share count once: each CU says when its job began and ended. Where that
+  isn't enough to tell, a note says so.
 - An occasional fee that has a certificate, line D5 of the form, is counted before the
   expenses for it. A year with another kind of fee isn't worked out.
 - The town is the one of that year's surtaxes on the payslips, or the latest that they say.

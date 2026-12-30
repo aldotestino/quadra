@@ -441,6 +441,9 @@ export const certificate = (options: {
   readonly place?: keyof typeof PLACES;
   /** The days of work. Null leaves their box empty. */
   readonly days?: number | null;
+  /** When the job began and ended, as `DD/MM/YYYY`. It goes on when it has no end. */
+  readonly start?: string;
+  readonly end?: string;
   readonly file?: string;
   readonly hash?: string;
   /** Where the year is in the text. Some printers have it far from "ALL'ANNO". */
@@ -485,7 +488,11 @@ export const certificate = (options: {
   if (days !== null) say(1, 700 + dy, 236, String(days));
   say(1, 700, 280, "7");
   say(1, 700, 322, "8");
-  say(1, 700, 336, "09", "12", String(year - 1));
+  const { end, start = `09/12/${year - 1}` } = options;
+  say(1, 700, 336, ...start.split("/"));
+  say(1, 700, 456, "9");
+  if (end !== undefined) say(1, 700, 468, ...end.split("/"));
+  say(1, 700, 590, "10");
   say(1, 650, 27, "RITENUTE");
   say(1, 637, 137, "Ritenute", "Irpef");
   // A year in a box's own caption, between its number and its figure.

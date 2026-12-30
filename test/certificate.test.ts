@@ -69,6 +69,8 @@ describe("a Certificazione Unica", () => {
       fixedTerm: null,
       unlike: null,
       days: 185,
+      start: "2024-12-09",
+      end: null,
       relief: null,
       irpef: 2100,
       family: null,

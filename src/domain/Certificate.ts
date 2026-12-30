@@ -119,6 +119,10 @@ export const Certificate = Schema.Struct({
   unlike: Amount,
   /** The days that the employee's tax credit is for. */
   days: Amount,
+  /** The first and the last day of the job, as `YYYY-MM-DD`. The last is null when it goes on,
+   * or can't be read. */
+  start: Schema.NullOr(Schema.String),
+  end: Schema.NullOr(Schema.String),
   /** Income left out for who moved to Italy, which still counts for the bonuses. */
   relief: Amount,
   irpef: Amount,
@@ -238,6 +242,37 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
           Number(word.text) <= 366,
       );
       if (found !== undefined) return Number(found.text);
+    }
+    return null;
+  };
+  /** A date, which is a day, a month and a year between its box's number and the next one's. */
+  const dateIn = (number: number, pages: ReadonlyArray<number>) => {
+    for (const label of labels) {
+      if (label.text !== String(number) || !pages.includes(label.page)) continue;
+      const next = labels.find(
+        (other) =>
+          other.text === String(number + 1) &&
+          other.page === label.page &&
+          Math.abs(other.y - label.y) < 4 &&
+          other.x0 > label.x0,
+      );
+      if (next === undefined) continue;
+      const [day = "", month = "", year = "", ...more] = words
+        .filter(
+          (word) =>
+            word !== label &&
+            word.page === label.page &&
+            word.x0 > label.x0 &&
+            word.x0 < next.x0 - 2 &&
+            label.y - word.y <= ABOVE &&
+            word.y - label.y <= BELOW &&
+            /^\d+$/.test(word.text),
+        )
+        .toSorted((a, b) => a.x0 - b.x0)
+        .map(({ text }) => text);
+      const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+      const isDate = /^(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date);
+      if (more.length === 0 && isDate) return date;
     }
     return null;
   };
@@ -369,6 +404,8 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     days:
       daysIn(6, 7, fiscal) ??
       (form === undefined || form.days === null ? null : daysIn(form.days, form.days + 1)),
+    start: dateIn(8, fiscal),
+    end: dateIn(9, fiscal),
     relief: form === undefined || form.relief === null ? null : box(form.relief),
     irpef: box(21, fiscal),
     family: box(362),

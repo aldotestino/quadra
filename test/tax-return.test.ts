@@ -285,11 +285,39 @@ describe("a year's 730", () => {
     expect(found.sources.map(({ from }) => from)).toEqual(["cu", "payslips"]);
   });
 
-  test("says that days shared by two jobs count once", () => {
-    const of = (employer: string) =>
-      certificate({ year: 2025, employer, days: 181, fiscal: { 1: "9.000,00" }, hash: employer });
-    expect(estimate([of(FIRST), of(SECOND)]).notes.join(" ")).toContain("si sono sovrapposti");
-    expect(estimate([of(FIRST)]).notes.join(" ")).not.toContain("si sono sovrapposti");
+  test("counts once the days that two jobs share, by when each one was", () => {
+    const of = (employer: string, days: number, start: string, end?: string) =>
+      certificate({
+        year: 2025,
+        employer,
+        days,
+        start,
+        ...(end !== undefined && { end }),
+        fiscal: { 1: "9.000,00" },
+        hash: employer,
+      });
+    const days = (...documents: ReadonlyArray<Document>) => {
+      const { days, notes } = estimate(documents);
+      const said = notes.join(" ");
+      return [
+        days,
+        said.includes("in comune tra due lavori"),
+        said.includes("si sono sovrapposti"),
+      ];
+    };
+    const first = of(FIRST, 181, "01/03/2020", "30/06/2025");
+    // Both from January to June: 181 days, not 362.
+    expect(days(first, of(SECOND, 181, "01/01/2025", "30/06/2025"))).toEqual([181, true, false]);
+    // One after the other: nothing to say.
+    expect(days(first, of(SECOND, 184, "01/07/2025"))).toEqual([365, false, false]);
+    // From April, of which three months are shared.
+    expect(days(first, of(SECOND, 275, "01/04/2025"))).toEqual([365, true, false]);
+    // A few days in a longer contract: they could be any, so it only says so.
+    expect(days(first, of(SECOND, 10, "01/06/2025", "31/08/2025"))).toEqual([191, false, true]);
+    // A date that can't be read, or that doesn't fit the days.
+    expect(days(first, of(SECOND, 100, "99/99/2025"))).toEqual([281, false, true]);
+    expect(days(first, of(SECOND, 100, "01/12/2025"))).toEqual([281, false, true]);
+    expect(days(first)).toEqual([181, false, false]);
   });
 
   const fee = (reason: string, boxes: Readonly<Record<number, string>>) =>

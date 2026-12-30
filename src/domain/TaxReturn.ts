@@ -74,6 +74,9 @@ interface Source {
   readonly fixedTerm: boolean;
   readonly relief: number;
   readonly days: number;
+  /** The first and the last day of the year that the job had, counted from 1. Null when only
+   * the days are known. */
+  readonly period: readonly [from: number, to: number] | null;
   readonly irpef: number;
   readonly family: number;
   readonly expenses: number;
@@ -96,6 +99,39 @@ const ratio = (value: number) => Math.floor(round(value * 1_000_000) / 100) / 10
 
 const YEAR = 365;
 const daysOf = (slips: ReadonlyArray<Payslip>) => Math.round((monthsIn(slips) * YEAR) / 12);
+
+/** When a certificate's job was, in its year. One that counts another job's days too says only
+ * when the last one was. */
+const periodOf = ({ days, end, others, start, year }: Certificate): Source["period"] => {
+  if (start === null || others !== null) return null;
+  const dayOf = (date: string) =>
+    Math.round((Date.parse(date) - Date.UTC(year, 0, 1)) / 86_400_000) + 1;
+  const from = Math.max(1, dayOf(start));
+  const to = Math.min(YEAR, end === null ? YEAR : dayOf(end));
+  return to - from + 1 >= Math.max(1, days ?? 1) ? [from, to] : null;
+};
+
+/** The days of work of all the jobs. The ones that two of them share count once: so there can't
+ * be more than the days when there was a job. */
+const daysOfAll = (sources: ReadonlyArray<Source>) => {
+  const dated = sources.flatMap(({ days, period }) => (period === null ? [] : [{ days, period }]));
+  const there = new Set(
+    dated.flatMap(({ period: [from, to] }) =>
+      Array.from({ length: to - from + 1 }, (_, i) => from + i),
+    ),
+  );
+  const added = sum(sources.map(({ days }) => days));
+  const known = sum(dated.map(({ days }) => days));
+  const days = Math.min(YEAR, added - known + Math.min(known, there.size));
+  const spans = sum(dated.map(({ period: [from, to] }) => to - from + 1));
+  return {
+    added,
+    days,
+    /** Whether some days could still be counted twice: nothing says which ones. */
+    unsure:
+      sources.length > 1 && days === added && (dated.length < sources.length || spans > there.size),
+  };
+};
 
 /** The certificates that say something of their own: a second employer that counted the first
  * one's income makes the first one's certificate a copy. */
@@ -134,6 +170,7 @@ const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Sourc
     fixedTerm: (one.fixedTerm ?? 0) > 0,
     relief: one.relief ?? 0,
     days: one.days ?? (own.length === 0 ? YEAR : daysOf(own)),
+    period: one.days === null ? null : periodOf(one),
     irpef: one.irpef ?? 0,
     family: one.family ?? 0,
     expenses: one.expenses ?? 0,
@@ -167,6 +204,7 @@ const fromPayslips = (own: ReadonlyArray<Payslip>, before: number): Source => {
     fixedTerm: false,
     relief: 0,
     days: daysOf(own),
+    period: null,
     irpef: round(-taxOn(own) - lowered),
     family: 0,
     expenses: 0,
@@ -336,8 +374,8 @@ export const taxReturn = (
   const paidFees = addFees(({ exempt, gross }) => gross - exempt);
   const income = pay + paidFees;
   const reference = income + add((one) => one.relief);
-  const worked = sum(sources.map(({ days }) => days));
-  const days = Math.min(YEAR, worked);
+  const worked = daysOfAll(sources);
+  const { days } = worked;
   const part = days / YEAR;
 
   const deductible = Math.max(0, whole(declared.deductible ?? 0));
@@ -479,14 +517,14 @@ export const taxReturn = (
       : [
           `Le detrazioni per spese, ${euroRounded(given)}, sono quelle già date dal datore di lavoro: nel 730 vero vanno indicate di nuovo.`,
         ]),
-    ...(worked > YEAR
+    ...(worked.added > days
       ? [
-          `I giorni di lavoro sommano ${worked}, ma quelli in comune tra due lavori contano una volta sola: qui sono ${YEAR}.`,
+          `I giorni di lavoro sommano ${worked.added}, ma quelli in comune tra due lavori contano una volta sola: qui sono ${days}.`,
         ]
       : []),
-    ...(sources.length > 1 && worked <= YEAR
+    ...(worked.unsure
       ? [
-          `I giorni di lavoro sono la somma di quelli di ogni lavoro, ${worked}. Se due lavori si sono sovrapposti, i giorni in comune contano una volta sola e le detrazioni sono più basse di così.`,
+          `I giorni di lavoro sono la somma di quelli di ogni lavoro, ${days}. Se due lavori si sono sovrapposti, i giorni in comune contano una volta sola e le detrazioni sono più basse di così.`,
         ]
       : []),
     ...(unsure
