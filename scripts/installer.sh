@@ -19,6 +19,7 @@ printf '@"%%~dp0quadra.exe" %%*\r\n' > "$app/bin/buste-paga.cmd"
 cp native/target/pdfium/bin/pdfium.dll "$app/"
 # For its notifications, which don't take the icon inside the app.
 cp assets/icon.png "$app/"
+scripts/licenses.sh "$app/licenses"
 mkdir -p "$app/licenses/pdfium"
 cp -r native/target/pdfium/LICENSE native/target/pdfium/licenses/. "$app/licenses/pdfium/"
 

@@ -33,6 +33,8 @@ plutil -insert CFBundleVersion -string "$version" "$widget/Contents/Info.plist"
   native/widget/GlanceView.swift native/widget/Widget.swift -o "$widget/Contents/MacOS/BustePagaWidget"
 "${swift[@]}" -emit-library native/widget/Reload.swift -o "$app/Contents/Frameworks/libreload.dylib"
 
+scripts/licenses.sh "$app/Contents/Resources/licenses"
+
 # From the inside out: `--deep` would drop the widget's entitlements, and without its
 # sandbox macOS ignores it.
 codesign --force --sign - "$app/Contents/Frameworks/libreload.dylib"

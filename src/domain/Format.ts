@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR MIT
+// The Raycast extension runs this file, and is under the MIT license.
+
 // Italian formatting by hand: the app's JavaScript engine has no `Intl`.
 
 export const MONTHS = [

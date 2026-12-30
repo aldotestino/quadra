@@ -113,6 +113,13 @@ test("only runs the app's code that needs no package, since the extension has it
     }
     expect([...taken].toSorted()).toEqual(["src/domain/Format.ts", "src/domain/Search.ts"]);
     expect(packages).toEqual([]);
+    // They end up inside the extension, which is under the MIT license: so are they, beside the
+    // app's own.
+    for (const file of taken) {
+      // Git for Windows can check the files out with its own line endings.
+      const [first] = (yield* fs.readFileString(file)).split(/\r?\n/);
+      expect(`${file}: ${first}`).toBe(`${file}: // SPDX-License-Identifier: AGPL-3.0-only OR MIT`);
+    }
   }).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 
 describe("the extension's figures", () => {

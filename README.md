@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://aldotestino.github.io/buste-paga/">Website</a> ·
-  <a href="https://github.com/aldotestino/buste-paga/releases/latest">Download</a> ·
+  <a href="https://quadra.aldotestino.dev/">Website</a> ·
+  <a href="https://github.com/aldotestino/quadra/releases/latest">Download</a> ·
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
@@ -24,8 +24,8 @@ Drop a payslip's PDF on the window: it's copied into `~/Documents/payslips` as `
 and every chart updates. The app reads each line, shows where the money goes, says why this
 month's net isn't last month's and works out the next twelve payslips. It creates that folder
 if it's missing, and the settings can choose another one. Changes made to the folder
-from outside show up too. Payslips stay on this computer: [Privacy](#privacy) has the two
-things it goes online for.
+from outside show up too. Payslips stay on this computer: [Privacy](#privacy) says
+when it goes online.
 
 The app speaks Italian, so this page calls its pages and buttons by their own names, in
 quotes. The payslips in the pictures are made up.
@@ -47,16 +47,15 @@ This page describes the Mac app. [Windows](#windows) has what is different there
   [Command line](#command-line) · [AI assistants](#ai-assistants)
 - **Good to know:** [Privacy](#privacy) · [Where things are](#where-things-are)
 - **Work on it:** [Development](#development) · [Every year](#every-year) · [Site](#site) ·
-  [Releases](#releases)
+  [Releases](#releases) · [Contributing](CONTRIBUTING.md) · [License](#license)
 
 ## Install
 
 Download the `.dmg` from the
-[latest release](https://github.com/aldotestino/buste-paga/releases/latest), open it
+[latest release](https://github.com/aldotestino/quadra/releases/latest), open it
 and drag Quadra to Applications. It's for Macs with Apple silicon. Apple hasn't
 checked the app, so macOS stops it the first time: open it once, then choose **Open
-Anyway** in System Settings → Privacy & Security. This repository is private, so the
-release only opens for a GitHub account that can see it.
+Anyway** in System Settings → Privacy & Security.
 
 The `quadra` command is inside the app. To use it in a terminal:
 
@@ -79,7 +78,7 @@ again for access to Documents after each install.
 ### Windows
 
 For Windows 10 or 11 on x64. Download the `-setup.exe` from the
-[latest release](https://github.com/aldotestino/buste-paga/releases/latest) and run it: it
+[latest release](https://github.com/aldotestino/quadra/releases/latest) and run it: it
 installs the app for one person, without an administrator, and can add the `quadra`
 command to the terminal. The installer isn't signed, so SmartScreen may stop it: choose
 **More info**, then **Run anyway**.
@@ -128,7 +127,10 @@ aggiornamenti…" brings it to the new name, with its payslips, settings and plu
 - `BUSTE_PAGA_DIR` and `BUSTE_PAGA_PLUGINS` still work, when there is no `QUADRA_DIR` or
   `QUADRA_PLUGINS`.
 - What nobody sees has the first name, so that nothing is lost: the app's ID, the folder of its
-  settings, the daily check, and this repository.
+  settings and the daily check.
+- This repository was `aldotestino/buste-paga`. GitHub brings its old links here, and up to version
+  1.3.0 the app looks for updates through them: a new repository with that name would stop both.
+  The site's old address, `aldotestino.github.io/buste-paga`, doesn't lead to the new one.
 
 ### Updates
 
@@ -137,8 +139,8 @@ riavvia" downloads its disk image, checks it, replaces the app and opens it agai
 (`native/src/update.rs`). The app only looks when asked, and has to be in Applications to
 replace itself.
 
-It needs [GitHub's command](https://cli.github.com), signed in to an account that can see
-this repository. The app never sees the login:
+It needs [GitHub's command](https://cli.github.com), signed in to any GitHub account. The app
+never sees the login:
 
 ```bash
 brew install gh
@@ -399,16 +401,15 @@ Italian or Spanish. This repository has two, in `plugins`:
 To install one:
 
 ```bash
-gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/contents/plugins/tim.js > tim.js
+curl -fsSLO https://raw.githubusercontent.com/aldotestino/quadra/main/plugins/tim.js
 quadra plugin add tim.js ~/Downloads/old-job/*.pdf
 ```
 
 To make another, give an AI assistant that can run commands your PDFs and the skill in
-[`skills/payslip-plugin`](skills/payslip-plugin/SKILL.md). This installs it, for a GitHub
-account that can see this repository:
+[`skills/payslip-plugin`](skills/payslip-plugin/SKILL.md). This installs it:
 
 ```bash
-npx skills add aldotestino/buste-paga
+npx skills add aldotestino/quadra
 ```
 
 Then ask:
@@ -670,6 +671,10 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
   signed in, and the payslips are downloaded when that is asked for, or by the automatic
   sync when it's on. For [updates](#updates): when asked, through GitHub's command. The
   logins are those two commands', and the app never sees them.
+- **When the command crashes.** `quadra` has [Bun](https://bun.sh) inside it. If Bun itself crashes,
+  it sends its authors a trace of the error, at `bun.report`, which they say has nothing personal.
+  The daily check, the assistants and Raycast run that command too. `DO_NOT_TRACK=1` in the
+  environment stops it.
 - **AI assistants.** Connecting one is a choice, in the settings. What it reads reaches its
   provider, and so do the PDFs given to one to [make a plugin](#plugins).
 - **A shared screen.** [Hiding the figures](#hiding-the-figures) takes them out of the
@@ -778,11 +783,10 @@ What to bring up to date:
 
 ### Site
 
-`site` is the app's page, at <https://aldotestino.github.io/buste-paga/>. `bun run site` builds
-it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
+`site` is the app's page, at <https://quadra.aldotestino.dev/>: GitHub Pages, with the domain in
+the repository's settings and a `CNAME` record on Cloudflare. `bun run site` builds it into
+`dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
 once the release that may come with it is out, so that the page names it.
-Anyone can see the page, but its button leads to the latest release, which only opens for who
-has access to this repository.
 
 The page is written with Effect UI too (`site/page`). The build draws it as HTML, and the
 browser goes on from there.
@@ -811,6 +815,9 @@ opens. What it says of each is in `site/news.ts`, by hand: shorter than `CHANGEL
 Italian. A version that isn't there yet has the first words of its changelog, in English, and
 the build says so.
 
+`legal.html` has the privacy notice, the terms and the licenses, from `site/page/Legal.ts`. A
+change to what the app or the site sends or keeps has to be written there too, with its date.
+
 `bun run site:dev` serves the site at <http://localhost:4321>, and builds it again when its code
 changes.
 
@@ -829,3 +836,35 @@ releases both on GitHub. That pull request is a good place to write the version'
 
 `bun run dmg` builds the same disk image here. It needs
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.
+
+`scripts/licenses.sh` puts in the app the licenses of what is inside it, from what cargo and npm
+say. `assets/licenses/bun.txt` has those of Bun, which is inside the command:
+`scripts/bun-licenses.sh` writes it again when the version of Bun changes.
+
+## License
+
+Copyright © 2026 Aldo Testino, Davide Abbattista and the Quadra contributors.
+
+Quadra is free software, under the
+[GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Anyone can use it,
+change it and share it, also for money. Whoever shares it, changed or not, or lets others use a
+changed one over a network, has to give them its source under the same license. It comes without
+any warranty.
+
+These have a license of their own:
+
+- `raycast`, which is under the [MIT license](raycast/LICENSE), the only one that Raycast takes.
+  The two files of the app that it runs, `src/domain/Format.ts` and `src/domain/Search.ts`, are
+  under either license, so that the extension is under the MIT one once built too.
+- The libraries that the app is made with, whose texts are in the app's `licenses` folder.
+- The icons in `assets/icons`, which are [Lucide's](assets/icons/LICENSE).
+
+Plugins aren't covered: one that you write is yours, under the license you choose, also when it
+starts from the example in `skills/payslip-plugin`.
+
+Quadra is an independent project. It isn't affiliated with Deel, Zucchetti, TeamSystem, SAP, TIM
+or the others it names, whose trademarks are their own. What it works out is an estimate, and no
+tax or legal advice.
+
+To help, read [CONTRIBUTING.md](CONTRIBUTING.md) first: above all, never put a real payslip in an
+issue or a pull request. A security problem goes [in private](SECURITY.md).

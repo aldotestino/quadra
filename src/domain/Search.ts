@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR MIT
+// The Raycast extension runs this file, and is under the MIT license.
+
 import type { Category } from "./Payslip.ts";
 
 // Looking for a line. The Raycast extension has it too, so this file only imports types.
