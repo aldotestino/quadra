@@ -283,6 +283,10 @@ const less = (amount: number | null) => (amount === null ? null : round(-amount)
 const INPS = /\b(inps|ivs|cigs|fis)\b/i;
 const DISCOUNT = /\beson/i;
 
+/** The law 207/2024 pays a sum or lowers the tax. A payslip can have the second as a line that
+ * gives money back, and the certificate has the tax already without it. */
+const LOWERS_TAX = /\bUlt\. ?detr/i;
+
 /** A certificate beside the payslips of its employer in its year: each amount that both
  * have, and whether they agree. */
 export const certified = (certificate: Certificate, payslips: ReadonlyArray<Payslip>) => {
@@ -333,10 +337,17 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
 
   // The tax on the TFR is a line among the others on a payslip, and apart on a certificate.
   const onTfr = round((certificate.tfrTax ?? 0) + (certificate.tfrGrowthTax ?? 0));
+  const bonusLines = slips.flatMap(({ items }) =>
+    items.filter(({ category }) => category === "bonus"),
+  );
+  const lowered = sum(
+    bonusLines.flatMap(({ amount, label }) => (LOWERS_TAX.test(label) ? amount : [])),
+  );
+  const withheld = less(said(slips, "irpef", "yearEnd"));
   row(
     "IRPEF trattenuta",
     certificate.irpef === null ? null : own(certificate.irpef, others?.irpef),
-    less(said(slips, "irpef", "yearEnd")),
+    withheld === null ? null : round(withheld - lowered),
     certificate.irpef === null || onTfr === 0
       ? undefined
       : {
@@ -386,7 +397,12 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
   // Only what the employer says it paid: a bonus that wasn't due isn't certified, and
   // comes back in the payslips of the year after.
   const bonuses = [certificate.integrative, certificate.exempt].flatMap((amount) => amount ?? []);
-  row("Bonus fiscali", bonuses.length === 0 ? null : sum(bonuses), said(slips, "bonus"));
+  const paid = bonusLines.flatMap(({ amount, label }) => (LOWERS_TAX.test(label) ? [] : amount));
+  row(
+    "Bonus fiscali",
+    bonuses.length === 0 ? null : sum(bonuses),
+    paid.length === 0 ? null : sum(paid),
+  );
 
   return { slips, rows, agrees: rows.every(({ agrees }) => agrees !== false) };
 };

@@ -156,6 +156,9 @@ export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
 /** What is set aside for the end of the job, on some gross pay. */
 export const tfrOn = (gross: number, base = gross) => gross / 13.5 - base * 0.005;
 
+/** What joining a fund costs, to the employee and the employer. It's paid once. */
+const JOINING = /\biscriz/i;
+
 /** The fund on the last payslip. Shares that aren't printed come from the amounts. */
 const plannedFund = (last: Payslip | undefined): PlannedFund => {
   if (last === undefined || last.fund === null) {
@@ -166,8 +169,9 @@ const plannedFund = (last: Payslip | undefined): PlannedFund => {
   const pay = total(last, "pay");
   const shareOf = (amount: number, whole = pay) =>
     whole > 0 ? Math.max(0, round((amount / whole) * 100)) : 0;
-  const rate = fund.rate ?? shareOf(-total(last, "fund"));
-  const employerRate = fund.employerRate ?? shareOf(total(last, "memoEmployer"));
+  const monthly = { ...last, items: last.items.filter(({ label }) => !JOINING.test(label)) };
+  const rate = fund.rate ?? shareOf(-total(monthly, "fund"));
+  const employerRate = fund.employerRate ?? shareOf(total(monthly, "memoEmployer"));
   // The TFR's base isn't quite the pay.
   const tfrRate = Math.min(
     100,

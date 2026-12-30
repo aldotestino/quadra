@@ -292,6 +292,23 @@ describe("a certificate beside its payslips", () => {
     });
   });
 
+  test("takes the tax that the law 207/2024 lowers off the IRPEF, not among the bonuses", () => {
+    const lowered = months.map((month, i) =>
+      i === 0
+        ? {
+            ...month,
+            items: [
+              ...month.items.map((one) =>
+                one.category === "irpef" ? { ...one, amount: one.amount - 80 } : one,
+              ),
+              item("bonus", "Ult.detraz.LDip. 2025", 80),
+            ],
+          }
+        : month,
+    );
+    expect(rows(found, lowered)).toEqual(rows(found, months));
+  });
+
   test("says which amounts differ, and by how much it is told apart", () => {
     const less = months.map((month, i) =>
       i === 0
