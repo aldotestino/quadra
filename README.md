@@ -242,7 +242,7 @@ PDF isn't drawn.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/shots/year-dark.webp" />
-  <img src="site/shots/year-light.webp" alt="A year on one page: its net, gross and taxes, and a diagram from the gross to the net" />
+  <img src="site/shots/year-light.webp" alt="A year on one page: its net, gross and taxes, a diagram from the gross to the net, and the start of its “730 di prova”" />
 </picture>
 
 A click on a year in the sidebar opens the year on one page: its net, gross and taxes and
