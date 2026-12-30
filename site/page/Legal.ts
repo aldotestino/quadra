@@ -18,7 +18,7 @@ interface Part {
   >;
 }
 
-const ISSUES = `${REPOSITORY}/issues`;
+const EMAIL = "aldotestino4@gmail.com";
 const PARTS: ReadonlyArray<Part> = [
   {
     id: "privacy",
@@ -78,14 +78,14 @@ const PARTS: ReadonlyArray<Part> = [
         [
           "Quadra è un progetto di ",
           ["Aldo Testino", "https://github.com/aldotestino"],
-          " e di chi vi contribuisce. Per una domanda sulla privacy apri una ",
-          ["segnalazione", ISSUES],
-          ", senza dati personali.",
+          " e di chi vi contribuisce. Per una domanda sulla privacy scrivi a ",
+          [EMAIL, `mailto:${EMAIL}`],
+          ". Quello che scrivi serve solo a risponderti.",
         ],
         [
           "Il regolamento europeo (GDPR) ti dà il diritto di chiedere accesso, correzione e cancellazione dei tuoi dati, e di reclamare al ",
           ["Garante per la protezione dei dati personali", "https://www.garanteprivacy.it"],
-          ". Qui non ne conserviamo: per i registri delle visite rivolgiti a GitHub.",
+          ". Noi abbiamo solo quelli che ci scrivi: per i registri delle visite rivolgiti a GitHub.",
         ],
       ],
     ],
