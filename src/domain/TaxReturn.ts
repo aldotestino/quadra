@@ -17,6 +17,8 @@ const NUMBERED = 2026;
 
 /** Up to this, a tax is neither given back nor taken. */
 const TOO_LITTLE = 12;
+/** How much of the town's surtax is paid ahead for the year after. */
+const AHEAD = 0.3;
 
 export const TaxReturn = Schema.Struct({
   /** The year of the income, and the form's, which is the one after. */
@@ -76,7 +78,12 @@ interface Source {
   readonly family: number;
   readonly expenses: number;
   /** The surtaxes that were withheld, or will be. Only a certificate says them. */
-  readonly surtaxes: { readonly regional: number; readonly municipal: number } | null;
+  readonly surtaxes: {
+    readonly regional: number;
+    readonly municipal: number;
+    /** What the employer takes ahead for the year after. */
+    readonly ahead: number;
+  } | null;
   /** The bonuses that were paid. Null when only the tax office could say. */
   readonly integrative: number | null;
   readonly exempt: number | null;
@@ -124,6 +131,7 @@ const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Sourc
     surtaxes: {
       regional: one.regional ?? 0,
       municipal: (one.municipalPaid ?? 0) + (one.municipal ?? 0),
+      ahead: one.municipalAhead ?? 0,
     },
     integrative: one.integrative ?? 0,
     // An unknown form can have the sum in a box that the app doesn't look at.
@@ -316,6 +324,7 @@ export const taxReturn = (
   const then = place && (placeNamed(place.town, place.region, year) ?? place);
   const paidRegional = known((one) => one.surtaxes?.regional ?? null);
   const paidMunicipal = known((one) => one.surtaxes?.municipal ?? null);
+  const paidAhead = known((one) => one.surtaxes?.ahead ?? null);
   // Who owes no IRPEF owes no surtax.
   const surtaxes =
     then === null || paidRegional === null || paidMunicipal === null
@@ -324,6 +333,12 @@ export const taxReturn = (
           regional: { due: net === 0 ? 0 : whole(then.regional(taxable)), paid: paidRegional },
           municipal: { due: net === 0 ? 0 : whole(then.municipal(taxable)), paid: paidMunicipal },
         };
+
+  // Each employer takes the advance on its own income: the return takes the rest.
+  const ahead =
+    surtaxes === null || paidAhead === null
+      ? null
+      : { due: whole(surtaxes.municipal.due * AHEAD), paid: paidAhead };
 
   const numbered = (line: string) => (year + 1 === NUMBERED ? line : null);
   const step = (line: string, name: string, amount: number) => ({
@@ -362,6 +377,9 @@ export const taxReturn = (
           result("93", "Addizionale comunale", surtaxes.municipal.paid - surtaxes.municipal.due),
         ]),
   ];
+  if (ahead !== null && ahead.due > ahead.paid) {
+    results.push(result("97", `Acconto comunale ${year + 1}`, ahead.paid - ahead.due));
+  }
   const total = sum(results.flatMap(({ amount, ignored }) => (ignored ? [] : amount)));
 
   const bare = sources.filter(({ from }) => from === "payslips");
@@ -409,7 +427,7 @@ export const taxReturn = (
       : []),
     ...(net - withheld > 51
       ? [
-          `Con un debito IRPEF il 730 può chiedere anche un acconto per il ${year + 1}, che qui non c'è.`,
+          `Con un debito IRPEF il 730 può chiedere anche un acconto IRPEF per il ${year + 1}, che qui non c'è.`,
         ]
       : []),
   ];
@@ -441,6 +459,12 @@ export const taxReturn = (
               step("73", "Addizionale regionale nella CU", surtaxes.regional.paid),
               step("75", "Addizionale comunale dovuta", surtaxes.municipal.due),
               step("76", "Addizionale comunale nella CU", surtaxes.municipal.paid),
+            ]),
+        ...(ahead === null
+          ? []
+          : [
+              ...some("78", `Acconto comunale ${year + 1} dovuto`, ahead.due),
+              ...some("79", `Acconto comunale ${year + 1} nella CU`, ahead.paid),
             ]),
       ],
       results,

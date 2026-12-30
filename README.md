@@ -528,7 +528,7 @@ the app closes.
 - A certificate that another one counts already isn't added again.
 - The town is the one of that year's surtaxes on the payslips, or the latest that they say.
 - It has the rules of the income of 2025 and 2026. Houses, other income, productivity bonuses
-  taxed apart, last year's credits, the advances for the next year and the regions' discounts
+  taxed apart, last year's credits, the IRPEF advance for the next year and the regions' discounts
   for children aren't in it.
 - A year with Spanish payslips too isn't worked out: residence and the taxes paid abroad
   decide it. Nor is one with a pension on its certificate.

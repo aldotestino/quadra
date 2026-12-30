@@ -74,7 +74,15 @@ const settled = (fiscal: Readonly<Record<number, string>> = {}) =>
     year: 2025,
     employer: FIRST,
     days: 365,
-    fiscal: { 1: "30.000,00", 21: "4.339,00", 22: "424,30", 26: "72,00", 27: "168,00", ...fiscal },
+    fiscal: {
+      1: "30.000,00",
+      21: "4.339,00",
+      22: "424,30",
+      26: "72,00",
+      27: "168,00",
+      29: "72,00",
+      ...fiscal,
+    },
   });
 
 describe("a year's 730", () => {
@@ -94,6 +102,8 @@ describe("a year's 730", () => {
       73: 424,
       75: 240,
       76: 240,
+      78: 72,
+      79: 72,
     });
     expect(found).toMatchObject({ form: 2026, days: 365, town: "Milano (MI)", total: 0 });
     expect(found.verdict).toBe("Il 730 del 2026 dovrebbe chiudersi in pari.");
@@ -153,7 +163,27 @@ describe("a year's 730", () => {
     });
     expect(found.total).toBe(2400 - 3465 - 1300 - 1200);
     expect(found.verdict).toBe("Il 730 del 2026 dovrebbe chiedere circa 3.565 €.");
-    expect(found.notes.join(" ")).toContain("può chiedere anche un acconto per il 2026");
+    expect(found.notes.join(" ")).toContain("può chiedere anche un acconto IRPEF per il 2026");
+  });
+
+  test("asks for the rest of the town's advance, which each employer took on its own income", () => {
+    const one = (employer: string, days: number, ahead: Readonly<Record<number, string>>) =>
+      certificate({
+        year: 2025,
+        employer,
+        days,
+        fiscal: { 1: "15.000,00", 21: "2.169,50", 22: "212,00", 27: "120,00", ...ahead },
+        hash: employer,
+      });
+    // The first job ended, so its employer took none: 30% of 240 € is 72 €.
+    const found = estimate([
+      one(FIRST, 181, {}),
+      one(SECOND, 184, { 29: "36,00" }),
+      surtaxes("MILANO", "LOMBARDIA"),
+    ]);
+    expect(lines(found)).toMatchObject({ 78: 72, 79: 36 });
+    expect(found.results.at(-1)).toMatchObject({ line: "97", amount: -36, ignored: false });
+    expect(found.total).toBe(-36);
   });
 
   test("doesn't count twice an income that the second employer counted", () => {
