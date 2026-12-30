@@ -21,7 +21,7 @@ Did it happen anyway? Delete it at once, and ask GitHub's support to remove what
 
 ## Reporting a bug
 
-[Open an issue](https://github.com/aldotestino/buste-paga/issues/new/choose) with the version,
+[Open an issue](https://github.com/aldotestino/quadra/issues/new/choose) with the version,
 the system and who made the payslip, such as Zucchetti or SAP. A security problem goes
 [in private](SECURITY.md) instead.
 

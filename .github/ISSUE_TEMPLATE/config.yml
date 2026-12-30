@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security problem / Problema di sicurezza
-    url: https://github.com/aldotestino/buste-paga/security/advisories/new
+    url: https://github.com/aldotestino/quadra/security/advisories/new
     about: In private, to the maintainers only. / In privato, solo a chi mantiene il progetto.

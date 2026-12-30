@@ -4,11 +4,11 @@ Quadra reads people's payslips, so a way to get at them, or to make the app run 
 shouldn't, matters.
 
 **Don't open an issue for it.** Use
-[Report a vulnerability](https://github.com/aldotestino/buste-paga/security/advisories/new),
+[Report a vulnerability](https://github.com/aldotestino/quadra/security/advisories/new),
 which only the maintainers can read. Say which version and system it is about, and how to make it
 happen. Use made-up payslips: `bun site/demo.ts <folder>` writes some.
 
-Only the [latest release](https://github.com/aldotestino/buste-paga/releases/latest) gets fixes.
+Only the [latest release](https://github.com/aldotestino/quadra/releases/latest) gets fixes.
 This is a project of volunteers, so there is no promised time for an answer, and no reward.
 
 Two things are known, and aren't vulnerabilities:

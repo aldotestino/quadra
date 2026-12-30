@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://aldotestino.github.io/buste-paga/">Website</a> ·
-  <a href="https://github.com/aldotestino/buste-paga/releases/latest">Download</a> ·
+  <a href="https://aldotestino.github.io/quadra/">Website</a> ·
+  <a href="https://github.com/aldotestino/quadra/releases/latest">Download</a> ·
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
@@ -52,7 +52,7 @@ This page describes the Mac app. [Windows](#windows) has what is different there
 ## Install
 
 Download the `.dmg` from the
-[latest release](https://github.com/aldotestino/buste-paga/releases/latest), open it
+[latest release](https://github.com/aldotestino/quadra/releases/latest), open it
 and drag Quadra to Applications. It's for Macs with Apple silicon. Apple hasn't
 checked the app, so macOS stops it the first time: open it once, then choose **Open
 Anyway** in System Settings → Privacy & Security.
@@ -78,7 +78,7 @@ again for access to Documents after each install.
 ### Windows
 
 For Windows 10 or 11 on x64. Download the `-setup.exe` from the
-[latest release](https://github.com/aldotestino/buste-paga/releases/latest) and run it: it
+[latest release](https://github.com/aldotestino/quadra/releases/latest) and run it: it
 installs the app for one person, without an administrator, and can add the `quadra`
 command to the terminal. The installer isn't signed, so SmartScreen may stop it: choose
 **More info**, then **Run anyway**.
@@ -127,7 +127,10 @@ aggiornamenti…" brings it to the new name, with its payslips, settings and plu
 - `BUSTE_PAGA_DIR` and `BUSTE_PAGA_PLUGINS` still work, when there is no `QUADRA_DIR` or
   `QUADRA_PLUGINS`.
 - What nobody sees has the first name, so that nothing is lost: the app's ID, the folder of its
-  settings, the daily check, and this repository.
+  settings and the daily check.
+- This repository was `aldotestino/buste-paga`. GitHub brings its old links here, and up to version
+  1.3.0 the app looks for updates through them: a new repository with that name would stop both.
+  The site's old address doesn't lead to the new one.
 
 ### Updates
 
@@ -398,7 +401,7 @@ Italian or Spanish. This repository has two, in `plugins`:
 To install one:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/aldotestino/buste-paga/main/plugins/tim.js
+curl -fsSLO https://raw.githubusercontent.com/aldotestino/quadra/main/plugins/tim.js
 quadra plugin add tim.js ~/Downloads/old-job/*.pdf
 ```
 
@@ -406,7 +409,7 @@ To make another, give an AI assistant that can run commands your PDFs and the sk
 [`skills/payslip-plugin`](skills/payslip-plugin/SKILL.md). This installs it:
 
 ```bash
-npx skills add aldotestino/buste-paga
+npx skills add aldotestino/quadra
 ```
 
 Then ask:
@@ -776,7 +779,7 @@ What to bring up to date:
 
 ### Site
 
-`site` is the app's page, at <https://aldotestino.github.io/buste-paga/>. `bun run site` builds
+`site` is the app's page, at <https://aldotestino.github.io/quadra/>. `bun run site` builds
 it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
 once the release that may come with it is out, so that the page names it.
 

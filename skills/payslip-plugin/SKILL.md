@@ -15,11 +15,11 @@ The person needs the Quadra app. It was called Buste Paga up to version 1.3.0, w
 
 Tell the person that you'll read their payslips, so what is in them reaches your provider, and ask where the PDFs are. Ask for every one they have in this layout: the unusual months are the ones that break a plugin. The first and last of a job, December, one with a 13th or 14th salary, one with a tax settlement or a 730.
 
-The app's repository may already have a plugin for it, in [`plugins`](https://github.com/aldotestino/buste-paga/tree/main/plugins): try those first, with `quadra plugin test`. If you aren't in that repository, download them:
+The app's repository may already have a plugin for it, in [`plugins`](https://github.com/aldotestino/quadra/tree/main/plugins): try those first, with `quadra plugin test`. If you aren't in that repository, download them:
 
 ```bash
 for name in tim sap; do
-  curl -fsSLO "https://raw.githubusercontent.com/aldotestino/buste-paga/main/plugins/$name.js"
+  curl -fsSLO "https://raw.githubusercontent.com/aldotestino/quadra/main/plugins/$name.js"
 done
 ```
 
@@ -37,7 +37,7 @@ Done when you can point at the row or column of each of these, or say that the p
 
 ### 3. Write the plugin
 
-Write `<layout>.js` in a folder of your own, following [the format](#the-format). [`tim.js`](https://github.com/aldotestino/buste-paga/blob/main/plugins/tim.js) is a complete one: start from its helpers. When contributions and taxes are in boxes instead of lines, look at [`sap.js`](https://github.com/aldotestino/buste-paga/blob/main/plugins/sap.js) too.
+Write `<layout>.js` in a folder of your own, following [the format](#the-format). [`tim.js`](https://github.com/aldotestino/quadra/blob/main/plugins/tim.js) is a complete one: start from its helpers. When contributions and taxes are in boxes instead of lines, look at [`sap.js`](https://github.com/aldotestino/quadra/blob/main/plugins/sap.js) too.
 
 Keep the person out of it: no names, tax numbers or amounts of theirs, so that a colleague can use the same file.
 

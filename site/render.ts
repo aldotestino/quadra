@@ -22,7 +22,7 @@ const variables = (isDark: boolean) =>
 const COLORS = `:root { ${variables(false)} }
 @media (prefers-color-scheme: dark) { :root { ${variables(true)} } }`;
 
-const HOME = "https://aldotestino.github.io/buste-paga/";
+const HOME = "https://aldotestino.github.io/quadra/";
 const STYLES = ["style.css", "live.css", "page.css"];
 const SHOTS = ["start", "lines", "year", "forecast"];
 

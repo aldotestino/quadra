@@ -8,7 +8,7 @@ import { Dither, Drag, DrawRibbons, RunApp } from "./Mounts.ts";
 
 // The pieces of the page. Each is only the thing itself: `Layout.ts` says where it goes.
 
-export const REPOSITORY = "https://github.com/aldotestino/buste-paga";
+export const REPOSITORY = "https://github.com/aldotestino/quadra";
 const RELEASES = `${REPOSITORY}/releases/latest`;
 
 /** A sentence with its amounts, which the eye can hide. */
@@ -527,7 +527,7 @@ export const recipe = (page: Page) => {
           h.a.attr("href", `${REPOSITORY}/tree/main/${SKILL}`).children(SKILL),
           ". Serve Node.js.",
         ),
-        pasted(page, "npx skills add aldotestino/buste-paga", "$ "),
+        pasted(page, "npx skills add aldotestino/quadra", "$ "),
       ),
       h.li.children(
         h.h4.children("Chiedi il plugin"),

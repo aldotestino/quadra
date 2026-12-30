@@ -24,10 +24,10 @@ use serde_json::{Value, json};
 use crate::deel::{Failure, find, run, search_path};
 
 #[cfg(target_os = "macos")]
-pub const SITE: &str = "https://github.com/aldotestino/buste-paga";
+pub const SITE: &str = "https://github.com/aldotestino/quadra";
 #[cfg(target_os = "macos")]
-pub const RELEASES: &str = "https://github.com/aldotestino/buste-paga/releases";
-const REPOSITORY: &str = "github.com/aldotestino/buste-paga";
+pub const RELEASES: &str = "https://github.com/aldotestino/quadra/releases";
+const REPOSITORY: &str = "github.com/aldotestino/quadra";
 /// The end of the name of what a release has for this system. See `scripts/dmg.sh` and
 /// `scripts/installer.iss`.
 pub const IMAGE: &str = if cfg!(windows) { "-x64-setup.exe" } else { "-arm64.dmg" };
