@@ -74,7 +74,7 @@ if [[ -n $before ]]; then
   # The assistants' command is the new one, and finds the app.
   [[ $("$old/buste-paga.exe" --version) == "$("$old/bin/quadra.exe" --version)" ]]
   for command in buste-paga.exe bin/quadra.exe; do
-    [[ $("$old/$command" hidden) == false ]]
+    "$old/$command" hidden | grep -q "mostra gli importi"
   done
   # Only the command's folder is in the search path.
   [[ $(person_path | grep -o 'Programs\\Buste Paga' | wc -l) == 1 ]]
