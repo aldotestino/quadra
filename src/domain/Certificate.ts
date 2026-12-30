@@ -94,7 +94,7 @@ const flat = (text: string) => text.split(/\s+/).join(" ");
 
 export const isCertificate = (document: Document) => flat(document.text).includes(LAW);
 
-/** `13.755,99`, `29011,46`. */
+/** `1.234,56`, `12345,67`. */
 const AMOUNT = /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/;
 const amountOf = (text: string) =>
   Number(text.replace("−", "-").replace(/\./g, "").replace(",", "."));
