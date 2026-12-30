@@ -532,6 +532,9 @@ the app closes.
 - With one employer and no expenses it comes to about zero, because the employer settled the
   year already. With two that didn't know of each other, it says what is missing.
 - A certificate that another one counts already isn't added again.
+- Payslips that don't name their employer are taken as a certificate's own. When it isn't clear
+  whether something is counted once, a note says so.
+- The days of two jobs are added up. The app doesn't know which ones they share, and says so.
 - An occasional fee that has a certificate, line D5 of the form, is counted before the
   expenses for it. A year with another kind of fee isn't worked out.
 - The town is the one of that year's surtaxes on the payslips, or the latest that they say.

@@ -142,6 +142,16 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
   return plain.trim() !== "" && value >= 0 && value <= most ? value : undefined;
 };
 
+/** An amount as people write one: `1.250`, `350,50`, or `350.50` from somewhere else. A point
+ * is between thousands only when three digits follow it. */
+const amountOf = (text: string | null) => {
+  const plain = (text ?? "").replace(/[\s€]/g, "");
+  if (/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(plain)) {
+    return typed(plain.replaceAll(".", ""), MOST_SALARY, true);
+  }
+  return /^\d+\.\d{1,2}$/.test(plain) ? typed(plain, MOST_SALARY, true) : undefined;
+};
+
 /** What was typed for a year's 730. */
 export const declarationOf = (model: Model, year: number) =>
   model.declared[String(year)] ?? NO_DECLARATION;
@@ -163,7 +173,7 @@ export const declare = (
 /** A year's 730 with what was typed for it. Text that isn't an amount counts as nothing. */
 export const declaredReturn = (model: Model, year: number) => {
   const { credits, deductible } = declarationOf(model, year);
-  const [paid, given] = [deductible, credits].map((text) => typed(text, MOST_SALARY, false));
+  const [paid, given] = [deductible, credits].map(amountOf);
   return {
     result: taxReturn(model.payslips, model.certificates, year, {
       deductible: paid,

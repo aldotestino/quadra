@@ -222,6 +222,55 @@ describe("a year's 730", () => {
     ]);
   });
 
+  test("counts once the payslips that don't name their employer, beside a certificate", () => {
+    const slips = MONTHS.map((month) => simple(`${month} 2025`, month, `${month}.pdf`));
+    const one = (income: string) =>
+      estimate([
+        certificate({
+          year: 2025,
+          employer: FIRST,
+          days: 365,
+          fiscal: { 1: income, 21: "2.400,00" },
+        }),
+        ...slips,
+      ]);
+    const same = one("12.000,00");
+    expect(lines(same)).toMatchObject({ 11: 12000, 59: 2400 });
+    expect(same.notes.join(" ")).not.toContain("Non è chiaro");
+    // They don't match the certificate, so it says that something could be off.
+    const apart = one("30.000,00");
+    expect(lines(apart)).toMatchObject({ 11: 30000 });
+    expect(apart.notes.join(" ")).toContain("Non è chiaro");
+  });
+
+  test("keeps a job that has only payslips beside a certificate that counts another one", () => {
+    const of = (employer: string, days: number, income: string, others = {}) =>
+      certificate({ year: 2025, employer, days, fiscal: { 1: income }, others, hash: employer });
+    const third = [
+      ...MONTHS.slice(0, 3).map((month) =>
+        simple(`${month} 2025`, month, `${month}.pdf`, "05555555555 \nTerza S.p.A."),
+      ),
+      // The last job goes on after it.
+      simple("Dicembre 2025", "last", "last.pdf", `${SECOND} \nSeconda S.p.A.`),
+    ];
+    const both = of(SECOND, 184, "30.000,00", { 531: "12.000,00" });
+    // The first job's certificate explains what the second one counted: the third is apart.
+    const found = estimate([of(FIRST, 181, "12.000,00"), both, ...third]);
+    expect(lines(found)).toMatchObject({ 11: 33000 });
+    expect(found.sources.map(({ from }) => from)).toEqual(["cu", "payslips"]);
+    // Without it, the third could be what it counted, and that isn't certain.
+    const without = estimate([both, ...third]);
+    expect(lines(without)).toMatchObject({ 11: 30000 });
+    expect(without.notes.join(" ")).toContain("Non è chiaro");
+  });
+
+  test("says that days shared by two jobs count once", () => {
+    const of = (employer: string) =>
+      certificate({ year: 2025, employer, days: 181, fiscal: { 1: "9.000,00" }, hash: employer });
+    expect(estimate([of(FIRST), of(SECOND)]).notes.join(" ")).toContain("si sono sovrapposti");
+    expect(estimate([of(FIRST)]).notes.join(" ")).not.toContain("si sono sovrapposti");
+  });
+
   const fee = (reason: string, boxes: Readonly<Record<number, string>>) =>
     feeCertificate({ year: 2025, fees: [{ reason, boxes }] });
 
@@ -396,7 +445,19 @@ describe("the 730 in the window", () => {
     // What isn't an amount changes nothing, and says so.
     const wrong = said(typed("credits", "cento"));
     expect(wrong.at(wrong.indexOf("Totale") + 1)).toBe("+1.595 €");
-    expect(wrong).toContain("Scrivi un importo senza centesimi, come 1.250.");
+    expect(wrong).toContain("Scrivi un importo, come 1.250 o 350,50.");
+    // Thousands and cents, whichever sign they have.
+    for (const [text, total] of [
+      ["1.250", "+2.400 €"],
+      ["100,50", "+1.696 €"],
+      ["100.50", "+1.696 €"],
+      ["€ 100", "+1.695 €"],
+      ["1.25.0", "+1.595 €"],
+      ["-5", "+1.595 €"],
+    ] as const) {
+      const shown = said(typed("credits", text));
+      expect([text, shown.at(shown.indexOf("Totale") + 1)]).toEqual([text, total]);
+    }
     // Another year has its own.
     expect(State.declarationOf(typed("credits", "100"), 2026).credits).toBeNull();
     expect(State.declarationOf(typed("credits", ""), 2025).credits).toBeNull();

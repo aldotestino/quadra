@@ -101,6 +101,8 @@ const daysOf = (slips: ReadonlyArray<Payslip>) => Math.round((monthsIn(slips) * 
  * one's income makes the first one's certificate a copy. */
 const uncounted = (certificates: ReadonlyArray<Certificate>) => {
   const copies = new Set<Certificate>();
+  /** Income of others that no certificate here has: payslips can. */
+  const elsewhere: Array<{ readonly by: string; readonly income: number }> = [];
   let unsure = false;
   for (const one of certificates) {
     if (one.others === null) continue;
@@ -111,10 +113,17 @@ const uncounted = (certificates: ReadonlyArray<Certificate>) => {
     if (same !== undefined) copies.add(same);
     else if (near(sum(rest.map((other) => other.income))))
       rest.forEach((other) => copies.add(other));
-    else if (rest.length > 0) unsure = true;
+    else {
+      elsewhere.push({ by: one.employer.id, income });
+      if (rest.length > 0) unsure = true;
+    }
   }
-  return { own: certificates.filter((one) => !copies.has(one)), unsure };
+  return { own: certificates.filter((one) => !copies.has(one)), elsewhere, unsure };
 };
+
+/** Whether payslips have the income that a certificate says. They can round it, or miss a bit. */
+const alike = (certified: number, paid: number) =>
+  Math.abs(certified - paid) <= Math.max(1, certified * 0.02);
 
 const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Source => {
   const own = slips.filter((slip) => slip.employer?.id === one.employer.id);
@@ -224,7 +233,9 @@ const sourcesOf = (
   const slips = payslips.filter((slip) => slip.year === year);
   const italian = slips.filter((slip) => slip.country === "it");
   const certified = certificates.filter((one) => one.year === year);
-  const { own, unsure } = uncounted(certified.filter((one) => !onlyFees(one)));
+  const jobs = certified.filter((one) => !onlyFees(one));
+  const { elsewhere, own, ...rest } = uncounted(jobs);
+  let { unsure } = rest;
   if (slips.length > italian.length) {
     return {
       why: `Nel ${year} ci sono anche buste paga spagnole: con redditi in due Paesi contano la residenza e le imposte pagate all'estero, che l'app non sa calcolare.`,
@@ -249,19 +260,36 @@ const sourcesOf = (
     one.fees.map((fee) => ({ fee, from: one.employer.name ?? one.employer.id })),
   );
   const sources = own.map((one) => fromCertificate(one, slips));
-  const all = certified.flatMap((one) => (onlyFees(one) ? [] : one.employer.id));
-  /** Whether a later employer's certificate counts these payslips' income already. */
-  const counted = (last: Payslip) =>
-    own.some(({ employer, others }) => {
-      const its = italian.findLast((slip) => slip.employer?.id === employer.id);
-      return others !== null && (its === undefined || its.key > last.key);
+  const known = new Set(jobs.map(({ employer }) => employer.id));
+  const bare = [...new Set(italian.map((slip) => slip.employer?.id ?? null))]
+    .filter((id) => id === null || !known.has(id))
+    .map((id) => {
+      const of = italian.filter((slip) => (slip.employer?.id ?? null) === id);
+      return { id, of, income: fromPayslips(of, 0).income };
     });
-  const employers = [...new Set(italian.map((slip) => slip.employer?.id ?? null))];
-  for (const id of employers) {
-    if (id !== null && all.includes(id)) continue;
-    const of = italian.filter((slip) => (slip.employer?.id ?? null) === id);
+  const together = sum(bare.map(({ income }) => income));
+  /** Whether a certificate has these payslips' income already, and whether that is certain. */
+  const counted = (id: string | null, last: Payslip, income: number) => {
+    // Payslips that don't name their employer fit any, as everywhere in the app.
+    if (id === null && jobs.length > 0) {
+      return { yes: true, sure: jobs.some((one) => alike(one.income, income)) };
+    }
+    if (elsewhere.some((one) => alike(one.income, income) || alike(one.income, together))) {
+      return { yes: true, sure: true };
+    }
+    // A later employer counted something that nothing here explains: it could be this.
+    const could = elsewhere.some(({ by }) => {
+      const its = italian.findLast((slip) => slip.employer?.id === by);
+      return its === undefined || its.key > last.key;
+    });
+    return { yes: could, sure: !could };
+  };
+  for (const { id, income, of } of bare) {
     const last = of.at(-1);
-    if (last === undefined || counted(last)) continue;
+    if (last === undefined) continue;
+    const already = counted(id, last, income);
+    if (!already.sure) unsure = true;
+    if (already.yes) continue;
     const later = payslips.some((slip) => slip.key > last.key && slip.employer?.id !== id);
     if (last.month !== 12 && !last.ended && !later) {
       return {
@@ -452,9 +480,14 @@ export const taxReturn = (
           `I giorni di lavoro sommano ${worked}, ma quelli in comune tra due lavori contano una volta sola: qui sono ${YEAR}.`,
         ]
       : []),
+    ...(sources.length > 1 && worked <= YEAR
+      ? [
+          `I giorni di lavoro sono la somma di quelli di ogni lavoro, ${worked}. Se due lavori si sono sovrapposti, i giorni in comune contano una volta sola e le detrazioni sono più basse di così.`,
+        ]
+      : []),
     ...(unsure
       ? [
-          "Una CU conta anche redditi di un altro datore di lavoro che non corrispondono alle altre CU: qualcosa potrebbe essere contato due volte.",
+          "Non è chiaro se tutti i redditi delle buste paga e delle CU sono contati una volta sola: controlla il reddito complessivo.",
         ]
       : []),
     ...(results.some(({ ignored }) => ignored)

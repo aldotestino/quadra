@@ -62,7 +62,7 @@ export const taxReturnCard = (h: H, theme: Theme, model: Model, year: number) =>
       value: typed[name] ?? "",
       placeholder: "0",
       unit: "€",
-      note: wrong[name] ? "Scrivi un importo senza centesimi, come 1.250." : note,
+      note: wrong[name] ? "Scrivi un importo, come 1.250 o 350,50." : note,
       wrong: wrong[name],
       change: (text) => Message.EditedDeclaration({ year, field: name, text }),
     });
