@@ -40,6 +40,12 @@ add acornjs/acorn
 get https://raw.githubusercontent.com/juliangruber/constants-browserify/HEAD/LICENSE.md > "$work/text"
 add "constants-browserify (npm)"
 
+# The files that the page links to: a project can have more than the one that GitHub shows.
+for path in $(grep -oE 'https://github\.com/[^ )]+/blob/[^ )#]+' "$work/page" | grep -iE '/(licen[sc]e|copying)[^/]*$' | cut -d/ -f4- | sort -u); do
+  get "https://raw.githubusercontent.com/${path/\/blob\///}" > "$work/text" || : > "$work/text"
+  add "${path/\/blob\//: }"
+done
+
 for name in $(grep -oE 'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' "$work/page" | cut -d/ -f4,5 | sort -fu); do
   case $name in oven-sh/[Ww]eb[Kk]it | h2o/picohttpparser | acornjs/acorn) continue ;; esac
   gh api "repos/$name/license" --jq .content 2>/dev/null | base64 -d > "$work/text" || : > "$work/text"
