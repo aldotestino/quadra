@@ -39,14 +39,14 @@ const whole = (place?: "beside" | "under" | "right") =>
     },
     inps: { 4: "15.000,00", 6: "1.378,50" },
     others: {
-      412: "300,00",
-      413: "38,71",
+      412: "280,00",
+      413: "41,20",
       725: "650,00",
       801: "1.180,00",
       804: "200,00",
       810: "1.180,00",
-      813: "202,56",
-      920: "0,31",
+      813: "215,40",
+      920: "0,45",
     },
   });
 
@@ -72,15 +72,15 @@ describe("a Certificazione Unica", () => {
       municipalAhead: 27.03,
       integrative: 600,
       exempt: 650,
-      fund: 338.71,
+      fund: 321.2,
       others: null,
       socialBase: 15000,
       social: 1378.5,
       tfrPaid: 1180,
       tfrTax: 200,
       tfrKept: 1180,
-      tfrMoved: 202.56,
-      tfrGrowthTax: 0.31,
+      tfrMoved: 215.4,
+      tfrGrowthTax: 0.45,
     });
   });
 
@@ -92,10 +92,10 @@ describe("a Certificazione Unica", () => {
 
   test("has an empty box as nothing, and a figure without thousands as it is", () => {
     const little = read1(
-      certificate({ year: 2024, fiscal: { 2: "3200,00", 21: "736,00" }, place: "under" }),
+      certificate({ year: 2024, fiscal: { 2: "4100,00", 21: "615,00" }, place: "under" }),
     );
     // The income is of a contract with an end, in the second box.
-    expect(little).toMatchObject({ year: 2024, income: 3200, irpef: 736 });
+    expect(little).toMatchObject({ year: 2024, income: 4100, irpef: 615 });
     expect(little).toMatchObject({
       regional: null,
       municipal: null,
@@ -227,8 +227,8 @@ describe("a certificate beside its payslips", () => {
         item("social", "Ctr fondo sanitario", -50),
         item("irpef", "Ritenute IRPEF", -1000),
         item("bonus", "Bonus", 600),
-        item("fund", "Fondo", -150),
-        item("memoEmployer", "Fondo azienda", 19.35),
+        item("fund", "Fondo", -140),
+        item("memoEmployer", "Fondo azienda", 20.6),
         item("memoTfr", "TFR al fondo", 100),
       ],
       6500.25,
@@ -240,13 +240,13 @@ describe("a certificate beside its payslips", () => {
         item("pay", "Retribuzione", 7500),
         item("social", "Contributi INPS", -678.5),
         item("social", "Esonero contr. IVS", 40),
-        item("irpef", "Ritenute IRPEF", -1200.31),
+        item("irpef", "Ritenute IRPEF", -1200.45),
         item("yearEnd", "Conguaglio IRPEF", -100),
         item("bonus", "Somma L.207/24", 650),
-        item("fund", "Fondo", -150),
-        item("memoEmployer", "Fondo azienda", 19.36),
-        item("memoTfr", "TFR al fondo", 102.56),
-        item("tfr", "Liquidazione TFR", 1180.31),
+        item("fund", "Fondo", -140),
+        item("memoEmployer", "Fondo azienda", 20.6),
+        item("memoTfr", "TFR al fondo", 115.4),
+        item("tfr", "Liquidazione TFR", 1180.45),
       ],
       13000.5,
     ),
@@ -265,23 +265,23 @@ describe("a certificate beside its payslips", () => {
     expect(rows(found, months)).toEqual({
       // The income since January is on the last payslip.
       "Reddito imponibile": [13000.5, 13000.5, true, ""],
-      // The payslips have the tax on the TFR among the others: 200,00 € and 0,31 €.
+      // The payslips have the tax on the TFR among the others: 200,00 € and 0,45 €.
       "IRPEF trattenuta": [
         2100,
-        2300.31,
+        2300.45,
         true,
-        "Le buste paga hanno qui anche 200,31 € di imposta sul TFR, che la CU certifica a parte.",
+        "Le buste paga hanno qui anche 200,45 € di imposta sul TFR, che la CU certifica a parte.",
       ],
       // INPS's own lines, before a discount on them, and without another fund's.
       "Contributi INPS": [1378.5, 1378.5, true, ""],
-      "Fondo pensione, tu e l'azienda": [338.71, 338.71, true, ""],
-      "TFR al fondo pensione": [202.56, 202.56, true, ""],
+      "Fondo pensione, tu e l'azienda": [321.2, 321.2, true, ""],
+      "TFR al fondo pensione": [215.4, 215.4, true, ""],
       // The payslips have the TFR before the tax on what it earned.
       "TFR liquidato": [
         1180,
-        1180.31,
+        1180.45,
         true,
-        "Le buste paga hanno il TFR prima di togliere 0,31 € di imposta sulla sua rivalutazione.",
+        "Le buste paga hanno il TFR prima di togliere 0,45 € di imposta sulla sua rivalutazione.",
       ],
       "Bonus fiscali": [1250, 1250, true, ""],
     });
@@ -303,7 +303,7 @@ describe("a certificate beside its payslips", () => {
           }
         : month,
     );
-    expect(rows(found, less)["IRPEF trattenuta"]).toEqual([2100, 2290.31, false, ""]);
+    expect(rows(found, less)["IRPEF trattenuta"]).toEqual([2100, 2290.45, false, ""]);
     expect(verdict(found, certified(found, less))).toEqual({
       text: "Un importo non torna con le sue 2 buste paga del 2025.",
       good: false,
@@ -372,7 +372,7 @@ describe("a certificate beside its payslips", () => {
     // A bonus that the employer doesn't certify isn't held against the payslips': it wasn't
     // due, and comes back the year after.
     const without = read1(
-      certificate({ year: 2025, employer: FIRST, fiscal: { 1: "13.000,50", 21: "2.300,31" } }),
+      certificate({ year: 2025, employer: FIRST, fiscal: { 1: "13.000,50", 21: "2.300,45" } }),
     );
     expect(Object.keys(rows(without, months))).toEqual(["Reddito imponibile", "IRPEF trattenuta"]);
   });
@@ -384,8 +384,8 @@ describe("a certificate beside its payslips", () => {
       items: month.items.filter(({ category }) => ["pay", "social", "irpef"].includes(category)),
     }));
     const said = rows(found, bare);
-    expect(said["Fondo pensione, tu e l'azienda"]).toEqual([338.71, null, null, ""]);
-    expect(said["TFR al fondo pensione"]).toEqual([202.56, null, null, ""]);
+    expect(said["Fondo pensione, tu e l'azienda"]).toEqual([321.2, null, null, ""]);
+    expect(said["TFR al fondo pensione"]).toEqual([215.4, null, null, ""]);
     expect(said["TFR liquidato"]).toEqual([1180, null, null, ""]);
     expect(said["Bonus fiscali"]).toEqual([1250, null, null, ""]);
     // What they do print is still compared: the IRPEF is short of the year-end's and the TFR's.
@@ -416,13 +416,8 @@ describe("a certificate beside its payslips", () => {
       ...month,
       items: month.items.filter(({ category }) => category !== "memoEmployer"),
     }));
-    // 300,00 € of 338,71 €: the rest can be the employer's.
-    expect(rows(found, yours)["Fondo pensione, tu e l'azienda"]).toEqual([
-      338.71,
-      300,
-      null,
-      share,
-    ]);
+    // 280,00 € of 321,20 €: the rest can be the employer's.
+    expect(rows(found, yours)["Fondo pensione, tu e l'azienda"]).toEqual([321.2, 280, null, share]);
     expect(certified(found, yours).agrees).toBe(true);
     expect(checked(found, yours).notes).not.toContain(share);
     // When the employer adds nothing, a share alone is the whole, and agrees.
@@ -431,18 +426,18 @@ describe("a certificate beside its payslips", () => {
         year: 2025,
         employer: FIRST,
         fiscal: { 1: "13.000,50" },
-        others: { 412: "300,00" },
+        others: { 412: "280,00" },
       }),
     );
-    expect(rows(alone, yours)["Fondo pensione, tu e l'azienda"]).toEqual([300, 300, true, ""]);
+    expect(rows(alone, yours)["Fondo pensione, tu e l'azienda"]).toEqual([280, 280, true, ""]);
     // And only the employer's: the same the other way.
     const theirs = months.map((month) => ({
       ...month,
       items: month.items.filter(({ category }) => category !== "fund"),
     }));
     expect(rows(found, theirs)["Fondo pensione, tu e l'azienda"]).toEqual([
-      338.71,
-      38.71,
+      321.2,
+      41.2,
       null,
       "Le buste paga non dicono quanto hai versato tu al fondo pensione.",
     ]);

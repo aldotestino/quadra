@@ -60,7 +60,7 @@ describe("SAP's layout", () => {
     regional: "2,00",
     taxes: "152,00",
     rounding: ["0,30", "-0,30"],
-    left: "161,33",
+    left: "148,50",
     net: "824,00",
   } as const;
 
@@ -74,7 +74,7 @@ describe("SAP's layout", () => {
       unknown: [],
       // This contract has 13 salaries.
       ral: 13_000,
-      leave: 161.33,
+      leave: 148.5,
       taxable: 10_900,
     });
     expect(linesOf(slip)).toEqual([
