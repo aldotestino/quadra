@@ -118,6 +118,18 @@ h1 span {
   margin-inline: auto;
 }
 
+/* Until the script makes it fly, which without one never happens: then it shows as it is. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .flight:not(.flying) {
+    animation: grounded 0s 3s backwards;
+  }
+  @keyframes grounded {
+    from {
+      visibility: hidden;
+    }
+  }
+}
+
 .flying {
   height: calc((var(--length, 6) + 1) * 100vh);
   margin-top: -40px;
@@ -959,8 +971,14 @@ h1 span {
     @keyframes settle {
       from {
         opacity: 0.2;
-        transform: translateY(70px) scale(0.94);
+        transform: translateY(var(--rise, 70px)) scale(0.94);
       }
+    }
+    /* A link leads here: the browser stops where the top is before the tile has settled. */
+    .private,
+    .forecast {
+      --rise: 0px;
+      transform-origin: 50% 0;
     }
     /* Done by the time that the whole chart is there: from then on its heights are to be read. */
     .searched {
