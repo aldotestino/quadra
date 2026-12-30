@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aldotestino.github.io/quadra/">Website</a> ·
+  <a href="https://quadra.aldotestino.dev/">Website</a> ·
   <a href="https://github.com/aldotestino/quadra/releases/latest">Download</a> ·
   <a href="CHANGELOG.md">What's new</a>
 </p>
@@ -130,7 +130,7 @@ aggiornamenti…" brings it to the new name, with its payslips, settings and plu
   settings and the daily check.
 - This repository was `aldotestino/buste-paga`. GitHub brings its old links here, and up to version
   1.3.0 the app looks for updates through them: a new repository with that name would stop both.
-  The site's old address doesn't lead to the new one.
+  The site's old address, `aldotestino.github.io/buste-paga`, doesn't lead to the new one.
 
 ### Updates
 
@@ -779,8 +779,9 @@ What to bring up to date:
 
 ### Site
 
-`site` is the app's page, at <https://aldotestino.github.io/quadra/>. `bun run site` builds
-it into `dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
+`site` is the app's page, at <https://quadra.aldotestino.dev/>: GitHub Pages, with the domain in
+the repository's settings and a `CNAME` record on Cloudflare. `bun run site` builds it into
+`dist/site`. `.github/workflows/site.yml` does the same after each push to `main`,
 once the release that may come with it is out, so that the page names it.
 
 The page is written with Effect UI too (`site/page`). The build draws it as HTML, and the
