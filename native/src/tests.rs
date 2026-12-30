@@ -765,11 +765,11 @@ esac"#,
 fn reads_a_certificate_word_by_word() {
     // A form is read box by box: each word is a token of its own, where it is on the page.
     let path = folder("pdf-cu").join("cu.pdf");
-    std::fs::write(&path, sample("COMMI 6-ter e 6-quater 21 2.172,99")).unwrap();
+    std::fs::write(&path, sample("COMMI 6-ter e 6-quater 21 1.234,56")).unwrap();
     let document = pdf::read(&path).unwrap();
     let tokens = document["rows"][0]["tokens"].as_array().unwrap();
     let words: Vec<&str> = tokens.iter().map(|token| token["text"].as_str().unwrap()).collect();
-    assert_eq!(words, ["COMMI", "6-ter", "e", "6-quater", "21", "2.172,99"]);
+    assert_eq!(words, ["COMMI", "6-ter", "e", "6-quater", "21", "1.234,56"]);
     let starts: Vec<f64> = tokens.iter().map(|token| token["x0"].as_f64().unwrap()).collect();
     assert!(starts.windows(2).all(|pair| pair[0] < pair[1]) && (starts[0] - 50.).abs() < 2., "{starts:?}");
     assert!(tokens.iter().all(|token| token["x1"].as_f64() > token["x0"].as_f64()));
