@@ -7,6 +7,7 @@ import { costTotal, netTotal, RULES } from "../src/domain/Forecast.ts";
 import { forecastItaly, type ItalianProfile } from "../src/domain/ForecastItaly.ts";
 import { monthTitle, number } from "../src/domain/Format.ts";
 import { glance, overview } from "../src/domain/News.ts";
+import { byMonth, find } from "../src/domain/Lines.ts";
 import { type Category, type Payslip, sum } from "../src/domain/Payslip.ts";
 import { placeById } from "../src/domain/Places.ts";
 import type { Data } from "./page/Data.ts";
@@ -25,6 +26,8 @@ const euro = (value: number) => `${value > 0 ? "" : "−"}${number(Math.abs(valu
 const COLOR_OF: Partial<Record<Category, keyof Colors>> = {
   social: "social",
   fund: "fund",
+  memoEmployer: "fund",
+  memoTfr: "fund",
   irpef: "irpef",
   yearEnd: "irpef",
   local: "local",
@@ -101,6 +104,8 @@ export const dataOf = (): Data | null => {
   }
   const { added, taken } = brief(last.slip);
   const short = [...added, ...taken];
+  const { kinds, listed } = find(slips, "");
+  const names = new Map(kinds);
   return {
     version: VERSION,
     year: YEAR,
@@ -153,6 +158,16 @@ export const dataOf = (): Data | null => {
       year: { ...shown.year, tone: toneOf(shown.year.up) },
       next: { ...shown.next, tone: toneOf(shown.next.up) },
     },
+    history: listed.map((line) => ({
+      label: typeset(line.label),
+      category: line.category,
+      kind: names.get(line.category) ?? "",
+      codes: line.codes,
+      color: colorOf(line.category),
+      count: line.count,
+      total: line.total,
+      values: byMonth(slips, line).map(({ value }) => value),
+    })),
     months: slips.map((slip) => ({
       name: monthTitle(slip),
       net: euro(netOf(slip)),

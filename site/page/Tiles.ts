@@ -4,6 +4,7 @@ import {
   icon,
   monthly,
   salary,
+  searched,
   split,
   terminal,
   town,
@@ -71,33 +72,17 @@ export const forecast = (page: Page) => {
     );
 };
 
-export const history = (page: Page) => {
-  const { data, h } = page;
-  const taxes = data.months.map(
-    ({ parts }) => parts.find(({ color }) => color === "var(--irpef)")?.value ?? 0,
-  );
-  const most = Math.max(...taxes);
-  return h.article.class("tile history").children(
-    said(
-      page,
-      "Ogni voce ha la sua storia",
-      "Cercala, e vedi in quali mesi compare e quanto valeva.",
-    ),
-    h.div
-      .class("searched")
-      .attr("aria-hidden", "true")
-      .children(
-        h.p.class("search").children(icon(h, "search"), h.span.children("irpef")),
-        h.div
-          .class("bars")
-          .children(
-            ...taxes.map((value, i) =>
-              h.i.style({ height: `${((value / most) * 100).toFixed(1)}%`, "--i": String(i) }),
-            ),
-          ),
+export const history = (page: Page) =>
+  page.h.article
+    .class("tile history")
+    .children(
+      said(
+        page,
+        "Ogni voce ha la sua storia",
+        "Cercala, e vedi in quali mesi compare e quanto valeva.",
       ),
-  );
-};
+      searched(page),
+    );
 
 export const desk = (page: Page) =>
   page.h.article

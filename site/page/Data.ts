@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Category } from "../../src/domain/Payslip.ts";
 
 // What the page says that comes from the app's own code. `site/data.ts` works it out when
 // the site is built, and the page gets it as its props.
@@ -70,6 +71,22 @@ export const Data = Schema.Struct({
   }),
   terminal: Schema.String,
   widget: Schema.Struct({ last: Glanced, year: Glanced, next: Glanced }),
+  /** Every line of the payslips, as "Voci" lists them. */
+  history: Schema.Array(
+    Schema.Struct({
+      label: Schema.String,
+      category: Category,
+      /** What its kind is called: a search looks there too. */
+      kind: Schema.String,
+      codes: Schema.Array(Schema.String),
+      color: Schema.String,
+      /** In how many payslips it is. */
+      count: Schema.Number,
+      total: Schema.Number,
+      /** What it comes to in each of `months`. */
+      values: Schema.Array(Schema.Number),
+    }),
+  ),
   /** Every payslip, with what it is made of from the net on. */
   months: Schema.Array(
     Schema.Struct({

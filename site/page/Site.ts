@@ -24,6 +24,9 @@ export const Site = Html.component({
     drops: 0,
     dragging: false,
     part: null,
+    search: "irpef",
+    line: null,
+    month: null,
   }),
   update: {
     ClickedEye: ($) => $.evolve({ hidden: (hidden) => !hidden }),
@@ -41,6 +44,9 @@ export const Site = Html.component({
     DroppedPayslip: ($) =>
       $.evolve({ dragging: false, drops: (drops) => drops + 1, scene: "free" }),
     PointedAtPart: ($, { part }) => $.evolve({ part }),
+    SearchedLines: ($, { text }) => $.evolve({ search: text, line: null }),
+    ChoseLine: ($, { label }) => $.evolve({ line: label }),
+    PointedAtMonth: ($, { month }) => $.evolve({ month }),
   },
   view: (h, model) => layout({ h, model, data: h.props.data }),
 });

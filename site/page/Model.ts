@@ -19,6 +19,11 @@ export const Model = Schema.Struct({
   dragging: Schema.Boolean,
   /** The part of the translated payslip that is pointed at. */
   part: Schema.NullOr(Schema.Number),
+  /** What is looked for among the lines, the one chosen among those found, and the month
+   * that is pointed at in its chart. */
+  search: Schema.String,
+  line: Schema.NullOr(Schema.String),
+  month: Schema.NullOr(Schema.Number),
 });
 export type Model = typeof Model.Type;
 
@@ -31,6 +36,9 @@ export const Message = UiSchema.TaggedEnum({
   MovedPayslip: { over: Schema.Boolean },
   DroppedPayslip: {},
   PointedAtPart: { part: Schema.NullOr(Schema.Number) },
+  SearchedLines: { text: Schema.String },
+  ChoseLine: { label: Schema.String },
+  PointedAtMonth: { month: Schema.NullOr(Schema.Number) },
 });
 export type Message = typeof Message.Type;
 

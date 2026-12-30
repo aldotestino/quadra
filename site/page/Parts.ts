@@ -1,6 +1,7 @@
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { HIDDEN, number } from "../../src/domain/Format.ts";
+import { search } from "../../src/domain/Search.ts";
 import { PAGE } from "../paper.ts";
 import { covered, type H, Message, type Page } from "./Model.ts";
 import { Dither, Drag, DrawRibbons, RunApp } from "./Mounts.ts";
@@ -388,6 +389,79 @@ export const terminal = (page: Page) => {
       ...prompt("buste-paga compare 2026-12 --with 2025-12"),
       ...prompt("buste-paga cu 2025"),
     );
+};
+
+// "Voci"
+
+/** A field that looks for a line as the app does, and that line's months. */
+export const searched = (page: Page) => {
+  const { data, h, model } = page;
+  const names = Object.fromEntries(data.history.map(({ category, kind }) => [category, kind]));
+  const found = search(data.history, model.search, names);
+  const line = found.find(({ label }) => label === model.line) ?? found[0];
+  const month = model.month === null ? undefined : data.months[model.month];
+  const value = model.month === null ? line?.total : line?.values[model.month];
+  const most = Math.max(1, ...(line?.values ?? []).map(Math.abs));
+  return h.div.class("searched").children(
+    h.div.class("search").children(
+      icon(h, "search"),
+      h.input
+        .attrs({
+          type: "text",
+          placeholder: "Cerca una voce",
+          "aria-label": "Cerca una voce",
+          autocomplete: "off",
+          spellcheck: "false",
+          enterkeyhint: "search",
+        })
+        .value(model.search)
+        .on("input", ({ value: text }) => Message.SearchedLines({ text })),
+    ),
+    h.div.class("found").children(
+      ...found.map(({ label }) =>
+        h.button
+          .key(label)
+          .attrs({
+            type: "button",
+            "aria-pressed": String(label === line?.label) as "true" | "false",
+          })
+          .on("click", Message.ChoseLine({ label }))
+          .children(label),
+      ),
+    ),
+    h.p
+      .class("worth")
+      .attr("aria-live", "polite")
+      .children(
+        ...(line === undefined
+          ? [h.span.children("Nessuna voce con queste parole.")]
+          : [
+              h.b.children(...euro(page, value ?? 0, 2)),
+              h.span.children(
+                month?.name ??
+                  (line.count === 1 ? "in 1 busta paga" : `in ${line.count} buste paga`),
+              ),
+            ]),
+      ),
+    h.div
+      .class("bars")
+      .attr("aria-hidden", "true")
+      .style({ "--color": line?.color ?? "var(--one)" })
+      .on("pointerleave", Message.PointedAtMonth({ month: null }))
+      .children(
+        ...data.months.map((_, i) =>
+          h.div
+            .class(model.month === i ? "on" : "")
+            .on("pointerenter", Message.PointedAtMonth({ month: i }))
+            .children(
+              h.i.class(line?.values[i] ? "" : "without").style({
+                height: `${((Math.abs(line?.values[i] ?? 0) / most) * 100).toFixed(1)}%`,
+                "--i": String(i),
+              }),
+            ),
+        ),
+      ),
+  );
 };
 
 // Questions
