@@ -106,7 +106,7 @@ export const layout = (page: Page) => {
           ),
           h.div.children(
             h.p.children(
-              "Trascina un PDF nella finestra. Buste Paga legge ogni voce e ti dice perché il netto è cambiato.",
+              "Trascina un PDF nella finestra. Quadra legge ogni voce e ti dice perché il netto è cambiato.",
             ),
             download(h),
           ),

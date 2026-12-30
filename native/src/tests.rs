@@ -43,7 +43,7 @@ fn sample(text: &str) -> Vec<u8> {
 }
 
 fn folder(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("buste-paga-test-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("quadra-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
@@ -82,9 +82,9 @@ impl Events {
 #[cfg(windows)]
 #[test]
 fn gives_the_daily_check_to_windows() {
-    let name = format!("Buste Paga test {}", std::process::id());
+    let name = format!("Quadra test {}", std::process::id());
     assert!(!daily::is_scheduled(&name));
-    let task = daily::task(Path::new(r"C:\Users\Nicolò\A & B\Buste Paga.exe"));
+    let task = daily::task(Path::new(r"C:\Users\Nicolò\A & B\Quadra.exe"));
     // Twice, as after an update that moved the app.
     daily::schedule(&name, &task).unwrap();
     daily::schedule(&name, &task).unwrap();
@@ -93,7 +93,7 @@ fn gives_the_daily_check_to_windows() {
     let scheduled = daily::is_scheduled(&name);
     daily::forget(&name).unwrap();
     assert!(scheduled && !daily::is_scheduled(&name));
-    assert!(kept.contains(r"A &amp; B\Buste Paga.exe") && kept.contains("<Arguments>background</Arguments>"), "{kept}");
+    assert!(kept.contains(r"A &amp; B\Quadra.exe") && kept.contains("<Arguments>background</Arguments>"), "{kept}");
     assert!(kept.contains("T10:00:00"), "{kept}");
 }
 
@@ -145,7 +145,7 @@ fn describes_the_daily_check_to_macos() {
         let output = std::process::Command::new("/usr/bin/plutil").args(["-extract", key, "raw"]).arg(&file).output();
         String::from_utf8(output.unwrap().stdout).unwrap().trim().to_string()
     };
-    assert_eq!(read("ProgramArguments.0"), "/Applications/A & <B>.app/Contents/MacOS/Buste Paga");
+    assert_eq!(read("ProgramArguments.0"), "/Applications/A & <B>.app/Contents/MacOS/Quadra");
     assert_eq!(read("ProgramArguments.1"), "background");
     assert_eq!(read("StartCalendarInterval.Hour"), "10");
 }
@@ -285,10 +285,10 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     std::fs::write(&outside, sample("Gennaio 2027")).unwrap();
     // SAFETY: no other thread of this test reads the environment yet.
     unsafe {
-        std::env::remove_var("BUSTE_PAGA_DIR");
+        std::env::remove_var("QUADRA_DIR");
         std::env::set_var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &home);
         std::env::set_var("LOCALAPPDATA", home.join("AppData/Local"));
-        std::env::set_var("BUSTE_PAGA_SOCKET", home.join("control.sock"));
+        std::env::set_var("QUADRA_SOCKET", home.join("control.sock"));
     }
 
     cx.update(gpui_kit::init);
@@ -910,20 +910,24 @@ fn hovering_shows_the_details_of_a_chart(cx: &mut TestAppContext) {
 #[test]
 fn knows_which_assistants_are_connected() {
     let home = folder("agents");
-    let status = || agents::connections(&home, |program| program != "code");
+    let known = |before| agents::connections(&home, |program| program != "code", before);
+    let status = || known(true);
     let write = |file: &str, text: &str| {
         let file = home.join(file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     };
     // A project in a folder with the same name isn't a connection.
-    write(".claude.json", r#"{ "projects": { "/x/buste-paga": { "mcpServers": { "buste-paga": {} } } } }"#);
+    write(".claude.json", r#"{ "projects": { "/x/quadra": { "mcpServers": { "quadra": {} } } } }"#);
+    // Connected before the app's new name, which still works.
     write(".codex/config.toml", "[mcp_servers.buste-paga]\ncommand = \"x\"\n");
     let agent = |id: &str, connected: bool| json!({ "id": id, "connected": connected });
     assert_eq!(status(), json!([agent("claude", false), agent("codex", true), agent("opencode", false)]));
+    // Without the old app there is nothing for it to run, so it can be connected again.
+    assert_eq!(known(false), json!([agent("claude", false), agent("codex", false), agent("opencode", false)]));
 
-    write(".claude.json", r#"{ "mcpServers": { "buste-paga": { "command": "x" } } }"#);
-    write(".config/opencode/opencode.jsonc", r#"{ "mcp": { "servers": { "buste-paga": {} } } } // mine"#);
+    write(".claude.json", r#"{ "mcpServers": { "quadra": { "command": "x" } } }"#);
+    write(".config/opencode/opencode.jsonc", r#"{ "mcp": { "servers": { "quadra": {} } } } // mine"#);
     assert_eq!(status(), json!([agent("claude", true), agent("codex", true), agent("opencode", true)]));
 }
 
@@ -937,7 +941,7 @@ fn finds_the_latest_version() {
         format!(r#"echo '{{"tagName":"v0.10.0","url":"https://example.com","assets":[{assets}]}}'"#)
     };
     let image = format!(
-        r#"{{"name":"notes.txt"}},{{"name":"Buste-Paga-0.10.0-other.zip","digest":"sha256:cd34"}},{{"name":"Buste-Paga-0.10.0{}","digest":"sha256:ab12"}}"#,
+        r#"{{"name":"notes.txt"}},{{"name":"Quadra-0.10.0-other.zip","digest":"sha256:cd34"}},{{"name":"Quadra-0.10.0{}","digest":"sha256:ab12"}}"#,
         update::IMAGE
     );
     let found = gh("gh-new", &release(&image)).unwrap();

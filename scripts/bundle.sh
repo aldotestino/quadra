@@ -1,18 +1,22 @@
 #!/bin/bash
-# Builds dist/bundle/Buste Paga.app, with the `buste-paga` command inside it.
+# Builds dist/bundle/Quadra.app, with the `quadra` command inside it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-name="Buste Paga"
+name="Quadra"
 app="dist/bundle/$name.app"
 
 (cd native && cargo build --release)
 bun build.ts bundle
+# Not beside the app's own program: `Quadra` and `quadra` are one file there.
+mkdir -p "$app/Contents/Helpers"
 # A plain disk image, made before the command was added. See dmg.sh.
 rm -f "dist/$name.dmg"
-bun build --compile --minify --outfile "$app/Contents/MacOS/buste-paga" src/cli/main.ts
+bun build --compile --minify --outfile "$app/Contents/Helpers/quadra" src/cli/main.ts
+# Where the command was before the app's new name: terminals, assistants and Raycast know it.
+ln -s ../Helpers/quadra "$app/Contents/MacOS/buste-paga"
 plutil -insert NSDocumentsFolderUsageDescription \
-  -string "Buste Paga legge le buste paga nella cartella Documenti." "$app/Contents/Info.plist"
+  -string "Quadra legge le buste paga nella cartella Documenti." "$app/Contents/Info.plist"
 # macOS writes its own menu items and dialogs in this language.
 plutil -replace CFBundleDevelopmentRegion -string it "$app/Contents/Info.plist"
 plutil -replace CFBundleLocalizations -json '["it"]' "$app/Contents/Info.plist"
@@ -32,7 +36,7 @@ plutil -insert CFBundleVersion -string "$version" "$widget/Contents/Info.plist"
 # From the inside out: `--deep` would drop the widget's entitlements, and without its
 # sandbox macOS ignores it.
 codesign --force --sign - "$app/Contents/Frameworks/libreload.dylib"
-codesign --force --sign - "$app/Contents/MacOS/buste-paga"
+codesign --force --sign - "$app/Contents/Helpers/quadra"
 codesign --force --sign - --entitlements native/widget/Widget.entitlements "$widget"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"

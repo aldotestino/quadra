@@ -44,7 +44,7 @@ fn explain(failure: &Failure) -> String {
     } else if says(&["gh auth login", "GH_TOKEN"]) {
         "Per aggiornare l'app accedi a GitHub: scrivi «gh auth login» nel Terminale, poi riprova.".into()
     } else if says(&["release not found", "HTTP 404", "Could not resolve to a Repository"]) {
-        "Il tuo account GitHub non può vedere le versioni di Buste Paga.".into()
+        "Il tuo account GitHub non può vedere le versioni di Quadra.".into()
     } else {
         format!("GitHub: {}", failure.message)
     }

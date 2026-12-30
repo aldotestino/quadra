@@ -41,7 +41,7 @@ pub fn install() -> Result<(), String> {
     let cli = Cli::find()?;
     let release = cli.latest()?;
     // Only one is ever kept: the installer can't delete itself.
-    let work = std::env::temp_dir().join("buste-paga-update");
+    let work = std::env::temp_dir().join("quadra-update");
     let _ = std::fs::remove_dir_all(&work);
     system::private_folder(&work).map_err(|error| error.to_string())?;
     let setup = cli.download(&release, &work)?;

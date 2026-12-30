@@ -1,5 +1,5 @@
 [package]
-name = "buste-paga-host"
+name = "quadra-host"
 # The app's version is in package.json.
 version = "0.0.0"
 edition = "2024"

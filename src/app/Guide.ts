@@ -4,11 +4,11 @@ import { button, card, copyable, type H, heading, icon, space } from "./Widgets.
 
 // How to use the payslips outside the window.
 
-const HELP = "buste-paga --help";
+const HELP = "quadra --help";
 /** For assistants the app can't connect by itself. They get the command's full
  * path, because apps don't search `~/.local/bin`. */
 const configuration = (command: string) =>
-  JSON.stringify({ mcpServers: { "buste-paga": { command, args: ["mcp"] } } }, null, 2);
+  JSON.stringify({ mcpServers: { quadra: { command, args: ["mcp"] } } }, null, 2);
 
 const NAMES: Record<AgentId, string> = {
   claude: "Claude Code",

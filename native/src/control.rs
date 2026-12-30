@@ -1,4 +1,4 @@
-//! A local socket the `buste-paga` command uses to drive the open window.
+//! A local socket the `quadra` command uses to drive the open window.
 //!
 //! Each connection sends one JSON line and gets one back. Only this user can
 //! open the socket.
@@ -26,9 +26,9 @@ const PATIENCE: Duration = Duration::from_secs(8);
 /// How long to wait before repeating what the window last showed.
 const GLANCE: Duration = Duration::from_secs(1);
 
-/// `BUSTE_PAGA_SOCKET`, else a file with the app's other ones.
+/// `QUADRA_SOCKET`, else a file with the app's other ones.
 pub fn path() -> PathBuf {
-    std::env::var_os("BUSTE_PAGA_SOCKET").map_or_else(|| system::data().join("control.sock"), PathBuf::from)
+    system::variable("SOCKET").map_or_else(|| system::data().join("control.sock"), PathBuf::from)
 }
 
 pub fn publish(status: &Value) {
@@ -64,7 +64,7 @@ fn serve(stream: UnixStream, seq: u64) -> std::io::Result<()> {
             // macOS doesn't draw a window that others cover, and the app's
             // answer arrives with a frame. What it last showed still holds.
             if wait.timed_out() && !(asks && status.is_object()) {
-                json!({ "error": "The app did not answer. If macOS asks to let Buste Paga read Documents, allow it" })
+                json!({ "error": "The app did not answer. If macOS asks to let Quadra read Documents, allow it" })
             } else {
                 json!({ "status": *status })
             }

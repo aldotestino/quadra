@@ -432,7 +432,7 @@ export const Follow = Mount.make(
 
 // The name at the end
 
-const NAME = "Buste Paga";
+const NAME = "Quadra";
 /** An 8×8 ordered dither: how dark each dot's place has to be for the dot to be there. */
 const ORDER = Array.from({ length: 64 }, (_, i) => {
   const [x, y] = [i % 8, i >> 3];
@@ -445,7 +445,7 @@ const ORDER = Array.from({ length: 64 }, (_, i) => {
 });
 /** Where the letters start to come apart, as a share of their height. */
 const SOLID = 0.26;
-/** How much of them is left at the very bottom: without it the "g" would lose its tail. */
+/** How much of them is left at the very bottom: without it the "Q" would lose its tail. */
 const LEFT = 0.2;
 /** How long they take to come together, in milliseconds. */
 const GATHER = 1400;

@@ -38,7 +38,7 @@ describe("adding PDFs from the command line", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const folder = yield* fs.makeTempDirectoryScoped({ prefix: "buste-paga-test-" });
+      const folder = yield* fs.makeTempDirectoryScoped({ prefix: "quadra-test-" });
       const broken = path.join(folder, "rotto.pdf");
       yield* fs.writeFileString(broken, "not a PDF");
       const missing = path.join(folder, "manca.pdf");

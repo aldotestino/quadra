@@ -56,11 +56,11 @@ const index = Effect.fn("index")(function* (file: string) {
   const data = dataOf();
   if (data === null) return yield* new SiteError({ message: "the made-up payslips are missing" });
   yield* write(file, yield* HtmlServer.renderToHtml(Site, { data }, DRAWN), STYLES, {
-    title: "Buste Paga: le tue buste paga, spiegate al centesimo",
+    title: "Quadra: le tue buste paga, spiegate al centesimo",
     description:
       "Un’app per Mac e Windows che legge i PDF delle buste paga, spiega ogni voce e dice perché il netto è cambiato. Le buste paga restano sul tuo computer.",
     url: HOME,
-    name: "Buste Paga",
+    name: "Quadra",
     summary: "Le tue buste paga, spiegate al centesimo. Per Mac e Windows.",
     script: "index.js",
   });
@@ -75,10 +75,10 @@ const changelog = Effect.fn("changelog")(function* (file: string) {
   }
   const page = yield* HtmlServer.renderToHtml(Changelog, { version: VERSION, releases }, DRAWN);
   yield* write(file, page, ["style.css", "page.css", "changelog.css"], {
-    title: "Novità di Buste Paga",
-    description: "Cosa ha portato ogni versione di Buste Paga, l’app che spiega le buste paga.",
+    title: "Novità di Quadra",
+    description: "Cosa ha portato ogni versione di Quadra, l’app che spiega le buste paga.",
     url: `${HOME}changelog`,
-    name: "Novità di Buste Paga",
+    name: "Novità di Quadra",
     summary: "Cosa ha portato ogni versione.",
     script: "changelog.js",
   });

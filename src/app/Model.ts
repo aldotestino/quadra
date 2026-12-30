@@ -21,7 +21,7 @@ export type ThemeChoice = typeof ThemeChoice.Type;
 /** Where the app is running. */
 export const System = Schema.Struct({
   name: Schema.Literals(["mac", "windows"]),
-  /** The full path of the `buste-paga` command. */
+  /** The full path of the `quadra` command. */
   command: Schema.String,
 });
 
@@ -250,7 +250,7 @@ export type Model = typeof Model.Type;
 
 export const initial: Model = {
   dark: null,
-  system: { name: "mac", command: "/Applications/Buste Paga.app/Contents/MacOS/buste-paga" },
+  system: { name: "mac", command: "/Applications/Quadra.app/Contents/Helpers/quadra" },
   theme: "system",
   loaded: false,
   folder: "",

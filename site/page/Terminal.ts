@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { HIDDEN } from "../../src/domain/Format.ts";
 import { Follow } from "./Mounts.ts";
 
-// A terminal with the `buste-paga` command in it. Its answers come from `site/live/Shell.ts`,
+// A terminal with the `quadra` command in it. Its answers come from `site/live/Shell.ts`,
 // which is only asked for when someone types.
 
 const Entry = Schema.Struct({
@@ -41,16 +41,16 @@ const Message = UiSchema.TaggedEnum({
   ClosedTab: { id: Schema.Number },
 });
 
-const FIRST = "buste-paga overview";
+const FIRST = "quadra overview";
 /** What it offers to type, in turn. */
 const NEXT = [
-  "buste-paga compare 2026-12",
-  "buste-paga lines irpef",
-  "buste-paga show 2026-12",
-  "buste-paga years",
-  "buste-paga fund 2026",
-  "buste-paga list --json",
-  "buste-paga --help",
+  "quadra compare 2026-12",
+  "quadra lines irpef",
+  "quadra show 2026-12",
+  "quadra years",
+  "quadra fund 2026",
+  "quadra list --json",
+  "quadra --help",
 ];
 const MOST_TABS = 4;
 
@@ -93,7 +93,7 @@ export const Terminal = Html.component({
   props: Schema.Struct({
     hidden: Schema.Boolean,
     version: Schema.String,
-    /** What `buste-paga overview` prints, which is there from the start. */
+    /** What `quadra overview` prints, which is there from the start. */
     overview: Schema.String,
   }),
   model: Model,

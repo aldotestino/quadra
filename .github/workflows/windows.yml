@@ -45,5 +45,5 @@ jobs:
       - name: Test the native side
         working-directory: native
         run: |
-          export BUSTE_PAGA_PDFIUM="$(cygpath -w "$PWD/target/pdfium/bin/pdfium.dll")"
+          export QUADRA_PDFIUM="$(cygpath -w "$PWD/target/pdfium/bin/pdfium.dll")"
           cargo test

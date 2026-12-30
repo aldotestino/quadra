@@ -13,7 +13,7 @@ use std::{
 use rquickjs::{CatchResultExt, Context, Function, Module, Runtime, Value as JsValue};
 use serde_json::{Value, json};
 
-use crate::settings;
+use crate::{settings, system};
 
 const MEMORY: usize = 64 * 1024 * 1024;
 /// For one PDF. A plugin that takes longer is stuck.
@@ -70,9 +70,9 @@ impl Plugin {
     }
 }
 
-/// `BUSTE_PAGA_PLUGINS`, else a folder next to the settings.
+/// `QUADRA_PLUGINS`, else a folder next to the settings.
 pub fn folder() -> PathBuf {
-    std::env::var_os("BUSTE_PAGA_PLUGINS").map_or_else(|| settings::beside("plugins"), PathBuf::from)
+    system::variable("PLUGINS").map_or_else(|| settings::beside("plugins"), PathBuf::from)
 }
 
 fn name(path: &Path) -> String {

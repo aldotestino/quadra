@@ -2,7 +2,7 @@
   <img src="site/icon.png" width="128" height="128" alt="" />
 </p>
 
-<h1 align="center">Buste Paga</h1>
+<h1 align="center">Quadra</h1>
 
 <p align="center">
   <b>Your payslips, explained to the cent.</b><br />
@@ -30,6 +30,9 @@ things it goes online for.
 The app speaks Italian, so this page calls its pages and buttons by their own names, in
 quotes. The payslips in the pictures are made up.
 
+The name is from "i conti quadrano", what Italians say when the figures add up. Up to version
+1.3.0 it was called Buste Paga: [From Buste Paga](#from-buste-paga) says what kept that name.
+
 It's written with [Effect UI](https://ui.effect.website) and drawn by GPUI through
 [effect-gpui](https://github.com/utopyin/effect-gpui).
 
@@ -50,23 +53,23 @@ This page describes the Mac app. [Windows](#windows) has what is different there
 
 Download the `.dmg` from the
 [latest release](https://github.com/aldotestino/buste-paga/releases/latest), open it
-and drag Buste Paga to Applications. It's for Macs with Apple silicon. Apple hasn't
+and drag Quadra to Applications. It's for Macs with Apple silicon. Apple hasn't
 checked the app, so macOS stops it the first time: open it once, then choose **Open
 Anyway** in System Settings → Privacy & Security. This repository is private, so the
 release only opens for a GitHub account that can see it.
 
-The `buste-paga` command is inside the app. To use it in a terminal:
+The `quadra` command is inside the app. To use it in a terminal:
 
 ```bash
 mkdir -p ~/.local/bin
-ln -s "/Applications/Buste Paga.app/Contents/MacOS/buste-paga" ~/.local/bin/buste-paga
+ln -s "/Applications/Quadra.app/Contents/Helpers/quadra" ~/.local/bin/quadra
 ```
 
 Or build it all from here:
 
 ```bash
 bun install
-bun run install-app   # /Applications/Buste Paga.app and ~/.local/bin/buste-paga
+bun run install-app   # /Applications/Quadra.app and ~/.local/bin/quadra
 ```
 
 Needs [Bun](https://bun.sh), Xcode, and Rust through `rustup`, which picks the version in
@@ -77,7 +80,7 @@ again for access to Documents after each install.
 
 For Windows 10 or 11 on x64. Download the `-setup.exe` from the
 [latest release](https://github.com/aldotestino/buste-paga/releases/latest) and run it: it
-installs the app for one person, without an administrator, and can add the `buste-paga`
+installs the app for one person, without an administrator, and can add the `quadra`
 command to the terminal. The installer isn't signed, so SmartScreen may stop it: choose
 **More info**, then **Run anyway**.
 
@@ -110,9 +113,26 @@ installer is made. Before merging something else that may break it, start it by 
 gh workflow run windows-installer.yml --ref <branch>
 ```
 
+### From Buste Paga
+
+Up to version 1.3.0 the app was called Buste Paga, and its command `buste-paga`. "Cerca
+aggiornamenti…" brings it to the new name, with its payslips, settings and plugins.
+
+- An app that updates itself stays where it was: `/Applications/Buste Paga.app`, or
+  `Programs\Buste Paga` on Windows. So Finder still shows the old name. To have the new one on
+  a Mac, move the old app to the Trash, install the new one from its `.dmg`, then connect the
+  AI assistants again, in the settings, and make the link to the command again. The assistants
+  keep a `buste-paga` server that no longer runs, to remove.
+- In an updated app, assistants, links and Raycast find the command where it was. On Windows
+  `buste-paga` still works in the terminal too.
+- `BUSTE_PAGA_DIR` and `BUSTE_PAGA_PLUGINS` still work, when there is no `QUADRA_DIR` or
+  `QUADRA_PLUGINS`.
+- What nobody sees has the first name, so that nothing is lost: the app's ID, the folder of its
+  settings, the daily check, and this repository.
+
 ### Updates
 
-"Cerca aggiornamenti…", in the Buste Paga menu, looks for a newer release. "Aggiorna e
+"Cerca aggiornamenti…", in the Quadra menu, looks for a newer release. "Aggiorna e
 riavvia" downloads its disk image, checks it, replaces the app and opens it again
 (`native/src/update.rs`). The app only looks when asked, and has to be in Applications to
 replace itself.
@@ -157,7 +177,7 @@ Under the chart:
 
 - **The pension fund and its limit**, by the fund's name, such as "Fon.Te. e limite
   deducibile": what went to the fund in the latest year, without the TFR, against the limit
-  that can be deducted. For Italian payslips. `buste-paga fund` has it month by month.
+  that can be deducted. For Italian payslips. `quadra fund` has it month by month.
 - **"Retribuzione annua lorda (RAL)"**: the yearly salary over time, which is a month's
   gross for as many months as the contract pays in a year.
 - **"Ore di ferie residue"**: the holiday hours left, for payslips that print them.
@@ -308,7 +328,7 @@ back to its top, where the three are. A list only moves when what is chosen chan
 or closing a year in the sidebar leaves it where it is.
 
 "Esporta CSV…" saves every line of every payslip for a spreadsheet, whatever the field
-leaves in the list. It's the file that `buste-paga export --out` writes.
+leaves in the list. It's the file that `quadra export --out` writes.
 
 ### Hiding the figures
 
@@ -357,7 +377,7 @@ The menu bar has them too, except the arrows. They are set in `native/src/menu.r
   "Sincronizzazione automatica" and, with that on, "Notifiche". [Deel](#deel) has the rest.
 - **"Plugin"**: the [plugins](#plugins) that are installed.
 - **"Assistenti AI"**: connects an [AI assistant](#ai-assistants) to the payslips.
-- **"Riga di comando"**: copies `buste-paga --help`, to start from in a terminal.
+- **"Riga di comando"**: copies `quadra --help`, to start from in a terminal.
 
 ## What it reads
 
@@ -380,7 +400,7 @@ To install one:
 
 ```bash
 gh api -H "Accept: application/vnd.github.raw" repos/aldotestino/buste-paga/contents/plugins/tim.js > tim.js
-buste-paga plugin add tim.js ~/Downloads/old-job/*.pdf
+quadra plugin add tim.js ~/Downloads/old-job/*.pdf
 ```
 
 To make another, give an AI assistant that can run commands your PDFs and the skill in
@@ -393,15 +413,15 @@ npx skills add aldotestino/buste-paga
 
 Then ask:
 
-> Make a Buste Paga plugin for the payslips in ~/Downloads/old-job
+> Make a Quadra plugin for the payslips in ~/Downloads/old-job
 
 It reads the payslips, so they reach that assistant's provider.
 
 ```bash
-buste-paga plugin rows cedolino.pdf      # a PDF's words, and where they are
-buste-paga plugin test acme.js           # tries it on the payslip folder, or on some PDFs
-buste-paga plugin add acme.js            # the same, then installs it
-buste-paga plugin list
+quadra plugin rows cedolino.pdf      # a PDF's words, and where they are
+quadra plugin test acme.js           # tries it on the payslip folder, or on some PDFs
+quadra plugin add acme.js            # the same, then installs it
+quadra plugin list
 ```
 
 `plugin add` doesn't install a plugin that fails on a PDF, or reads none of them, and
@@ -437,7 +457,7 @@ its country, and the total. That way Italian and Spanish taxes aren't mixed.
 
 A CU in the payslip folder isn't a payslip, and isn't left out: the app reads it as what an
 Italian employer certifies about a year. Drop it on the window, or add it with
-`buste-paga add`, and it is copied as `cu-2026-01234567890.pdf`: the year of the form, as
+`quadra add`, and it is copied as `cu-2026-01234567890.pdf`: the year of the form, as
 everybody calls it, and the employer's tax number. Another PDF of the same year and employer
 is a newer version, which replaces the old one after a yes.
 
@@ -448,11 +468,11 @@ tax bonuses. An amount that the certificate and the payslips both have either ag
 five cents, or says by how much it doesn't. One that the payslips don't have is left without
 a mark: Teamsystem's payslips, for one, don't print the income since January. A sentence
 says how it went for the whole certificate, and "Apri il PDF" opens it. A year with two jobs
-has their certificates in the order of the jobs. `buste-paga cu` and the MCP server have the
+has their certificates in the order of the jobs. `quadra cu` and the MCP server have the
 same.
 
 A year without payslips has no page, so its certificate is only in the folder, in
-`buste-paga cu` and in Raycast. An Italian year that is over, without a certificate, asks
+`quadra cu` and in Raycast. An Italian year that is over, without a certificate, asks
 for one on its page.
 
 What is known about the two not saying things the same way:
@@ -507,7 +527,7 @@ opens and then once a day. It only downloads the ones it never saw: their IDs ar
 the folder, or a replacement turned down, only comes back with "Importa buste paga".
 
 It also works while the app is closed or covered by other windows: every day at 10, or when
-the Mac wakes up after that, macOS has the app run `buste-paga background`
+the Mac wakes up after that, macOS has the app run `quadra background`
 (`native/src/daily.rs`). It adds what is new and sends a notification, which opens the
 payslip. More than three new ones share a notification. A certificate that comes has one
 too, and so do a payslip with a different PDF, which waits for a yes in the app, PDFs that
@@ -524,7 +544,7 @@ off, or that check stays there.
 size, 12 in the medium one. "Quest'anno" shows the net of the latest payslip's year so far,
 against the same months of the year before, and the net that "Previsione" expects next. Both
 have a small and a medium size, and need macOS 14: right-click the desktop, choose Edit
-Widgets and look for Buste Paga. The app and the command write what they show in
+Widgets and look for Quadra. The app and the command write what they show in
 `~/Library/Application Support/Buste Paga/widget.json`, so a PDF moved in Finder while the
 app is closed only counts once it's opened. While the app
 [hides the figures](#hiding-the-figures) both widgets have dots, and the first one still has
@@ -548,55 +568,55 @@ bun run dev   # once the commands are in Raycast, stop it with ⌃C: they stay t
   its year, with what agrees and what doesn't.
 - "Aggiungi buste paga": adds the PDFs selected in Finder, or others, certificates too. A
   payslip with a different PDF is only replaced after a yes.
-- "Sincronizza con Deel": the same as `buste-paga sync`.
-- "Buste Paga nella barra dei menu": the latest net, the year's, the next one and what to check.
+- "Sincronizza con Deel": the same as `quadra sync`.
+- "Quadra nella barra dei menu": the latest net, the year's, the next one and what to check.
   It starts the first time it's run. The menu bar only has an icon, because a shared screen
   shows it: the amounts are in its menu.
-- Two widgets, which Raycast's "Manage Widgets" adds: "Buste Paga" has the same three figures,
+- Two widgets, which Raycast's "Manage Widgets" adds: "Quadra" has the same three figures,
   and "Netto degli ultimi mesi" draws the last 12 months, with a dashed line for their average.
   Their amounts are there each time Raycast opens.
 
 What a command finds opens in the app, on its page.
 
 While the app [hides the figures](#hiding-the-figures), every command of the extension writes
-dots too, and the chart keeps its shape. Each one asks `buste-paga hidden` when it opens, and
+dots too, and the chart keeps its shape. Each one asks `quadra hidden` when it opens, and
 writes dots until it knows. Raycast itself keeps on screen what a widget or the menu drew
 last until it has drawn again, so the first time one shows after the eye has closed, the
 figures of before can be there for the moment that asking takes.
 
-All of it runs the `buste-paga` command, whose place can change in the extension's settings.
+All of it runs the `quadra` command, whose place can change in the extension's settings.
 macOS may ask to let Raycast read Documents. Raycast keeps what it last showed on this Mac, to
 show it at once the next time.
 
 ### Command line
 
-[Install](#install) says how to have `buste-paga` in a terminal.
+[Install](#install) says how to have `quadra` in a terminal.
 
 ```bash
-buste-paga overview                      # latest net, year so far, next payslip, what to check
-buste-paga list                          # every month
-buste-paga show 2026-12                  # every line of a payslip
-buste-paga show 2026-12-2                # the month's second payslip
-buste-paga text 2026-12                  # the words of its PDF, as they are
-buste-paga compare 2026-12 --with 2025-12
-buste-paga lines irpef                   # a line in all the payslips, searched as on "Voci"
-buste-paga years                         # every year's totals
-buste-paga years 2026                    # one year, by employer
-buste-paga fund                          # pension fund against the deductible limit
-buste-paga cu 2025                       # that year's Certificazione Unica against its payslips
-buste-paga export                        # every line of every payslip, as CSV
-buste-paga export 2026 --summary         # one row for each payslip of a year
-buste-paga export --out ~/buste.csv      # a new file, which Excel opens with its accents
-buste-paga add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF. A CU is added too
-buste-paga sync                          # download new payslips from Deel, and its CUs
-buste-paga deel                          # check what `sync` needs
-buste-paga open 2026-12 --view pdf       # drives the window
-buste-paga open 2026-12 --view year      # that month's year on one page
-buste-paga open --view lines             # every line of the payslips
-buste-paga status                        # what the open window shows
-buste-paga hidden                        # whether the app hides its figures
-buste-paga plugin list                   # the plugins, which have a part above
-buste-paga mcp                           # an MCP server over stdio, for AI assistants
+quadra overview                      # latest net, year so far, next payslip, what to check
+quadra list                          # every month
+quadra show 2026-12                  # every line of a payslip
+quadra show 2026-12-2                # the month's second payslip
+quadra text 2026-12                  # the words of its PDF, as they are
+quadra compare 2026-12 --with 2025-12
+quadra lines irpef                   # a line in all the payslips, searched as on "Voci"
+quadra years                         # every year's totals
+quadra years 2026                    # one year, by employer
+quadra fund                          # pension fund against the deductible limit
+quadra cu 2025                       # that year's Certificazione Unica against its payslips
+quadra export                        # every line of every payslip, as CSV
+quadra export 2026 --summary         # one row for each payslip of a year
+quadra export --out ~/buste.csv      # a new file, which Excel opens with its accents
+quadra add ~/Downloads/cedolino.pdf  # --replace swaps a month's PDF. A CU is added too
+quadra sync                          # download new payslips from Deel, and its CUs
+quadra deel                          # check what `sync` needs
+quadra open 2026-12 --view pdf       # drives the window
+quadra open 2026-12 --view year      # that month's year on one page
+quadra open --view lines             # every line of the payslips
+quadra status                        # what the open window shows
+quadra hidden                        # whether the app hides its figures
+quadra plugin list                   # the plugins, which have a part above
+quadra mcp                           # an MCP server over stdio, for AI assistants
 ```
 
 `open --view` takes `overview`, `forecast`, `lines`, `year`, `summary`, `changes`, `pdf` and
@@ -619,7 +639,7 @@ that one.
 
 ### AI assistants
 
-`buste-paga mcp` is an MCP server over stdio, with most of what the command line has.
+`quadra mcp` is an MCP server over stdio, with most of what the command line has.
 "Assistenti AI", in the settings, connects Claude Code, Codex, OpenCode and VS Code to it,
 the ones that are on this Mac (`native/src/agents.rs`), and copies the configuration for the
 others, such as Claude Desktop or Cursor. An assistant connected to it sees the payslips it
@@ -673,13 +693,13 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
 | What the widgets show               | `widget.json` in there                                                |
 | Where the command finds the window  | `control.sock` in there                                               |
 | The daily check, while it's on      | `~/Library/LaunchAgents/ai.aldotestino.buste-paga.daily.plist`        |
-| The command                         | `/Applications/Buste Paga.app/Contents/MacOS/buste-paga`              |
+| The command                         | `/Applications/Quadra.app/Contents/Helpers/quadra`                    |
 
 Those are the names that the app gives to what it copies. It reads every PDF in the folder,
 whatever it's called.
 
-`BUSTE_PAGA_DIR` makes the app and the command use another folder of payslips, whatever the
-settings say, and `BUSTE_PAGA_PLUGINS` another one of plugins.
+`QUADRA_DIR` makes the app and the command use another folder of payslips, whatever the
+settings say, and `QUADRA_PLUGINS` another one of plugins.
 
 ## Development
 
@@ -726,10 +746,10 @@ out the last two.
 
 To try the app without touching the payslips, give it a folder and a socket of its own.
 `bun site/demo.ts <folder>` writes the made-up payslips of the site as PDFs.
-`BUSTE_PAGA_DIR` is the folder, and `BUSTE_PAGA_SOCKET` where the command finds the window:
+`QUADRA_DIR` is the folder, and `QUADRA_SOCKET` where the command finds the window:
 the settings and the app's other files are beside it, and so are the plugins without
-`BUSTE_PAGA_PLUGINS`. `BUSTE_PAGA_HOST` is the Rust side that the command from the sources
-runs, `native/target/release/buste-paga-host` without it. `site/shots.sh` does it this way.
+`QUADRA_PLUGINS`. `QUADRA_HOST` is the Rust side that the command from the sources
+runs, `native/target/release/quadra-host` without it. `site/shots.sh` does it this way.
 
 ### Every year
 
@@ -773,7 +793,7 @@ The app in it is the app: `src/app/App.ts`, with its messages, its parser and it
 - `Host.ts` draws the app's elements with the browser's.
 - `Natives.ts` draws the ones that come from `native/src`. A new one has to be written there too.
 - `Live.ts` answers what the app asks, and gives it the payslips.
-- `Shell.ts` answers `buste-paga` in the page's terminal: which function each command calls is
+- `Shell.ts` answers `quadra` in the page's terminal: which function each command calls is
   written there again, and the rest is the command's own. A new command has to be added.
 - `Play.ts` says to the app what each of the page's scenes shows.
 

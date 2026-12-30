@@ -73,7 +73,7 @@ export default function Lines() {
                         />
                       )}
                       <Action
-                        title="Apri Voci in Buste Paga"
+                        title="Apri Voci in Quadra"
                         icon={Icon.AppWindow}
                         onAction={() => show("lines")}
                       />

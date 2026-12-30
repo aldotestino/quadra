@@ -92,7 +92,7 @@ const brand = <M>(h: Html.H<M>, home: string) =>
   h.a
     .class("brand")
     .attr("href", home === "" ? "#top" : home)
-    .children(h.img.attrs({ src: "icon.png", alt: "", width: "32", height: "32" }), "Buste Paga");
+    .children(h.img.attrs({ src: "icon.png", alt: "", width: "32", height: "32" }), "Quadra");
 
 /** The parts of the first page. */
 export const SECTIONS = [
@@ -534,7 +534,7 @@ export const recipe = (page: Page) => {
         h.p.children(
           "A Claude Code, Codex o un altro. Legge i PDF, che quindi arrivano a chi lo fornisce.",
         ),
-        pasted(page, "Fai un plugin di Buste Paga per i PDF in ~/Downloads/vecchio-lavoro"),
+        pasted(page, "Fai un plugin di Quadra per i PDF in ~/Downloads/vecchio-lavoro"),
       ),
       h.li.children(
         h.h4.children("Controlla e usa"),
@@ -564,7 +564,7 @@ export const install = (h: H) => {
     .class("install")
     .children(
       steps("mac", "Su Mac", "Apple silicon", [
-        "Su GitHub scarica il file .dmg, aprilo e trascina Buste Paga in Applicazioni.",
+        "Su GitHub scarica il file .dmg, aprilo e trascina Quadra in Applicazioni.",
         "Apri l’app. La prima volta macOS la blocca, perché Apple non l’ha controllata.",
         "In Impostazioni di Sistema, Privacy e sicurezza, scegli Apri comunque.",
       ]),
@@ -578,7 +578,7 @@ export const install = (h: H) => {
 
 // The end
 
-const NAME = { width: 1440, height: 330 } as const;
+const NAME = { width: 1440, height: 390 } as const;
 
 /** Links, and the app's name, as wide as the page, that comes apart into dots. */
 export const ending = <M>(h: Html.H<M>, version: string) => {
@@ -602,13 +602,13 @@ export const ending = <M>(h: Html.H<M>, version: string) => {
           h.svgText
             .attrs({
               x: "-8",
-              y: "232",
-              "font-size": "300",
+              y: "338",
+              "font-size": "452",
               "font-weight": "700",
               textLength: String(NAME.width + 10),
               lengthAdjust: "spacingAndGlyphs",
             })
-            .children("Buste Paga"),
+            .children("Quadra"),
         ),
         h.canvas(),
       ),

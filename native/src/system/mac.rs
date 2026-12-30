@@ -16,7 +16,7 @@ fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
-/// Where the app keeps its files.
+/// Where the app keeps its files: in a folder with its first name, so that an update finds them.
 pub fn data() -> PathBuf {
     home().join("Library/Application Support/Buste Paga")
 }
@@ -25,9 +25,11 @@ pub fn documents() -> PathBuf {
     home().join("Documents")
 }
 
-/// The file name of one of the app's own programs.
-pub fn program(name: &str) -> String {
-    name.into()
+/// The `quadra` command, given the app's own program. They can't be in the same folder,
+/// where a Mac takes `Quadra` and `quadra` for one file.
+pub fn command(program: &Path) -> PathBuf {
+    let contents = program.parent().and_then(Path::parent).unwrap_or(program);
+    contents.join("Helpers/quadra")
 }
 
 /// The file names that a command can have.

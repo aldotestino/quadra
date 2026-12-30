@@ -159,9 +159,9 @@ struct YearView: View {
                 }
             }
         } else if glance != nil {
-            Empty(title: "Manca l'anno", text: "Apri Buste Paga per aggiornare il widget.")
+            Empty(title: "Manca l'anno", text: "Apri Quadra per aggiornare il widget.")
         } else {
-            Empty(title: "Nessuna busta paga", text: "Apri Buste Paga per aggiungerne una.")
+            Empty(title: "Nessuna busta paga", text: "Apri Quadra per aggiungerne una.")
         }
     }
 }
@@ -190,7 +190,7 @@ struct GlanceView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            Empty(title: "Nessuna busta paga", text: "Apri Buste Paga per aggiungerne una.")
+            Empty(title: "Nessuna busta paga", text: "Apri Quadra per aggiungerne una.")
         }
     }
 

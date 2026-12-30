@@ -75,7 +75,7 @@ export const Outcome = ({
           )}
           {!isLoading && (
             <Action
-              title="Apri in Buste Paga"
+              title="Apri in Quadra"
               icon={Icon.AppWindow}
               onAction={() => (latest === undefined ? show("overview") : show("summary", latest))}
             />

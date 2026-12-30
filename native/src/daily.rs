@@ -10,13 +10,13 @@ use std::{
     time::Duration,
 };
 
-use crate::{deel::run, update};
+use crate::{deel::run, system, update};
 
 const LABEL: &str = "ai.aldotestino.buste-paga.daily";
 
 /// Runs at 10, or when the Mac wakes up after that.
 pub fn agent(app: &Path) -> String {
-    let program = app.join("Contents/MacOS/Buste Paga").to_string_lossy().replace('&', "&amp;").replace('<', "&lt;");
+    let program = app.join("Contents/MacOS/Quadra").to_string_lossy().replace('&', "&amp;").replace('<', "&lt;");
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -78,10 +78,10 @@ pub fn set(on: bool) -> Result<(), String> {
     launchctl(&["bootstrap", &domain, &file.to_string_lossy()])
 }
 
-/// Runs the check, which is in the `buste-paga` command. This process stays its parent, so
+/// Runs the check, which is in the `quadra` command. This process stays its parent, so
 /// that macOS lets it read the payslips as it lets the app.
 pub fn check() -> Result<(), String> {
-    let program = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("buste-paga");
+    let program = system::command(&std::env::current_exe().map_err(|error| error.to_string())?);
     let status = Command::new(program).arg("background").status().map_err(|error| error.to_string())?;
     if status.success() { Ok(()) } else { Err("the check failed".into()) }
 }

@@ -16,15 +16,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export BUSTE_PAGA_DIR="$work/payslips"
-export BUSTE_PAGA_SOCKET="$work/state/control.sock"
-export BUSTE_PAGA_PLUGINS="$work/state/plugins"
+export QUADRA_DIR="$work/payslips"
+export QUADRA_SOCKET="$work/state/control.sock"
+export QUADRA_PLUGINS="$work/state/plugins"
 export SHOT_REQUEST="$work/request"
 mkdir -p "$work/state" "$work/home"
 
 bun run host
 bun build.ts build
-bun site/demo.ts "$BUSTE_PAGA_DIR"
+bun site/demo.ts "$QUADRA_DIR"
 xcrun clang -fobjc-arc -dynamiclib -framework AppKit -framework Metal -framework QuartzCore \
   site/shots/capture.m -o "$work/capture.dylib"
 
@@ -63,10 +63,10 @@ for theme in light dark; do
     [ "$hidden" = false ] || name="$theme-hidden"
     printf '{"theme":"%s","hideAmounts":%s}' "$theme" "$hidden" > "$work/state/settings.json"
     HOME="$work/home" DYLD_INSERT_LIBRARIES="$work/capture.dylib" \
-      native/target/release/buste-paga-host run dist/app &
+      native/target/release/quadra-host run dist/app &
     host=$!
     for _ in $(seq 50); do
-      [ ! -S "$BUSTE_PAGA_SOCKET" ] || break
+      [ ! -S "$QUADRA_SOCKET" ] || break
       sleep 0.1
     done
     sleep 2
@@ -90,7 +90,7 @@ for theme in light dark; do
     kill "$host"
     wait "$host" 2>/dev/null || true
     host=
-    rm -f "$BUSTE_PAGA_SOCKET"
+    rm -f "$QUADRA_SOCKET"
   done
 done
 

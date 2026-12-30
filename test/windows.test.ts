@@ -6,7 +6,7 @@ import { labelsOf, saysOf } from "./drawn.ts";
 import { simple } from "./fixtures.ts";
 
 const status: DeelStatus = { node: "24.0.0", version: "0.4.0", account: null, error: null };
-const COMMAND = String.raw`C:\Users\ada\AppData\Local\Programs\Buste Paga\buste-paga.exe`;
+const COMMAND = String.raw`C:\Users\ada\AppData\Local\Programs\Quadra\bin\quadra.exe`;
 
 const settings = (system?: Model["system"]): Model => {
   const model = State.restored(initial, {

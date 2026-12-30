@@ -116,4 +116,4 @@ jobs:
         run: |
           scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/*.dmg dist/*-setup.exe --target "$GITHUB_SHA" \
-            --title "Buste Paga $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            --title "Quadra $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

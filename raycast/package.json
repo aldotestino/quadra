@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "buste-paga",
   "private": true,
-  "description": "Le buste paga lette dall'app Buste Paga: cercarle, aggiungerle e vedere come cambia il netto.",
+  "description": "Le buste paga lette dall'app Quadra: cercarle, aggiungerle e vedere come cambia il netto.",
   "categories": [
     "Finance"
   ],
@@ -28,7 +28,7 @@
     {
       "name": "payslips",
       "title": "Cerca buste paga",
-      "subtitle": "Buste Paga",
+      "subtitle": "Quadra",
       "description": "Ogni busta paga con le sue voci, e perché il netto è cambiato",
       "mode": "view",
       "keywords": [
@@ -41,7 +41,7 @@
     {
       "name": "lines",
       "title": "Cerca voci",
-      "subtitle": "Buste Paga",
+      "subtitle": "Quadra",
       "description": "Una voce in tutte le buste paga: quanto fa in tutto, e mese per mese",
       "mode": "view",
       "keywords": [
@@ -54,7 +54,7 @@
     {
       "name": "certificates",
       "title": "Certificazioni Uniche",
-      "subtitle": "Buste Paga",
+      "subtitle": "Quadra",
       "description": "Ogni CU accanto alle buste paga del suo anno: cosa torna e cosa no",
       "mode": "view",
       "keywords": [
@@ -67,7 +67,7 @@
     {
       "name": "add",
       "title": "Aggiungi buste paga",
-      "subtitle": "Buste Paga",
+      "subtitle": "Quadra",
       "description": "Aggiunge i PDF selezionati nel Finder, o quelli che scegli: buste paga e Certificazioni Uniche",
       "mode": "view",
       "keywords": [
@@ -80,7 +80,7 @@
     {
       "name": "sync",
       "title": "Sincronizza con Deel",
-      "subtitle": "Buste Paga",
+      "subtitle": "Quadra",
       "description": "Scarica da Deel le buste paga e le Certificazioni Uniche che non hai ancora",
       "mode": "view",
       "keywords": [
@@ -91,8 +91,8 @@
     },
     {
       "name": "menu-bar",
-      "title": "Buste Paga nella barra dei menu",
-      "subtitle": "Buste Paga",
+      "title": "Quadra nella barra dei menu",
+      "subtitle": "Quadra",
       "description": "Un'icona nella barra dei menu, con gli importi solo dentro al menu",
       "mode": "menu-bar"
     }
@@ -103,18 +103,18 @@
   "preferences": [
     {
       "name": "command",
-      "title": "Comando buste-paga",
-      "description": "Dov'è il comando buste-paga. È dentro l'app.",
+      "title": "Comando quadra",
+      "description": "Dov'è il comando quadra. È dentro l'app.",
       "type": "textfield",
       "required": false,
-      "default": "/Applications/Buste Paga.app/Contents/MacOS/buste-paga"
+      "default": "/Applications/Quadra.app/Contents/Helpers/quadra"
     }
   ],
-  "title": "Buste Paga",
+  "title": "Quadra",
   "widgets": [
     {
       "name": "overview",
-      "title": "Buste Paga",
+      "title": "Quadra",
       "description": "Il netto dell'ultima busta paga, quello dell'anno e quello previsto"
     },
     {

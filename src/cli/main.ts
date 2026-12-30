@@ -395,8 +395,8 @@ const mcp = Command.make("mcp", {}, () => Layer.launch(Mcp.layer(version))).pipe
   Command.withDescription("Run the MCP server over stdin and stdout"),
 );
 
-Command.make("buste-paga").pipe(
-  Command.withDescription("Read your payslips and drive the Buste Paga app"),
+Command.make("quadra").pipe(
+  Command.withDescription("Read your payslips and drive the Quadra app"),
   Command.withSubcommands([
     summary,
     list,
@@ -421,9 +421,7 @@ Command.make("buste-paga").pipe(
   Command.run({ version }),
   // Standard output belongs to results and to the MCP protocol.
   Effect.catch((error) =>
-    Console.error(`buste-paga: ${error.message}`).pipe(
-      Effect.andThen(Effect.failSync(() => error)),
-    ),
+    Console.error(`quadra: ${error.message}`).pipe(Effect.andThen(Effect.failSync(() => error))),
   ),
   Effect.provide(
     Layer.merge(Payslips.layer, Plugins.layer).pipe(Layer.provideMerge(BunServices.layer)),

@@ -31,8 +31,8 @@ BEGIN
   BEGIN
     BLOCK "041004B0"
     BEGIN
-      VALUE "FileDescription", "Buste Paga"
-      VALUE "ProductName", "Buste Paga"
+      VALUE "FileDescription", "Quadra"
+      VALUE "ProductName", "Quadra"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
     END

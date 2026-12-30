@@ -14,7 +14,9 @@ use crate::{
     system,
 };
 
-const NAME: &str = "buste-paga";
+const NAME: &str = "quadra";
+/// What the server was called before. Assistants connected then still are, while `before` is there.
+const OLD_NAME: &str = "buste-paga";
 
 struct Agent {
     id: &'static str,
@@ -40,12 +42,14 @@ const AGENTS: [Agent; 4] = [
 ];
 
 impl Agent {
-    fn connected(&self, home: &Path) -> bool {
-        self.files.iter().filter_map(|file| std::fs::read_to_string(home.join(file)).ok()).any(|text| match self.id {
-            // This file also lists projects, with servers of their own.
-            "claude" => serde_json::from_str::<Value>(&text).is_ok_and(|all| !all["mcpServers"][NAME].is_null()),
-            "codex" => text.contains(&format!("[mcp_servers.{NAME}]")),
-            _ => text.contains(&format!("\"{NAME}\"")),
+    fn connected(&self, home: &Path, names: &[&str]) -> bool {
+        self.files.iter().filter_map(|file| std::fs::read_to_string(home.join(file)).ok()).any(|text| {
+            names.iter().any(|name| match self.id {
+                // This file also lists projects, with servers of their own.
+                "claude" => serde_json::from_str::<Value>(&text).is_ok_and(|all| !all["mcpServers"][*name].is_null()),
+                "codex" => text.contains(&format!("[mcp_servers.{name}]")),
+                _ => text.contains(&format!("\"{name}\"")),
+            })
         })
     }
 
@@ -67,7 +71,7 @@ impl Agent {
 pub fn server() -> PathBuf {
     std::env::current_exe()
         .ok()
-        .map(|program| program.with_file_name(system::program(NAME)))
+        .map(|program| system::command(&program))
         .filter(|program| program.is_file())
         .unwrap_or_else(installed)
 }
@@ -75,27 +79,39 @@ pub fn server() -> PathBuf {
 /// Where it is once the app is installed, for a build that doesn't have it.
 #[cfg(target_os = "macos")]
 fn installed() -> PathBuf {
-    "/Applications/Buste Paga.app/Contents/MacOS/buste-paga".into()
+    "/Applications/Quadra.app/Contents/Helpers/quadra".into()
 }
 #[cfg(windows)]
 fn installed() -> PathBuf {
     // `data` is the folder with the settings, and programs are in the one beside it.
-    system::data().with_file_name("Programs").join("Buste Paga").join(system::program(NAME))
+    system::command(&system::data().with_file_name("Programs").join("Quadra").join(system::program("Quadra")))
 }
 
-/// Which of `installed` are connected, given their settings in `home`.
-pub fn connections(home: &Path, installed: impl Fn(&str) -> bool) -> Value {
+/// Where the command was before the app's new name. An app that updated itself still has it.
+#[cfg(target_os = "macos")]
+fn before() -> PathBuf {
+    "/Applications/Buste Paga.app/Contents/MacOS/buste-paga".into()
+}
+#[cfg(windows)]
+fn before() -> PathBuf {
+    system::data().with_file_name("Programs").join("Buste Paga").join("buste-paga.exe")
+}
+
+/// Which of `installed` are connected, given their settings in `home`. `before` is whether
+/// the command they were connected to before the app's new name is still there.
+pub fn connections(home: &Path, installed: impl Fn(&str) -> bool, before: bool) -> Value {
+    let names: &[&str] = if before { &[NAME, OLD_NAME] } else { &[NAME] };
     AGENTS
         .iter()
         .filter(|agent| installed(agent.program))
-        .map(|agent| json!({ "id": agent.id, "connected": agent.connected(home) }))
+        .map(|agent| json!({ "id": agent.id, "connected": agent.connected(home, names) }))
         .collect()
 }
 
 /// The assistants installed on this computer, and whether they are connected.
 pub fn status() -> Value {
     let path = search_path();
-    connections(&std::env::home_dir().unwrap_or_default(), |program| find(&path, program).is_some())
+    connections(&std::env::home_dir().unwrap_or_default(), |program| find(&path, program).is_some(), before().is_file())
 }
 
 pub fn connect(id: &str) -> Result<(), String> {
