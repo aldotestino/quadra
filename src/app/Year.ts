@@ -13,6 +13,7 @@ import { certificates } from "./Certificates.ts";
 import { monthly } from "./Charts.ts";
 import { Message, type Model } from "./Model.ts";
 import { summaryOf } from "./Summary.ts";
+import { taxReturnCard } from "./TaxReturn.ts";
 import type { Theme } from "./Theme.ts";
 import { card, figure, type H, heading, small, space, toneOf } from "./Widgets.ts";
 
@@ -127,6 +128,7 @@ export const yearView = (h: H, theme: Theme, model: Model, year: number) => {
       figures(h, theme, found),
       summaryOf(h, theme, found.payslips),
       certificates(h, theme, model, year),
+      taxReturnCard(h, theme, model, year),
       found.moments.length > 0 && happened(h, theme, found),
       found.months > 1 && byMonth(h, theme, found),
     );

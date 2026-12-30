@@ -4,7 +4,9 @@ import { FetchHttpClient, HttpClient } from "effect/http";
 
 // Writes `src/domain/towns.json` from the Finance Department's list of municipal
 // surtax rates: `bun scripts/towns.ts 2026`. Rates change every year. The regions'
-// are in `src/domain/Places.ts`.
+// are in `src/domain/Places.ts`. A year before the list's, such as
+// `bun scripts/towns.ts 2025 --before`, only writes the towns that were different, in
+// `towns-2025.json`: a tax return is about the year that is over.
 
 const SITE =
   "https://www1.finanze.gov.it/finanze2/dipartimentopolitichefiscali/fiscalitalocale/nuova_addcomirpef/download/download.php?anno=";
@@ -53,8 +55,14 @@ const program = Effect.gen(function* () {
   const [, ...lines] = (yield* response.text).split(/\r?\n/).filter((line) => line !== "");
   const towns = lines.map(townOf);
   // The names have no quotes or backslashes to escape.
-  const list = towns.map(({ town }) => `  "${town}"`).join(",\n");
-  yield* fs.writeFileString("src/domain/towns.json", `[\n${list}\n]\n`);
+  const latest = "src/domain/towns.json";
+  const before = Bun.argv.includes("--before");
+  const known = new Set(before ? (yield* fs.readFileString(latest)).split(/,?\n/) : []);
+  const list = towns
+    .map(({ town }) => `  "${town}"`)
+    .filter((town) => !known.has(town))
+    .join(",\n");
+  yield* fs.writeFileString(before ? `src/domain/towns-${year}.json` : latest, `[\n${list}\n]\n`);
   yield* Console.log(
     `${towns.length} towns, ${towns.filter(({ odd }) => odd).length} with rules left out`,
   );

@@ -9,6 +9,7 @@ import { DeelStatus, INSTALL, LOGIN, NODE, TOKEN } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Payslip } from "../domain/Payslip.ts";
+import { TaxReturn } from "../domain/TaxReturn.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
 import { Payslips, type Replace } from "./Payslips.ts";
@@ -161,6 +162,40 @@ const certificates = Command.make(
 ).pipe(
   Command.withDescription(
     "Check each Certificazione Unica in the folder against the payslips of its year and employer",
+  ),
+);
+
+const estimate = Command.make(
+  "730",
+  {
+    year: Argument.Int("year").pipe(
+      Argument.withDescription(
+        "The year of the income, which is the one before the form's. The latest that can be worked out by default",
+      ),
+      Argument.optional,
+    ),
+    deductible: Flag.Finite("deductible").pipe(
+      Flag.withDescription("Your deductible expenses in euros, line 13 of the real 730-3"),
+      Flag.optional,
+    ),
+    credits: Flag.Finite("credits").pipe(
+      Flag.withDescription(
+        "Your tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 of the real 730-3 together",
+      ),
+      Flag.optional,
+    ),
+    json,
+  },
+  Effect.fn("cli.730")(function* ({ credits, deductible, json, year }) {
+    const found = yield* (yield* Payslips).estimate(year, {
+      deductible: Option.getOrUndefined(deductible),
+      credits: Option.getOrUndefined(credits),
+    });
+    yield* print(TaxReturn, found, json, Output.taxReturn);
+  }),
+).pipe(
+  Command.withDescription(
+    "Estimate what a year's 730 should come to, to check the real one. It can't be filed",
   ),
 );
 
@@ -407,6 +442,7 @@ Command.make("quadra").pipe(
     years,
     fund,
     certificates,
+    estimate,
     exported,
     add,
     sync,

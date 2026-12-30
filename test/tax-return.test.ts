@@ -1,0 +1,336 @@
+import { describe, expect, test } from "bun:test";
+import { App } from "../src/app/App.ts";
+import { initial, Message, type Model } from "../src/app/Model.ts";
+import * as State from "../src/app/State.ts";
+import { taxReturn as printed } from "../src/cli/Output.ts";
+import { read } from "../src/domain/Analysis.ts";
+import type { Document } from "../src/domain/Pdf.ts";
+import { placeNamed } from "../src/domain/Places.ts";
+import { type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
+import { certificate, irpef, pay, simple, simpleSpanish, zucchetti } from "./fixtures.ts";
+
+const FIRST = "01234567890";
+const SECOND = "09876543210";
+
+const MONTHS = [
+  "Gennaio",
+  "Febbraio",
+  "Marzo",
+  "Aprile",
+  "Maggio",
+  "Giugno",
+  "Luglio",
+  "Agosto",
+  "Settembre",
+  "Ottobre",
+  "Novembre",
+  "Dicembre",
+];
+
+/** A payslip of the year after, whose surtaxes say where the person lived. */
+const surtaxes = (town: string, region: string) =>
+  zucchetti({
+    month: "Gennaio 2026",
+    lines: [
+      pay("1.000,00"),
+      irpef("200,00"),
+      {
+        code: "F09100",
+        label: `Addizionale regionale 2025 ${region}`,
+        amount: "10,00",
+        at: "deduction",
+      },
+      {
+        code: "F09130",
+        label: `Addizionale comunale 2025 ${town}`,
+        amount: "10,00",
+        at: "deduction",
+      },
+    ],
+    net: "780,00",
+  });
+
+const outcome = (documents: ReadonlyArray<Document>, year = 2025, declared?: Declared) => {
+  const { certificates, payslips } = read(documents, []);
+  return taxReturn(payslips, certificates, year, declared);
+};
+const estimate = (documents: ReadonlyArray<Document>, declared?: Declared) => {
+  const result = outcome(documents, 2025, declared);
+  if (result === undefined || "why" in result) throw new Error(result?.why ?? "nothing");
+  return result.found;
+};
+const why = (documents: ReadonlyArray<Document>, year?: number) => {
+  const result = outcome(documents, year);
+  return result !== undefined && "why" in result ? result.why : undefined;
+};
+/** The steps by their number on the 730-3. */
+const lines = ({ steps }: ReturnType<typeof estimate>) =>
+  Object.fromEntries(steps.map(({ amount, line }) => [line, amount]));
+const results = (found: ReturnType<typeof estimate>) => found.results.map(({ amount }) => amount);
+
+/** A whole year with one employer, who withheld what was due. */
+const settled = (fiscal: Readonly<Record<number, string>> = {}) =>
+  certificate({
+    year: 2025,
+    employer: FIRST,
+    days: 365,
+    fiscal: { 1: "30.000,00", 21: "4.339,00", 22: "424,30", 26: "72,00", 27: "168,00", ...fiscal },
+  });
+
+describe("a year's 730", () => {
+  test("comes to nothing when the only employer settled the year", () => {
+    const found = estimate([settled(), surtaxes("MILANO", "LOMBARDIA")]);
+    // By the tables of the 730/2026's instructions: 6.440 € and 35% of what is over 28.000 €.
+    // The credit is 1.910 € by 0,9090, and 65 €; the law 207/2024 adds 1.000 €.
+    expect(lines(found)).toEqual({
+      11: 30000,
+      14: 30000,
+      16: 7140,
+      25: 1801,
+      34: 1000,
+      50: 4339,
+      59: 4339,
+      72: 424,
+      73: 424,
+      75: 240,
+      76: 240,
+    });
+    expect(found).toMatchObject({ form: 2026, days: 365, town: "Milano (MI)", total: 0 });
+    expect(found.verdict).toBe("Il 730 del 2026 dovrebbe chiudersi in pari.");
+  });
+
+  test("gives back what the person's own expenses are worth", () => {
+    const documents = [settled(), surtaxes("MILANO", "LOMBARDIA")];
+    expect(estimate(documents, { credits: 500 }).total).toBe(500);
+    // 1.000 € less of income: 35% of IRPEF, and the surtaxes on it, which are too little to
+    // be given back. The credits are on the income before it.
+    const less = estimate(documents, { deductible: 1000 });
+    expect(results(less)).toEqual([350, 17, 8]);
+    expect(less.total).toBe(367);
+    expect(less.notes.join(" ")).toContain("Un'imposta fino a 12,00 €");
+    // A negative amount isn't an expense.
+    expect(estimate(documents, { credits: -500, deductible: -5 }).total).toBe(0);
+  });
+
+  test("counts the credits that the employer gave, until the person says theirs", () => {
+    // 500 € for the family, 100 € for expenses.
+    const documents = [settled({ 21: "3.739,00", 362: "500,00" })];
+    const given = certificate({
+      year: 2025,
+      employer: FIRST,
+      days: 365,
+      fiscal: { 1: "30.000,00", 21: "3.739,00", 362: "500,00" },
+      others: { 369: "100,00" },
+    });
+    expect(estimate(documents).total).toBe(-100);
+    expect(estimate([given]).total).toBe(0);
+    expect(estimate([given], { credits: 250 }).total).toBe(150);
+  });
+
+  test("asks for the difference when two employers didn't know of each other", () => {
+    const one = (employer: string, days: number) =>
+      certificate({
+        year: 2025,
+        employer,
+        days,
+        fiscal: { 1: "14.000,00", 21: "1.200,00", 391: "600,00" },
+        others: { 725: "650,00" },
+        hash: employer,
+      });
+    const found = estimate([one(FIRST, 181), one(SECOND, 184)]);
+    // 28.000 € together: neither bonus is due, and the credits are one year's.
+    expect(lines(found)).toMatchObject({
+      11: 28000,
+      16: 6440,
+      25: 1975,
+      34: 1000,
+      50: 3465,
+      59: 2400,
+      65: 0,
+      67: 1300,
+      68: 0,
+      70: 1200,
+    });
+    expect(found.total).toBe(2400 - 3465 - 1300 - 1200);
+    expect(found.verdict).toBe("Il 730 del 2026 dovrebbe chiedere circa 3.565 €.");
+    expect(found.notes.join(" ")).toContain("può chiedere anche un acconto per il 2026");
+  });
+
+  test("doesn't count twice an income that the second employer counted", () => {
+    const first = certificate({
+      year: 2025,
+      employer: FIRST,
+      days: 181,
+      fiscal: { 1: "12.000,00", 21: "1.500,00" },
+      hash: "first",
+    });
+    const second = certificate({
+      year: 2025,
+      employer: SECOND,
+      days: 365,
+      fiscal: { 1: "30.000,00", 21: "4.339,00" },
+      others: { 531: "12.000,00" },
+      hash: "second",
+    });
+    const found = estimate([first, second]);
+    expect(lines(found)).toMatchObject({ 11: 30000, 59: 4339 });
+    expect(found).toMatchObject({ days: 365, total: 0 });
+    // The first one's payslips, without its certificate, are in there too.
+    const slips = MONTHS.slice(0, 6).map((month) =>
+      simple(`${month} 2025`, month, `${month}.pdf`, `${FIRST} \nEsempio S.p.A.`),
+    );
+    expect(estimate([...slips, second]).sources).toEqual([
+      { employer: "ESEMPIO S.P.A.", from: "cu" },
+    ]);
+  });
+
+  test("gives the bonuses that weren't paid to a low income", () => {
+    const low = (fiscal: Readonly<Record<number, string>>, others = {}) =>
+      estimate([
+        certificate({
+          year: 2025,
+          employer: FIRST,
+          days: 365,
+          fiscal: { 1: "14.000,00", 21: "1.265,00", ...fiscal },
+          others,
+        }),
+      ]);
+    // 1.200 €, and 5,3% of the income.
+    const none = low({});
+    expect(lines(none)).toMatchObject({ 16: 3220, 25: 1955, 50: 1265, 65: 742, 66: 742, 69: 1200 });
+    expect(none.total).toBe(1942);
+    expect(low({ 391: "1.200,00" }, { 725: "742,00" }).total).toBe(0);
+  });
+
+  test("uses the days of the certificate for the credits", () => {
+    const found = estimate([
+      certificate({
+        year: 2025,
+        employer: FIRST,
+        days: 146,
+        fiscal: { 1: "22.000,00", 21: "0,00" },
+      }),
+    ]);
+    // 146 days are 40% of a year: of 1.910 € and 1.190 € by 0,4615, and of 1.000 €.
+    expect(lines(found)).toMatchObject({ 25: 984, 34: 400 });
+  });
+
+  test("starts from the payslips when a certificate isn't there yet", () => {
+    const year = MONTHS.map((month) => simple(`${month} 2025`, month, `${month}.pdf`));
+    const found = estimate(year);
+    expect(found.sources.map(({ from }) => from)).toEqual(["payslips"]);
+    // Twelve payslips of 1.000 € with 200 € of tax: 2.760 € less a credit of 1.955 €.
+    expect(lines(found)).toMatchObject({ 11: 12000, 50: 805, 59: 2400 });
+    expect(results(found)).toEqual([1595]);
+    expect(found.town).toBeNull();
+    expect(found.notes.join(" ")).toContain("Manca la CU");
+  });
+
+  test("says why there isn't one", () => {
+    const year = MONTHS.map((month) => simple(`${month} 2025`, month, `${month}.pdf`));
+    expect(why(year.slice(0, 9))).toContain("non arrivano a dicembre");
+    expect(why([...year.slice(0, 11), simpleSpanish("Diciembre 2025")])).toContain(
+      "buste paga spagnole",
+    );
+    const pension = certificate({
+      year: 2025,
+      employer: FIRST,
+      fiscal: { 1: "9.000,00", 3: "9.000,00" },
+    });
+    expect(why([pension])).toContain("come una pensione");
+    const old = certificate({ year: 2023, employer: FIRST, fiscal: { 1: "9.000,00" } });
+    expect(why([old], 2023)).toBe("L'app ha le regole del 730 solo per i redditi del 2025 e 2026.");
+    expect(outcome([], 2025)).toBeUndefined();
+  });
+
+  test("has the surtaxes of its own year", () => {
+    const of = (town: string, region: string, income: number, year?: number) =>
+      Math.round(placeNamed(town, region, year)?.regional(income) ?? 0);
+    // Four regions changed in 2026.
+    expect([of("TORINO", "PIEMONTE", 30_000, 2025), of("TORINO", "PIEMONTE", 30_000)]).toEqual([
+      575, 658,
+    ]);
+    expect([of("BARI", "PUGLIA", 30_000, 2025), of("BARI", "PUGLIA", 30_000)]).toEqual([418, 541]);
+    expect([of("ROMA", "LAZIO", 33_000, 2025), of("ROMA", "LAZIO", 33_000)]).toEqual([799, 859]);
+    expect([
+      of("BOLOGNA", "EMILIA ROMAGNA", 40_000, 2025),
+      of("BOLOGNA", "EMILIA ROMAGNA", 40_000),
+    ]).toEqual([802, 784]);
+    // And some towns.
+    const alassio = (year?: number) => placeNamed("ALASSIO", "LIGURIA", year)?.municipal(20_000);
+    expect(alassio(2025)).toBe(160);
+    expect(alassio()).not.toBe(160);
+  });
+
+  test("is printed with the numbers of the form's lines", () => {
+    const text = printed(estimate([settled(), surtaxes("MILANO", "LOMBARDIA")], { credits: 500 }));
+    expect(text).toContain("730/2026, redditi del 2025. Il 730 del 2026 dovrebbe dare un rimborso");
+    expect(text).toMatch(/Imposta lorda\s+16\s+7\.140 €/);
+    expect(text).toMatch(/IRPEF\s+91\s+\+500 €/);
+    expect(text).toContain("Non è una dichiarazione e non si può presentare.");
+  });
+});
+
+describe("the days of a certificate", () => {
+  const days = (document: Document) => read([document], []).certificates[0]?.days;
+  test("are read wherever its printer puts them, and not from the next box", () => {
+    for (const place of ["beside", "under", "right"] as const) {
+      const one = certificate({ year: 2025, days: 365, fiscal: { 1: "100,00" }, place });
+      expect([place, days(one)]).toEqual([place, 365]);
+    }
+    expect(days(certificate({ year: 2025, days: 7, fiscal: { 1: "100,00" } }))).toBe(7);
+    expect(days(certificate({ year: 2025, days: null, fiscal: { 1: "100,00" } }))).toBeNull();
+  });
+});
+
+const said = (model: Model) => {
+  const found: Array<string> = [];
+  const walk = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    if ("_tag" in value && value._tag === "Text" && "text" in value) found.push(String(value.text));
+    if ("children" in value && Array.isArray(value.children)) value.children.forEach(walk);
+  };
+  walk((App.view as (model: Model, props: object) => unknown)({ ...model, dark: false }, {}));
+  return found;
+};
+const update = (model: Model, message: Message) =>
+  (App.update as (model: Model, message: Message, props: object) => { model: Model })(
+    model,
+    message,
+    {},
+  ).model;
+
+describe("the 730 in the window", () => {
+  const year = MONTHS.map((month) => simple(`${month} 2025`, month, `${month}.pdf`));
+  const load = (documents: ReadonlyArray<Document>) =>
+    State.showYear(
+      State.loaded(initial, { documents, unreadable: [], folder: "/tmp", error: null }),
+      2025,
+    );
+
+  test("is on the page of the year of its income, and follows what is typed", () => {
+    const model = load(year);
+    const before = said(model);
+    expect(before).toContain("730/2026 di prova");
+    expect(before.at(before.indexOf("Totale") + 1)).toBe("+1.595 €");
+    const typed = (field: "deductible" | "credits", text: string) =>
+      update(model, Message.EditedDeclaration({ year: 2025, field, text }));
+    const after = said(typed("credits", "100"));
+    expect(after.at(after.indexOf("Totale") + 1)).toBe("+1.695 €");
+    // What isn't an amount changes nothing, and says so.
+    const wrong = said(typed("credits", "cento"));
+    expect(wrong.at(wrong.indexOf("Totale") + 1)).toBe("+1.595 €");
+    expect(wrong).toContain("Scrivi un importo senza centesimi, come 1.250.");
+    // Another year has its own.
+    expect(State.declarationOf(typed("credits", "100"), 2026).credits).toBeNull();
+    expect(State.declarationOf(typed("credits", ""), 2025).credits).toBeNull();
+  });
+
+  test("says why when there isn't one, and hides its figures", () => {
+    expect(said(load(year.slice(0, 9))).join(" ")).toContain("non arrivano a dicembre");
+    const amount = /\d €/;
+    const hidden = said({ ...load(year), hideAmounts: true });
+    expect(hidden).toContain("730/2026 di prova");
+    expect(hidden.filter((text) => amount.test(text))).toEqual([]);
+  });
+});

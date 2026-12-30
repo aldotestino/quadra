@@ -14,6 +14,7 @@ import { COUNTRIES } from "../../src/domain/Countries.ts";
 import { csv, lineRows, payslipRows } from "../../src/domain/Export.ts";
 import { Overview, overview } from "../../src/domain/News.ts";
 import { Payslip } from "../../src/domain/Payslip.ts";
+import { TaxReturn, taxReturn } from "../../src/domain/TaxReturn.ts";
 import { documentOf } from "../paper.ts";
 import { DEMO } from "../payslips.ts";
 
@@ -157,6 +158,30 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
     // There is none among the made-up payslips.
     run: (asked) =>
       withYear(asked.words[0], () => (asked.flags.has("json") ? "[]" : Output.certificates([]))),
+  },
+  "730": {
+    says: "Estimate what a year's 730 should come to, to check the real one. It can't be filed",
+    takes: "[<year>]",
+    flags: { deductible: true, credits: true },
+    run: (asked) =>
+      withYear(asked.words[0], (wanted) => {
+        const amount = (name: string) => {
+          const typed = asked.flags.get(name);
+          return typed === undefined ? undefined : Number(typed);
+        };
+        const declared = { deductible: amount("deductible"), credits: amount("credits") };
+        const years = [...new Set(payslips.map(({ year }) => year))].toSorted((a, b) => b - a);
+        const tried = (wanted === undefined ? years : [wanted]).flatMap(
+          (year) => taxReturn(payslips, [], year, declared) ?? [],
+        );
+        const done = tried.find((one) => "found" in one) ?? tried[0];
+        if (done === undefined) {
+          return refused(`No Italian payslips or certificates for ${wanted ?? "any year"}`);
+        }
+        return "found" in done
+          ? print(asked, TaxReturn, done.found, Output.taxReturn)
+          : refused(done.why);
+      }),
   },
   export: {
     says: "Print every line of every payslip as CSV, for a spreadsheet",

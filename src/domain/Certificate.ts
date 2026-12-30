@@ -25,16 +25,24 @@ const FORMS: Readonly<
       };
       /** The sum that isn't income, of the law 207/2024. Older forms don't have it. */
       readonly exempt: number | null;
+      /** The days of work again, in a box whose number is its own. */
+      readonly days: number | null;
+      /** Income left out for who moved to Italy, which still counts for the bonuses. */
+      readonly relief: number | null;
     }
   >
 > = {
   2025: {
     others: { income: [531, 532, 533, 534, 535], irpef: 543, regional: 544, municipal: 546 },
     exempt: null,
+    days: null,
+    relief: null,
   },
   2026: {
     others: { income: [531, 532, 533, 534, 535, 536], irpef: 545, regional: 546, municipal: 548 },
     exempt: 725,
+    days: 721,
+    relief: 463,
   },
 };
 
@@ -55,9 +63,22 @@ export const Certificate = Schema.Struct({
   known: Schema.Boolean,
   /** Income that IRPEF is paid on. */
   income: Schema.Number,
+  /** How much of it comes from contracts with an end, and how much isn't an employee's, such
+   * as a pension: their tax credits are others. */
+  fixedTerm: Amount,
+  unlike: Amount,
+  /** The days that the employee's tax credit is for. */
+  days: Amount,
+  /** Income left out for who moved to Italy, which still counts for the bonuses. */
+  relief: Amount,
   irpef: Amount,
+  /** The credits that the employer gave for the family, and for expenses and rent. */
+  family: Amount,
+  expenses: Amount,
   regional: Amount,
-  /** The town's surtax on the year, and what was paid ahead for the year after. */
+  /** The town's surtax on the year: what was paid ahead for it, what is left, and what is paid
+   * ahead for the year after. */
+  municipalPaid: Amount,
   municipal: Amount,
   municipalAhead: Amount,
   /** The "trattamento integrativo" and the sum of the law 207/2024, as paid. */
@@ -135,6 +156,36 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
       ? []
       : [{ box: box.text, page: word.page, value: amountOf(word.text) }];
   });
+  /** A number of days, which isn't an amount: between its box's number and the next one's. */
+  const daysIn = (number: number, next: number, pages?: ReadonlyArray<number>) => {
+    for (const label of labels) {
+      if (label.text !== String(number)) continue;
+      if (pages !== undefined && !pages.includes(label.page)) continue;
+      const end = labels
+        .filter(
+          (other) =>
+            other.text === String(next) &&
+            other.page === label.page &&
+            Math.abs(other.y - label.y) < 4 &&
+            other.x0 > label.x0,
+        )
+        .toSorted((a, b) => b.x0 - a.x0)[0];
+      const found = labels.find(
+        (word) =>
+          word !== label &&
+          word !== end &&
+          word.page === label.page &&
+          word.x0 > label.x0 &&
+          (end === undefined ? word.x0 - label.x0 < 60 : word.x0 < end.x0) &&
+          label.y - word.y <= ABOVE &&
+          word.y - label.y <= BELOW &&
+          Number(word.text) >= 1 &&
+          Number(word.text) <= 366,
+      );
+      if (found !== undefined) return Number(found.text);
+    }
+    return null;
+  };
   /** The pages that have all of these words, which are a part's title. */
   const pagesWith = (...titles: ReadonlyArray<string>) =>
     document.pages.flatMap((_, page) =>
@@ -193,7 +244,11 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
 
   const form = FORMS[year + 1];
   const other = form && sum(form.others.income.flatMap((number) => box(number) ?? []));
-  const funds = [box(412), box(413)].flatMap((amount) => amount ?? []);
+  /** What these boxes have together, or null when they are all empty. */
+  const together = (...found: ReadonlyArray<number | null>) => {
+    const there = found.flatMap((amount) => amount ?? []);
+    return there.length === 0 ? null : sum(there);
+  };
   return {
     year,
     employer,
@@ -202,13 +257,22 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     hash: document.hash,
     known: form !== undefined,
     income: sum(incomes),
+    fixedTerm: box(2, fiscal),
+    unlike: together(box(3, fiscal), box(4, fiscal)),
+    days:
+      daysIn(6, 7, fiscal) ??
+      (form === undefined || form.days === null ? null : daysIn(form.days, form.days + 1)),
+    relief: form === undefined || form.relief === null ? null : box(form.relief),
     irpef: box(21, fiscal),
+    family: box(362),
+    expenses: together(box(369), box(370)),
     regional: box(22, fiscal),
+    municipalPaid: box(26, fiscal),
     municipal: box(27, fiscal),
     municipalAhead: box(29, fiscal),
     integrative: box(391),
     exempt: form === undefined || form.exempt === null ? null : box(form.exempt),
-    fund: funds.length === 0 ? null : sum(funds),
+    fund: together(box(412), box(413)),
     others:
       form === undefined || other === undefined || other === 0
         ? null
@@ -285,7 +349,7 @@ const DISCOUNT = /\beson/i;
 
 /** The law 207/2024 pays a sum or lowers the tax. A payslip can have the second as a line that
  * gives money back, and the certificate has the tax already without it. */
-const LOWERS_TAX = /\bUlt\. ?detr/i;
+export const LOWERS_TAX = /\bUlt\. ?detr/i;
 
 /** A certificate beside the payslips of its employer in its year: each amount that both
  * have, and whether they agree. */

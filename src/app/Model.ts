@@ -140,6 +140,13 @@ export const NO_PLAN: Plan = {
   regime: null,
 };
 
+/** What the person's own 730 has and no employer knows, as typed. Null is nothing. */
+export const Declaration = Schema.Struct({
+  deductible: Schema.NullOr(Schema.String),
+  credits: Schema.NullOr(Schema.String),
+});
+export const NO_DECLARATION: typeof Declaration.Type = { deductible: null, credits: null };
+
 export const NO_LINES = { search: "", chosen: null } as const;
 
 export const Model = Schema.Struct({
@@ -190,6 +197,8 @@ export const Model = Schema.Struct({
   splitYear: Schema.NullOr(Schema.Number),
   /** What the forecast assumes, as typed. Null follows the payslips. */
   plan: Plan,
+  /** What a year's 730 has on top, by the year of its income. */
+  declared: Schema.Record(Schema.String, Declaration),
   /** Whether the comparison lists every line of the two payslips. */
   allLines: Schema.Boolean,
   /** The forecast month in detail. Null is the first. */
@@ -276,6 +285,7 @@ export const initial: Model = {
   unit: "euro",
   splitYear: null,
   plan: NO_PLAN,
+  declared: {},
   allLines: false,
   ahead: null,
   item: null,
@@ -365,6 +375,11 @@ export const Message = UiSchema.TaggedEnum({
   EditedCost: { text: Schema.String },
   ChoseKeeps: { keeps: Plan.fields.keeps },
   EditedFundRate: { text: Schema.String },
+  EditedDeclaration: {
+    year: Schema.Number,
+    field: Schema.Literals(["deductible", "credits"]),
+    text: Schema.String,
+  },
   SteppedPlan: { field: Schema.Literals(["ral", "net", "cost", "fundRate"]), by: Schema.Number },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },

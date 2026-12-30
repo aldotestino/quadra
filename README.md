@@ -41,7 +41,7 @@ This page describes the Mac app. [Windows](#windows) has what is different there
 ## Contents
 
 - **Use it:** [Install](#install) · [Windows](#windows) · [A tour](#a-tour) ·
-  [What it reads](#what-it-reads) · [Certificazione Unica](#certificazione-unica) ·
+  [What it reads](#what-it-reads) · [Certificazione Unica](#certificazione-unica) · [730 di prova](#730-di-prova) ·
   [Deel](#deel)
 - **Outside the window:** [Widgets](#widgets) · [Raycast](#raycast) ·
   [Command line](#command-line) · [AI assistants](#ai-assistants)
@@ -505,6 +505,34 @@ Every year the form changes a few numbers. `FORMS` in `src/domain/Certificate.ts
 boxes that moved, by the form's year: a form that isn't there is read for what never moves,
 and says so.
 
+## 730 di prova
+
+The page of a year has what its "modello 730" should come to, to check the real one before
+or after filing it. It is an estimate: it isn't a tax return, and it can't be filed.
+`quadra 730` and the MCP server have the same.
+
+It follows the form's own "prospetto di liquidazione", the 730-3, line by line and in whole
+euros (`src/domain/TaxReturn.ts`), with the numbers that the lines have in the 730/2026. It
+starts from the year's certificates: the income, the days, what was withheld, the credits for
+the family, the bonuses and the surtaxes. An employer without a certificate is read from its
+payslips, once the year is over: then there are no surtaxes, and its bonuses are taken as
+right.
+
+What no employer knows has two fields, and two flags in the command: the deductible expenses
+(line 13), and the credits for expenses and rent (lines 28 to 33, 37 and 38 together). Copied
+from the real 730-3, they leave only what the rest of it should come to. They aren't kept when
+the app closes.
+
+- With one employer and no expenses it comes to about zero, because the employer settled the
+  year already. With two that didn't know of each other, it says what is missing.
+- A certificate that another one counts already isn't added again.
+- The town is the one of that year's surtaxes on the payslips, or the latest that they say.
+- It has the rules of the income of 2025 and 2026. Houses, other income, productivity bonuses
+  taxed apart, last year's credits, the advances for the next year and the regions' discounts
+  for children aren't in it.
+- A year with Spanish payslips too isn't worked out: residence and the taxes paid abroad
+  decide it. Nor is one with a pension on its certificate.
+
 ## Deel
 
 The settings can download payslips from Deel. This needs an employee (EOR)
@@ -605,6 +633,8 @@ quadra years                         # every year's totals
 quadra years 2026                    # one year, by employer
 quadra fund                          # pension fund against the deductible limit
 quadra cu 2025                       # that year's Certificazione Unica against its payslips
+quadra 730 2025                       # what that year's 730 should come to, to check the real one
+quadra 730 2025 --credits 300         # with your own credits for expenses. --deductible too
 quadra export                        # every line of every payslip, as CSV
 quadra export 2026 --summary         # one row for each payslip of a year
 quadra export --out ~/buste.csv      # a new file, which Excel opens with its accents
@@ -646,21 +676,22 @@ the ones that are on this Mac (`native/src/agents.rs`), and copies the configura
 others, such as Claude Desktop or Cursor. An assistant connected to it sees the payslips it
 asks for, so they reach that assistant's provider.
 
-| Tool                 | What it gives                                                        |
-| -------------------- | -------------------------------------------------------------------- |
-| `get_overview`       | The latest net, the year so far, the next payslip and what to check  |
-| `list_payslips`      | Every payslip, with its employer, net, gross, yearly salary and fund |
-| `get_payslip`        | Every line of one payslip                                            |
-| `get_payslip_text`   | The words of its PDF, for what the lines leave out                   |
-| `compare_payslips`   | Why the net changed between two months                               |
-| `search_lines`       | A line in all the payslips, searched as on "Voci"                    |
-| `get_year_totals`    | Every year's totals, each by employer too                            |
-| `get_fund_status`    | The pension fund against the deductible limit, for Italian payslips  |
-| `check_certificates` | Each Certificazione Unica against the payslips of its year           |
-| `add_payslips`       | Copies PDFs into the folder                                          |
-| `sync_from_deel`     | Downloads what is new on Deel. The only one that uses the network    |
-| `show_in_app`        | Opens the window on a page                                           |
-| `get_app_status`     | What the open window shows                                           |
+| Tool                  | What it gives                                                        |
+| --------------------- | -------------------------------------------------------------------- |
+| `get_overview`        | The latest net, the year so far, the next payslip and what to check  |
+| `list_payslips`       | Every payslip, with its employer, net, gross, yearly salary and fund |
+| `get_payslip`         | Every line of one payslip                                            |
+| `get_payslip_text`    | The words of its PDF, for what the lines leave out                   |
+| `compare_payslips`    | Why the net changed between two months                               |
+| `search_lines`        | A line in all the payslips, searched as on "Voci"                    |
+| `get_year_totals`     | Every year's totals, each by employer too                            |
+| `get_fund_status`     | The pension fund against the deductible limit, for Italian payslips  |
+| `check_certificates`  | Each Certificazione Unica against the payslips of its year           |
+| `estimate_tax_return` | What a year's 730 should come to, to check the real one              |
+| `add_payslips`        | Copies PDFs into the folder                                          |
+| `sync_from_deel`      | Downloads what is new on Deel. The only one that uses the network    |
+| `show_in_app`         | Opens the window on a page                                           |
+| `get_app_status`      | What the open window shows                                           |
 
 ## Privacy
 
@@ -773,6 +804,12 @@ What to bring up to date:
   at its start.
 - `deductibleLimit` in `src/domain/Analysis.ts`, when the limit of what goes to a pension
   fund changes.
+- `RETURN_YEARS` and `NUMBERED` in `src/domain/TaxReturn.ts`, with the new 730's rules and the
+  numbers of its lines, from its
+  [instructions](https://www.agenziaentrate.gov.it/portale/730-2026/modello-e-istruzioni). A
+  return is about the year that is over, so that year's surtaxes have to stay: before bringing
+  the lists up to date, `REGIONS_2025` and `towns-2025.json` say what was different, and the
+  second comes from `bun scripts/towns.ts 2025 --before`.
 - `src/domain/Places.ts`, with the regions' surtaxes by hand, and the towns', which are in
   `src/domain/towns.json`, with `bun scripts/towns.ts 2027`. They come from the
   [Finance Department](https://www.finanze.gov.it) and are in the app, so looking for a

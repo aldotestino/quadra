@@ -1,0 +1,457 @@
+import { Schema } from "effect";
+import { type Certificate, LOWERS_TAX } from "./Certificate.ts";
+import { bracketsOf, incomeOf, placeOf, taxOn } from "./ForecastItaly.ts";
+import { euro, euroRounded } from "./Format.ts";
+import { monthsIn, type Payslip, round, sum } from "./Payslip.ts";
+import { placeNamed, progressive } from "./Places.ts";
+
+// What the "modello 730" of a year should come to, from the certificates and the payslips. It
+// is only for checking the real one: it can't be filed. It goes the way of the form's own
+// "prospetto di liquidazione" (730-3), line by line and in whole euros, as in the tax office's
+// instructions for the 730/2026.
+
+/** The years of income whose rules and surtaxes the app has. */
+export const RETURN_YEARS: ReadonlyArray<number> = [2025, 2026];
+/** The form whose lines have these numbers. Another year's can move them. */
+const NUMBERED = 2026;
+
+/** Up to this, a tax is neither given back nor taken. */
+const TOO_LITTLE = 12;
+
+export const TaxReturn = Schema.Struct({
+  /** The year of the income, and the form's, which is the one after. */
+  year: Schema.Number,
+  form: Schema.Number,
+  /** Where each employer's figures come from. */
+  sources: Schema.Array(
+    Schema.Struct({ employer: Schema.String, from: Schema.Literals(["cu", "payslips"]) }),
+  ),
+  /** The days of work, out of 365. */
+  days: Schema.Number,
+  /** Where the surtaxes are of. Null when they couldn't be worked out. */
+  town: Schema.NullOr(Schema.String),
+  /** The steps, in the form's order. `line` is the number that the 730-3 has for it. */
+  steps: Schema.Array(
+    Schema.Struct({
+      line: Schema.NullOr(Schema.String),
+      name: Schema.String,
+      amount: Schema.Number,
+    }),
+  ),
+  /** What each tax comes to: positive is given back, negative is still to pay. */
+  results: Schema.Array(
+    Schema.Struct({
+      line: Schema.NullOr(Schema.String),
+      name: Schema.String,
+      amount: Schema.Number,
+      /** Whether it's too little to be given back or taken, so the total leaves it out. */
+      ignored: Schema.Boolean,
+    }),
+  ),
+  total: Schema.Number,
+  /** The same in a sentence, and what to know about it, in Italian. */
+  verdict: Schema.String,
+  notes: Schema.Array(Schema.String),
+});
+export type TaxReturn = typeof TaxReturn.Type;
+
+/** What the person's own return has and no employer knows, as the 730-3 has it. */
+export interface Declared {
+  /** The "oneri deducibili", line 13. */
+  readonly deductible?: number | undefined;
+  /** The credits for expenses and rent, lines 28 to 33, 37 and 38. They take the place of the
+   * ones that the employer gave, which a return has to have again. */
+  readonly credits?: number | undefined;
+}
+
+/** What one employer has of the year. */
+interface Source {
+  readonly employer: string;
+  readonly from: "cu" | "payslips";
+  readonly income: number;
+  readonly fixedTerm: boolean;
+  readonly relief: number;
+  readonly days: number;
+  readonly irpef: number;
+  readonly family: number;
+  readonly expenses: number;
+  /** The surtaxes that were withheld, or will be. Only a certificate says them. */
+  readonly surtaxes: { readonly regional: number; readonly municipal: number } | null;
+  /** The bonuses that were paid. Null when only the tax office could say. */
+  readonly integrative: number | null;
+  readonly exempt: number | null;
+}
+
+/** The form has no cents. */
+const whole = (amount: number) => Math.round(amount);
+/** The ratios of the credits are cut at four decimals. */
+const ratio = (value: number) => Math.floor(round(value * 1_000_000) / 100) / 10_000;
+
+const YEAR = 365;
+const daysOf = (slips: ReadonlyArray<Payslip>) => Math.round((monthsIn(slips) * YEAR) / 12);
+
+/** The certificates that say something of their own: a second employer that counted the first
+ * one's income makes the first one's certificate a copy. */
+const uncounted = (certificates: ReadonlyArray<Certificate>) => {
+  const copies = new Set<Certificate>();
+  let unsure = false;
+  for (const one of certificates) {
+    if (one.others === null) continue;
+    const { income } = one.others;
+    const rest = certificates.filter((other) => other !== one && !copies.has(other));
+    const near = (amount: number) => Math.abs(amount - income) < 1;
+    const same = rest.find((other) => near(other.income));
+    if (same !== undefined) copies.add(same);
+    else if (near(sum(rest.map((other) => other.income))))
+      rest.forEach((other) => copies.add(other));
+    else if (rest.length > 0) unsure = true;
+  }
+  return { own: certificates.filter((one) => !copies.has(one)), unsure };
+};
+
+const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Source => {
+  const own = slips.filter((slip) => slip.employer?.id === one.employer.id);
+  return {
+    employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? one.employer.name ?? "",
+    from: "cu",
+    income: one.income,
+    fixedTerm: (one.fixedTerm ?? 0) > 0,
+    relief: one.relief ?? 0,
+    days: one.days ?? (own.length === 0 ? YEAR : daysOf(own)),
+    irpef: one.irpef ?? 0,
+    family: one.family ?? 0,
+    expenses: one.expenses ?? 0,
+    surtaxes: {
+      regional: one.regional ?? 0,
+      municipal: (one.municipalPaid ?? 0) + (one.municipal ?? 0),
+    },
+    integrative: one.integrative ?? 0,
+    // An unknown form can have the sum in a box that the app doesn't look at.
+    exempt: one.known ? (one.exempt ?? 0) : null,
+  };
+};
+
+const fromPayslips = (own: ReadonlyArray<Payslip>, before: number): Source => {
+  const printed = own.findLast((slip) => slip.taxable !== null)?.taxable ?? null;
+  const added = incomeOf(own);
+  // The income since January can count an earlier job's, which has a source of its own.
+  const counts = printed !== null && before > 0 && printed > added + before / 2;
+  const lowered = sum(
+    own.flatMap(({ items }) =>
+      items.flatMap(({ amount, category, label }) =>
+        category === "bonus" && LOWERS_TAX.test(label) ? amount : [],
+      ),
+    ),
+  );
+  return {
+    employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? "",
+    from: "payslips",
+    income: printed === null ? added : counts ? round(printed - before) : printed,
+    fixedTerm: false,
+    relief: 0,
+    days: daysOf(own),
+    irpef: round(-taxOn(own) - lowered),
+    family: 0,
+    expenses: 0,
+    surtaxes: null,
+    integrative: null,
+    exempt: null,
+  };
+};
+
+/** The employee's credit of article 13, on a year's income: without the 65 € that some get. */
+const workCredit = (income: number, part: number, fixedTerm: boolean) => {
+  // The least there is doesn't depend on the days.
+  if (income <= 15_000) return Math.max(1955 * part, fixedTerm ? 1380 : 690);
+  if (income <= 28_000) return (1910 + 1190 * ratio((28_000 - income) / 13_000)) * part;
+  return income <= 50_000 ? 1910 * ratio((50_000 - income) / 22_000) * part : 0;
+};
+
+/** The deduction of the law 207/2024, comma 6. */
+const wedgeCredit = (income: number, part: number) => {
+  if (income <= 20_000 || income > 40_000) return 0;
+  return (income <= 32_000 ? 1000 : 1000 * ratio((40_000 - income) / 8000)) * part;
+};
+
+/** Its sum that isn't income, comma 4: the rate is the one of a whole year of that pay. */
+const exemptSum = (income: number, reference: number, part: number) => {
+  if (reference > 20_000 || income <= 0) return 0;
+  const yearly = income / part;
+  return income * (yearly <= 8500 ? 0.071 : yearly <= 15_000 ? 0.053 : 0.048);
+};
+
+/** The "trattamento integrativo" of DL 3/2020. */
+const integrativeOf = (options: {
+  readonly reference: number;
+  readonly part: number;
+  /** The tax on the pay, and the one of the return. */
+  readonly onPay: number;
+  readonly gross: number;
+  readonly work: number;
+  readonly family: number;
+}) => {
+  const { family, gross, onPay, part, reference, work } = options;
+  if (onPay <= work - 75 * part || reference > 28_000) return 0;
+  if (reference <= 15_000) return 1200 * part;
+  return Math.min(1200 * part, Math.max(0, family + work - gross));
+};
+
+const listed = (names: ReadonlyArray<string>) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`;
+
+/** What the year's employers have to say, or why it isn't enough for a return. */
+const sourcesOf = (
+  payslips: ReadonlyArray<Payslip>,
+  certificates: ReadonlyArray<Certificate>,
+  year: number,
+) => {
+  const slips = payslips.filter((slip) => slip.year === year);
+  const italian = slips.filter((slip) => slip.country === "it");
+  const { own, unsure } = uncounted(certificates.filter((one) => one.year === year));
+  if (slips.length > italian.length) {
+    return {
+      why: `Nel ${year} ci sono anche buste paga spagnole: con redditi in due Paesi contano la residenza e le imposte pagate all'estero, che l'app non sa calcolare.`,
+    };
+  }
+  if (own.some(({ unlike }) => (unlike ?? 0) > 0)) {
+    return {
+      why: `Una CU del ${year} ha anche redditi diversi dal lavoro dipendente, come una pensione: hanno detrazioni loro, che l'app non sa calcolare.`,
+    };
+  }
+  const sources = own.map((one) => fromCertificate(one, slips));
+  const all = certificates.filter((one) => one.year === year).map(({ employer }) => employer.id);
+  /** Whether a later employer's certificate counts these payslips' income already. */
+  const counted = (last: Payslip) =>
+    own.some(({ employer, others }) => {
+      const its = italian.findLast((slip) => slip.employer?.id === employer.id);
+      return others !== null && (its === undefined || its.key > last.key);
+    });
+  const employers = [...new Set(italian.map((slip) => slip.employer?.id ?? null))];
+  for (const id of employers) {
+    if (id !== null && all.includes(id)) continue;
+    const of = italian.filter((slip) => (slip.employer?.id ?? null) === id);
+    const last = of.at(-1);
+    if (last === undefined || counted(last)) continue;
+    const later = payslips.some((slip) => slip.key > last.key && slip.employer?.id !== id);
+    if (last.month !== 12 && !last.ended && !later) {
+      return {
+        why: `Le buste paga del ${year} non arrivano a dicembre: il conto si può fare quando l'anno è finito, o con la CU.`,
+      };
+    }
+    sources.push(fromPayslips(of, sum(sources.map(({ income }) => income))));
+  }
+  return { sources, unsure };
+};
+
+/** Works out a year's return. `why` says what is missing for it. Undefined when the year has
+ * nothing Italian to declare. */
+export const taxReturn = (
+  payslips: ReadonlyArray<Payslip>,
+  certificates: ReadonlyArray<Certificate>,
+  year: number,
+  declared: Declared = {},
+): { readonly found: TaxReturn } | { readonly why: string } | undefined => {
+  const something =
+    certificates.some((one) => one.year === year) ||
+    payslips.some((slip) => slip.year === year && slip.country === "it");
+  if (!something) return undefined;
+  if (!RETURN_YEARS.includes(year)) {
+    return {
+      why: `L'app ha le regole del 730 solo per i redditi del ${listed(RETURN_YEARS.map(String))}.`,
+    };
+  }
+  const read = sourcesOf(payslips, certificates, year);
+  if (read.sources === undefined) return { why: read.why };
+  const { sources, unsure } = read;
+
+  const add = (amount: (source: Source) => number) => sum(sources.map((one) => whole(amount(one))));
+  /** The same when every source says it, and null when one doesn't. */
+  const known = (amount: (source: Source) => number | null) =>
+    sources.some((one) => amount(one) === null) ? null : add((one) => amount(one) ?? 0);
+
+  const income = add((one) => one.income);
+  const reference = income + add((one) => one.relief);
+  const worked = sum(sources.map(({ days }) => days));
+  const days = Math.min(YEAR, worked);
+  const part = days / YEAR;
+
+  const deductible = Math.max(0, whole(declared.deductible ?? 0));
+  const taxable = Math.max(0, income - deductible);
+  const brackets = bracketsOf(year);
+  const gross = whole(progressive(taxable, brackets));
+  const work = workCredit(
+    income,
+    part,
+    sources.some(({ fixedTerm }) => fixedTerm),
+  );
+  const middle = income > 25_000 && income <= 35_000 ? 65 : 0;
+  const family = add((one) => one.family);
+  const given = add((one) => one.expenses);
+  const expenses = declared.credits === undefined ? given : Math.max(0, whole(declared.credits));
+  const wedge = whole(wedgeCredit(reference, part));
+  const credits = family + whole(work + middle) + expenses + wedge;
+  const net = Math.max(0, gross - credits);
+  const withheld = add((one) => one.irpef);
+
+  const bonus = (due: number, paid: number | null) =>
+    paid === null ? null : { due: whole(due), paid, change: whole(due) - paid };
+  const exempt = bonus(
+    exemptSum(income, reference, part),
+    known((one) => one.exempt),
+  );
+  const integrative = bonus(
+    integrativeOf({
+      reference,
+      part,
+      onPay: progressive(income, brackets),
+      gross,
+      work,
+      family,
+    }),
+    known((one) => one.integrative),
+  );
+
+  // A year's surtaxes are withheld the year after. Before that, the town is the latest known.
+  const place = placeOf(payslips, year) ?? placeOf(payslips);
+  const then = place && (placeNamed(place.town, place.region, year) ?? place);
+  const paidRegional = known((one) => one.surtaxes?.regional ?? null);
+  const paidMunicipal = known((one) => one.surtaxes?.municipal ?? null);
+  // Who owes no IRPEF owes no surtax.
+  const surtaxes =
+    then === null || paidRegional === null || paidMunicipal === null
+      ? null
+      : {
+          regional: { due: net === 0 ? 0 : whole(then.regional(taxable)), paid: paidRegional },
+          municipal: { due: net === 0 ? 0 : whole(then.municipal(taxable)), paid: paidMunicipal },
+        };
+
+  const numbered = (line: string) => (year + 1 === NUMBERED ? line : null);
+  const step = (line: string, name: string, amount: number) => ({
+    line: numbered(line),
+    name,
+    amount,
+  });
+  /** A step that says nothing when it's zero. */
+  const some = (line: string, name: string, amount: number) =>
+    amount === 0 ? [] : [step(line, name, amount)];
+  const changed = (
+    found: ReturnType<typeof bonus>,
+    name: string,
+    lines: readonly [due: string, given: string, back: string],
+  ) =>
+    found === null || (found.due === 0 && found.paid === 0)
+      ? []
+      : [
+          step(lines[0], `${name}: spettante`, found.due),
+          ...some(lines[1], `${name}: ancora da avere`, Math.max(0, found.change)),
+          ...some(lines[2], `${name}: da restituire`, Math.max(0, -found.change)),
+        ];
+
+  const result = (line: string, name: string, amount: number) => ({
+    line: numbered(line),
+    name,
+    amount,
+    ignored: amount !== 0 && Math.abs(amount) <= TOO_LITTLE,
+  });
+  const results = [
+    result("91", "IRPEF", withheld - net + (exempt?.change ?? 0) + (integrative?.change ?? 0)),
+    ...(surtaxes === null
+      ? []
+      : [
+          result("92", "Addizionale regionale", surtaxes.regional.paid - surtaxes.regional.due),
+          result("93", "Addizionale comunale", surtaxes.municipal.paid - surtaxes.municipal.due),
+        ]),
+  ];
+  const total = sum(results.flatMap(({ amount, ignored }) => (ignored ? [] : amount)));
+
+  const bare = sources.filter(({ from }) => from === "payslips");
+  const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
+  const notes = [
+    "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
+    "Conta solo il lavoro dipendente. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.",
+    ...(bare.length === 0
+      ? []
+      : [
+          `${bare.length === 1 ? "Manca la CU" : "Mancano le CU"} di ${named}: i conti partono dalle buste paga, senza le addizionali e dando per giusti i bonus fiscali.`,
+        ]),
+    ...(bare.length === 0 && then === null
+      ? ["Le buste paga non dicono in quale Comune abiti, quindi mancano le addizionali."]
+      : []),
+    ...(surtaxes === null || then === null
+      ? []
+      : [
+          `Le addizionali sono quelle di ${then.town} (${then.province}), preso dalle buste paga. Conta dove abitavi il 1° gennaio ${year}. Gli sconti per i figli e altri casi particolari non ci sono.`,
+        ]),
+    ...(family === 0
+      ? []
+      : [
+          `Le detrazioni per i familiari, ${euroRounded(family)}, sono quelle della CU e non sono ricalcolate.`,
+        ]),
+    ...(given === 0 || declared.credits !== undefined
+      ? []
+      : [
+          `Le detrazioni per spese, ${euroRounded(given)}, sono quelle già date dal datore di lavoro: nel 730 vero vanno indicate di nuovo.`,
+        ]),
+    ...(worked > YEAR
+      ? [
+          `I giorni di lavoro sommano ${worked}, ma quelli in comune tra due lavori contano una volta sola: qui sono ${YEAR}.`,
+        ]
+      : []),
+    ...(unsure
+      ? [
+          "Una CU conta anche redditi di un altro datore di lavoro che non corrispondono alle altre CU: qualcosa potrebbe essere contato due volte.",
+        ]
+      : []),
+    ...(results.some(({ ignored }) => ignored)
+      ? [
+          `Un'imposta fino a ${euro(TOO_LITTLE)} non si rimborsa e non si trattiene: resta fuori dal totale.`,
+        ]
+      : []),
+    ...(net - withheld > 51
+      ? [
+          `Con un debito IRPEF il 730 può chiedere anche un acconto per il ${year + 1}, che qui non c'è.`,
+        ]
+      : []),
+  ];
+
+  return {
+    found: {
+      year,
+      form: year + 1,
+      sources: sources.map(({ employer, from }) => ({ employer, from })),
+      days,
+      town: surtaxes === null || then === null ? null : `${then.town} (${then.province})`,
+      steps: [
+        step("11", "Reddito complessivo", income),
+        ...some("13", "Oneri deducibili", deductible),
+        step("14", "Reddito imponibile", taxable),
+        step("16", "Imposta lorda", gross),
+        ...some("21–24", "Detrazioni per i familiari", family),
+        step("25", "Detrazione per lavoro dipendente", whole(work + middle)),
+        ...some("28–38", "Detrazioni per spese", expenses),
+        ...some("34", "Ulteriore detrazione", wedge),
+        step("50", "Imposta netta", net),
+        step("59", "Ritenute IRPEF", withheld),
+        ...changed(exempt, "Somma che non è reddito", ["65", "66", "67"]),
+        ...changed(integrative, "Trattamento integrativo", ["68", "69", "70"]),
+        ...(surtaxes === null
+          ? []
+          : [
+              step("72", "Addizionale regionale dovuta", surtaxes.regional.due),
+              step("73", "Addizionale regionale nella CU", surtaxes.regional.paid),
+              step("75", "Addizionale comunale dovuta", surtaxes.municipal.due),
+              step("76", "Addizionale comunale nella CU", surtaxes.municipal.paid),
+            ]),
+      ],
+      results,
+      total,
+      verdict:
+        total === 0
+          ? `Il 730 del ${year + 1} dovrebbe chiudersi in pari.`
+          : total > 0
+            ? `Il 730 del ${year + 1} dovrebbe dare un rimborso di circa ${euroRounded(total)}.`
+            : `Il 730 del ${year + 1} dovrebbe chiedere circa ${euroRounded(-total)}.`,
+      notes,
+    },
+  };
+};

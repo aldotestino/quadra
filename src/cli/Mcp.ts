@@ -5,6 +5,7 @@ import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Category } from "../domain/Payslip.ts";
+import { TaxReturn } from "../domain/TaxReturn.ts";
 import { Line, linesFound, Placed, summarize, Summary } from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
 
@@ -100,6 +101,24 @@ const tools = Toolkit.make(
     success: Schema.Struct({ certificates: Schema.Array(Checked) }),
     failure: Failure,
   }).annotateMerge(reads),
+  Tool.make("estimate_tax_return", {
+    description:
+      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income only: pass the person's own expenses in `deductible` and `credits`, as their real 730-3 has them, and read `notes` for what is left out. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out, such as one with Spanish payslips too.",
+    parameters: Schema.Struct({
+      year: Schema.optionalKey(Schema.Int),
+      deductible: Schema.optionalKey(
+        Schema.Finite.annotate({ description: "Deductible expenses in euros, line 13" }),
+      ),
+      credits: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "Tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 together. The credits, not the expenses",
+        }),
+      ),
+    }),
+    success: TaxReturn,
+    failure: Failure,
+  }).annotateMerge(reads),
   Tool.make("add_payslips", {
     description:
       "Copies payslip PDFs into the payslip folder, named by month. A Certificazione Unica is copied too, named by its year and employer. An open app window updates by itself. A different PDF of a payslip already there, from the same employer and month, only replaces it when `replace` is true, and the old file goes to the Trash. Until then its month is in `waiting`: ask the person first, then pass the months they agreed to in `only`.",
@@ -189,6 +208,8 @@ const handlers = tools.toLayer(
           Effect.map((certificates) => ({ certificates })),
           failure,
         ),
+      estimate_tax_return: ({ credits, deductible, year }) =>
+        payslips.estimate(optional(year), { credits, deductible }).pipe(failure),
       add_payslips: ({ only, paths, replace }) =>
         payslips.add(paths, replace === true && only ? only : (replace ?? false)).pipe(failure),
       sync_from_deel: ({ only, replace }) =>

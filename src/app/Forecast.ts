@@ -31,7 +31,7 @@ import { flowCard } from "./Summary.ts";
 import type { Theme } from "./Theme.ts";
 import { button, card, controlStyle, type H, heading, picker, space, toneOf } from "./Widgets.ts";
 
-const field = (
+export const field = (
   h: H,
   theme: Theme,
   options: {

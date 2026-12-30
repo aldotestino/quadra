@@ -339,6 +339,8 @@ export const certificate = (options: {
   readonly inps?: Readonly<Record<number, string>>;
   readonly others?: Readonly<Record<number, string>>;
   readonly place?: keyof typeof PLACES;
+  /** The days of work. Null leaves their box empty. */
+  readonly days?: number | null;
   readonly file?: string;
   readonly hash?: string;
   /** Where the year is in the text. Some printers have it far from "ALL'ANNO". */
@@ -378,7 +380,10 @@ export const certificate = (options: {
   [1, 2, 3, 4].forEach((number, i) => box(1, 740, 120 + i * 113, number, fiscal[number]));
   // The days, and the day the job began: figures that aren't amounts, beside their numbers.
   say(1, 700, 120, "5");
-  say(1, 700, 224, "6", "185");
+  say(1, 700, 224, "6");
+  const { days = 185 } = options;
+  if (days !== null) say(1, 700 + dy, 236, String(days));
+  say(1, 700, 280, "7");
   say(1, 700, 322, "8");
   say(1, 700, 336, "09", "12", String(year - 1));
   say(1, 650, 27, "RITENUTE");

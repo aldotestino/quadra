@@ -15,6 +15,7 @@ import { COUNTRIES } from "../domain/Countries.ts";
 import {
   euro,
   euroRounded,
+  euroRoundedSigned,
   euroSigned,
   hours,
   months,
@@ -25,6 +26,7 @@ import { fundOf, fundTitle, sameName, toFund } from "../domain/Funds.ts";
 import { find } from "../domain/Lines.ts";
 import type { Overview } from "../domain/News.ts";
 import { Category, Country, Fund, type Payslip, sum } from "../domain/Payslip.ts";
+import type { TaxReturn } from "../domain/TaxReturn.ts";
 
 /** One payslip without its lines. */
 export const Summary = Schema.Struct({
@@ -304,3 +306,25 @@ export const certificates = (found: ReadonlyArray<Checked>) =>
           ].join("\n"),
         )
         .join("\n\n");
+
+/** A year's 730 as it should come out, step by step. */
+export const taxReturn = (found: TaxReturn) =>
+  [
+    `730/${found.form}, redditi del ${found.year}. ${found.verdict}`,
+    table([
+      ["", "Rigo", ""],
+      ...found.steps.map(({ amount, line, name }) => [name, line ?? "", euroRounded(amount)]),
+    ]),
+    "",
+    table([
+      ["Rimborso (+) o debito (−)", "Rigo", ""],
+      ...found.results.map(({ amount, line, name }) => [
+        name,
+        line ?? "",
+        euroRoundedSigned(amount),
+      ]),
+      ["Totale", "", euroRoundedSigned(found.total)],
+    ]),
+    "",
+    ...found.notes,
+  ].join("\n");

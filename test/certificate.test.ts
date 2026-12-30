@@ -66,8 +66,15 @@ describe("a Certificazione Unica", () => {
       hash: `cu 2025 ${FIRST}`,
       known: true,
       income: 13000.5,
+      fixedTerm: null,
+      unlike: null,
+      days: 185,
+      relief: null,
       irpef: 2100,
+      family: null,
+      expenses: null,
       regional: 180.25,
+      municipalPaid: null,
       municipal: 90.1,
       municipalAhead: 27.03,
       integrative: 600,
@@ -114,7 +121,9 @@ describe("a Certificazione Unica", () => {
   test("doesn't take a day, a code or a year for a figure, nor for a box's number", () => {
     // The fixture has the days worked, a date, the form's code and the years of the surtaxes
     // beside the boxes. None of them is an amount, and none is taken for the number of one.
-    const found = read1(whole());
+    const { days, ...found } = read1(whole());
+    // The days are read as days, and as nothing else.
+    expect(days).toBe(185);
     expect(Object.values(found)).not.toContain(185);
     expect(found.irpef).toBe(2100);
     expect(found.municipal).toBe(90.1);
