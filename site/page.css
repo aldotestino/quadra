@@ -122,6 +122,9 @@ h1 span {
   height: calc((var(--length, 6) + 1) * 100vh);
   margin-top: -40px;
   padding: 0;
+  /* It goes over the end of what is above it, where the button is. Only the window, and the
+     payslip to drop on it, are there for the pointer. */
+  pointer-events: none;
 }
 .flying .stage {
   position: sticky;
@@ -136,6 +139,7 @@ h1 span {
   position: absolute;
   top: 0;
   left: 0;
+  pointer-events: auto;
   margin: 0;
   aspect-ratio: auto;
   transform-origin: 50% 0;
