@@ -11,7 +11,7 @@ export const NEWS: Readonly<Record<string, Notes>> = {
       "Il comando “quadra” non legge più i file “.env” e “bunfig.toml” della cartella in cui parte: potevano cambiare le sue impostazioni e fargli eseguire uno script. Aggiorna prima di aprire con un assistente AI un progetto di cui non ti fidi.",
       "Il comando non manda più niente quando si blocca Bun, il programma che lo fa funzionare. Prima mandava ai suoi autori una segnalazione tecnica dell’errore.",
       "L’IRPEF di una Certificazione Unica con l’“ulteriore detrazione” torna con le buste paga.",
-      "Le Certificazioni Uniche di Olivetti trovano le loro buste paga, e il fondo pensione conta la quota di iscrizione dell’azienda. Reinstalla il plugin con “quadra plugin add tim.js”.",
+      "Le Certificazioni Uniche di Olivetti trovano le loro buste paga, e il fondo pensione conta la quota di iscrizione dell’azienda. Serve il plugin aggiornato: scarica di nuovo “tim.js” da GitHub, poi installalo con “quadra plugin add tim.js”.",
       "La previsione non ripete ogni mese la quota di iscrizione a un fondo pensione.",
       "Su Windows il pulsante che apre il PDF in un’altra app dice “Apri con l’app predefinita”.",
     ],
