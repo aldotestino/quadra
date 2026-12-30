@@ -1,5 +1,6 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
+import { bundled } from "./bundled.ts";
 
 // Gathers the licenses of what is inside the app, which have to go with it. It takes what
 // cargo says of the native side, for one system:
@@ -40,8 +41,6 @@ const Package = Schema.fromJsonString(
   Schema.Struct({ version: Schema.String, license: Schema.optionalKey(Schema.String) }),
 );
 
-/** The packages from npm that the app's own code uses. */
-const SCRIPTS = ["effect", "effect-gpui", "@effect/platform-bun"];
 /** Also in the folders of a library: some have another one's sources, with its license. */
 const FILES = new Bun.Glob("**/{LICENSE,LICENCE,UNLICENSE,COPYING,COPYRIGHT,NOTICE}*");
 /** Code about licenses, and not a license. */
@@ -70,7 +69,15 @@ const program = Effect.gen(function* () {
   const metadata = yield* Schema.decodeUnknownEffect(Metadata)(
     yield* Effect.promise(() => Bun.stdin.text()),
   );
-  const scripts = yield* Effect.forEach(SCRIPTS, (name) =>
+  // The window's code and the command's, as they are put together for the app.
+  const built = yield* Effect.promise(() =>
+    Bun.build({
+      entrypoints: ["src/app/main.ts", "src/cli/main.ts"],
+      target: "bun",
+      metafile: true,
+    }),
+  );
+  const scripts = yield* Effect.forEach(bundled(built), (name) =>
     Effect.gen(function* () {
       const folder = path.join("node_modules", name);
       const text = yield* fs.readFileString(path.join(folder, "package.json"));

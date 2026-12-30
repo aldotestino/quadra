@@ -833,7 +833,8 @@ releases both on GitHub. That pull request is a good place to write the version'
 [uv](https://docs.astral.sh/uv/). Its window is in `assets/dmg`.
 
 `scripts/licenses.sh` puts in the app the licenses of what is inside it, from what cargo and npm
-say. `assets/licenses/bun.txt` is Bun's own: take it again when the version of Bun changes.
+say. `assets/licenses/bun.txt` has those of Bun, which is inside the command:
+`scripts/bun-licenses.sh` writes it again when the version of Bun changes.
 
 ## License
 

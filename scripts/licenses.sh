@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 to="$1"
 mkdir -p "$to"
 cp LICENSE "$to/LICENSE.txt"
-# Of the Bun that builds the command: take it again with a new version, from its repository.
+# Of the Bun that is inside the command. See scripts/bun-licenses.sh.
 cp assets/licenses/bun.txt "$to/bun.txt"
 system=$(rustc -vV | sed -n 's/^host: //p')
 (cd native && cargo metadata --locked --format-version 1 --filter-platform "$system") |

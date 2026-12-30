@@ -1,6 +1,7 @@
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { Renderer } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
+import { bundled } from "../scripts/bundled.ts";
 import { type Color, themeOf } from "../src/app/Theme.ts";
 import { dataOf, VERSION } from "./data.ts";
 import { Changelog } from "./page/Changelog.ts";
@@ -100,14 +101,17 @@ const legal = Effect.fn("legal")(function* (file: string) {
 });
 
 /** The licenses of what the site's scripts have in them. */
-const licenses = Effect.fn("licenses")(function* (file: string) {
+const licenses = Effect.fn("licenses")(function* (file: string, packages: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
+  const found: Array<readonly [name: string, from: string]> = [];
+  for (const name of packages) {
+    const folder = `node_modules/${name}`;
+    const own = (yield* fs.readDirectory(folder)).filter((each) => /^licen[sc]e/i.test(each));
+    if (own.length === 0) yield* Console.warn(`${name} has no license to put in the site`);
+    found.push(...own.map((each) => [name, `${folder}/${each}`] as const));
+  }
   const texts = yield* Effect.forEach(
-    [
-      ["Quadra", "LICENSE"],
-      ["Effect", "node_modules/effect/LICENSE"],
-      ["Lucide", "assets/icons/LICENSE"],
-    ] as const,
+    [["Quadra", "LICENSE"], ["Lucide", "assets/icons/LICENSE"], ...found] as const,
     ([name, from]) =>
       Effect.map(fs.readFileString(from), (text) => `# ${name}\n\n${text.trim()}\n`),
   );
@@ -126,6 +130,7 @@ export const build = Effect.fn("build")(function* (out: string) {
       target: "browser",
       minify: true,
       splitting: true,
+      metafile: true,
       outdir: out,
       naming: { entry: "[name].js", chunk: "[name]-[hash].js" },
       define: { "process.env.NODE_ENV": '"production"' },
@@ -145,5 +150,5 @@ export const build = Effect.fn("build")(function* (out: string) {
   yield* index(path.join(out, "index.html"));
   yield* changelog(path.join(out, "changelog.html"));
   yield* legal(path.join(out, "legal.html"));
-  yield* licenses(path.join(out, "licenses.txt"));
+  yield* licenses(path.join(out, "licenses.txt"), bundled(script));
 });

@@ -12,7 +12,8 @@ body:
   - type: textarea
     id: what
     attributes:
-      label: What happens, and what did you expect? / Cosa succede, e cosa ti aspettavi?
+      label: What happens / Cosa succede
+      description: And what did you expect? / E cosa ti aspettavi?
     validations:
       required: true
   - type: textarea
@@ -44,5 +45,5 @@ body:
     attributes:
       label: Personal data / Dati personali
       options:
-        - label: There are no real payslips, figures, names or tax codes here. / Qui non ci sono buste paga, importi, nomi o codici fiscali veri.
+        - label: No real payslip data here. / Nessun dato di buste paga vere.
           required: true
