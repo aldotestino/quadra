@@ -4,7 +4,7 @@ import { Effect, FileSystem } from "effect";
 
 // What the scripts that make the app have to keep, because a page promises it.
 
-test("the command is built without what sends Bun's crash reports, on both systems", () =>
+test("the command is built without Bun's crash reports and its settings files, on both systems", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     for (const script of ["scripts/bundle.sh", "scripts/installer.sh"]) {
@@ -14,6 +14,9 @@ test("the command is built without what sends Bun's crash reports, on both syste
       expect(`${script}: ${builds.length}`).toBe(`${script}: 1`);
       for (const build of builds) {
         expect(`${script}: ${build}`).toContain("--trim-without=CrashReport");
+        // Nor with what takes settings, and a script to run, from the folder where it's started.
+        expect(`${script}: ${build}`).toContain("--no-compile-autoload-dotenv");
+        expect(`${script}: ${build}`).toContain("--no-compile-autoload-bunfig");
       }
       // And stops if Bun leaves it in all the same.
       expect(`${script}: ${commands.join("\n")}`).toMatch(/grep -aq BUN_ENABLE_CRASH_REPORTING/);

@@ -12,8 +12,10 @@ scripts/pdfium.sh
 bun build.ts bundle
 # In a folder of its own: `Quadra.exe` and `quadra.exe` are one file to Windows.
 mkdir -p "$app/bin"
-# Without Bun's crash reports, as in bundle.sh, which says why and what the check is.
-bun build --compile --minify --trim-without=CrashReport --windows-icon=assets/icon.ico \
+# Without Bun's crash reports and without the settings of the folder where it's started, as in
+# bundle.sh, which says why and what the check is.
+bun build --compile --minify --trim-without=CrashReport \
+  --no-compile-autoload-dotenv --no-compile-autoload-bunfig --windows-icon=assets/icon.ico \
   --outfile "$app/bin/quadra.exe" src/cli/main.ts
 if grep -aq BUN_ENABLE_CRASH_REPORTING "$app/bin/quadra.exe"; then
   echo "The command would send Bun's crash reports." >&2

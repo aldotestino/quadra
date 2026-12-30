@@ -705,7 +705,9 @@ Those are the names that the app gives to what it copies. It reads every PDF in 
 whatever it's called.
 
 `QUADRA_DIR` makes the app and the command use another folder of payslips, whatever the
-settings say, and `QUADRA_PLUGINS` another one of plugins.
+settings say, and `QUADRA_PLUGINS` another one of plugins. They count when they are in the
+environment: the command doesn't read a `.env`, nor a `bunfig.toml`, from the folder where it's
+started.
 
 ## Development
 
