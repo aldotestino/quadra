@@ -188,15 +188,15 @@ export const declaredReturn = (model: Model, year: number) => {
       credits: read("credits"),
       deductible: read("deductible"),
       resident: typed.resident ?? undefined,
-      foreignIncome: read("foreignIncome"),
       foreignTax: read("foreignTax"),
+      conventional: read("conventional"),
     }),
     wrong: {
       medical: wrong("medical"),
       credits: wrong("credits"),
       deductible: wrong("deductible"),
-      foreignIncome: wrong("foreignIncome"),
       foreignTax: wrong("foreignTax"),
+      conventional: wrong("conventional"),
     },
   };
 };

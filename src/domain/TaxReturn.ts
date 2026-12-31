@@ -100,10 +100,13 @@ export interface Declared {
   /** Where the person was resident for tax in the year. A year with pay of two countries
    * can't be worked out without it. */
   readonly resident?: Country | undefined;
-  /** The pay of the other country as Italy counts it, and the tax paid there for good, when
-   * they aren't what its payslips say. */
-  readonly foreignIncome?: number | undefined;
+  /** The tax paid for good in the other country, when it isn't the one that its payslips
+   * withheld. */
   readonly foreignTax?: number | undefined;
+  /** The conventional pay of the work there, which takes the place of the real one for who
+   * stays abroad for more than 183 days in twelve months: article 51, comma 8-bis, of the
+   * TUIR. Only then does the income count in part, and its tax with it. */
+  readonly conventional?: number | undefined;
 }
 
 /** The other country that the year's payslips are of, when there is one. */
@@ -423,7 +426,7 @@ const sourcesOf = (
   }
   const paid = round(incomeOf(foreign));
   const withheld = round(-taxOn(foreign));
-  const income = Math.max(0, declared.foreignIncome ?? paid);
+  const income = Math.max(0, declared.conventional ?? paid);
   const tax = Math.max(0, declared.foreignTax ?? withheld);
   const employers = [...new Set(foreign.flatMap((slip) => slip.employer?.name ?? []))];
   sources.push({
@@ -453,7 +456,7 @@ const sourcesOf = (
       withheld,
       income,
       tax,
-      // Of pay that counts only in part, the tax counts in the same part.
+      // A conventional pay under the real one makes the income count in part: so does its tax.
       counted: paid > 0 && income < paid ? (tax * income) / paid : tax,
     },
   };
@@ -675,13 +678,15 @@ export const taxReturn = (
       ? []
       : [
           `Da residente in Italia nel ${year} dichiari anche lo stipendio preso in ${where}, e l'imposta pagata lì si scala da quella italiana, fino all'IRPEF che pesa su quel reddito: è il rigo G4 del 730.`,
-          `Il reddito del lavoro in ${where} qui è ${euroRounded(abroad.income)}, ${declared.foreignIncome === undefined ? "la paga meno i contributi delle buste paga" : "come hai scritto"}. L'imposta pagata lì è ${euroRounded(abroad.tax)}, ${declared.foreignTax === undefined ? "quella trattenuta sulle buste paga" : "come hai scritto"}: conta solo quella definitiva, che non può più essere rimborsata.`,
+          declared.conventional === undefined
+            ? `Il reddito del lavoro in ${where} qui è ${euroRounded(abroad.income)}, la paga meno i contributi delle buste paga. Chi resta all'estero più di 183 giorni in dodici mesi dichiara al suo posto una retribuzione convenzionale, fissata ogni anno con un decreto: se è il tuo caso, scrivila.`
+            : `Il reddito del lavoro in ${where} qui è la retribuzione convenzionale che hai scritto, ${euroRounded(abroad.income)}, al posto di ${euroRounded(abroad.paid)} delle buste paga.`,
           ...(abroad.counted < abroad.tax
             ? [
-                `Il reddito che conta è meno della paga, quindi dell'imposta pagata in ${where} conta la stessa parte: ${euroRounded(abroad.counted)}.`,
+                `È meno della paga vera, quindi dell'imposta pagata in ${where} conta la stessa parte: ${euroRounded(abroad.counted)}.`,
               ]
             : []),
-          `Chi resta all'estero più di 183 giorni in dodici mesi, per quel lavoro può dover dichiarare una retribuzione convenzionale, fissata ogni anno con un decreto, al posto di quella vera: in quel caso scrivila come reddito.`,
+          `L'imposta pagata in ${where} è ${euroRounded(abroad.tax)}, ${declared.foreignTax === undefined ? "quella trattenuta sulle buste paga" : "come hai scritto"}: conta solo quella definitiva, che non può più essere rimborsata.`,
           `Chi nel ${year + 1} non è più residente in Italia non può usare il 730: presenta il modello Redditi Persone Fisiche, con gli stessi conti.`,
         ]),
     ...(worked.added > days

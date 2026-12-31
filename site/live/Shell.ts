@@ -168,12 +168,12 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
       credits: true,
       deductible: true,
       resident: true,
-      "foreign-income": true,
       "foreign-tax": true,
+      conventional: true,
     },
     run: (asked) =>
       withYear(asked.words[0], (wanted) => {
-        const AMOUNTS = ["medical", "credits", "deductible", "foreign-income", "foreign-tax"];
+        const AMOUNTS = ["medical", "credits", "deductible", "foreign-tax", "conventional"];
         const typed = AMOUNTS.flatMap((name) => {
           const text = asked.flags.get(name);
           return text === undefined ? [] : [{ name, text, value: typedAmount(text) }];
@@ -197,8 +197,8 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
           credits: of("credits"),
           deductible: of("deductible"),
           resident,
-          foreignIncome: of("foreign-income"),
           foreignTax: of("foreign-tax"),
+          conventional: of("conventional"),
         };
         const years = [...new Set(payslips.map(({ year }) => year))].toSorted((a, b) => b - a);
         const tried = (wanted === undefined ? years : [wanted]).flatMap(

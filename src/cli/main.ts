@@ -204,13 +204,13 @@ const estimate = Command.make(
       ),
       Flag.optional,
     ),
-    foreignIncome: amount(
-      "foreign-income",
-      "The pay of the other country as Italy counts it, in euros, when it isn't the pay less the contributions that the payslips have",
-    ),
     foreignTax: amount(
       "foreign-tax",
       "The tax paid for good in the other country, in euros, when it isn't the one withheld on the payslips",
+    ),
+    conventional: amount(
+      "conventional",
+      "The conventional pay of the work in the other country, in euros, for who stays abroad for more than 183 days in twelve months: it takes the place of the real pay, and the tax paid there counts in the same part",
     ),
     json,
   },
@@ -221,8 +221,8 @@ const estimate = Command.make(
       credits: Option.getOrUndefined(given.credits),
       deductible: Option.getOrUndefined(given.deductible),
       resident: Option.getOrUndefined(given.resident),
-      foreignIncome: Option.getOrUndefined(given.foreignIncome),
       foreignTax: Option.getOrUndefined(given.foreignTax),
+      conventional: Option.getOrUndefined(given.conventional),
     });
     yield* print(TaxReturn, found, json, Output.taxReturn);
   }),

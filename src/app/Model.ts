@@ -145,8 +145,8 @@ export const DeclaredAmount = Schema.Literals([
   "medical",
   "credits",
   "deductible",
-  "foreignIncome",
   "foreignTax",
+  "conventional",
 ]);
 /** What the person's own 730 has and no employer knows, as typed. Null is nothing. */
 export const Declaration = Schema.Struct({
@@ -155,17 +155,18 @@ export const Declaration = Schema.Struct({
   deductible: Schema.NullOr(Schema.String),
   /** Where the person was resident for tax, which a year with pay of two countries asks. */
   resident: Schema.NullOr(Country),
-  /** The pay of the other country and the tax paid there, when they aren't the payslips'. */
-  foreignIncome: Schema.NullOr(Schema.String),
+  /** The tax paid for good in the other country, when it isn't the payslips', and the
+   * conventional pay of the work there, for who has one. */
   foreignTax: Schema.NullOr(Schema.String),
+  conventional: Schema.NullOr(Schema.String),
 });
 export const NO_DECLARATION: typeof Declaration.Type = {
   medical: null,
   credits: null,
   deductible: null,
   resident: null,
-  foreignIncome: null,
   foreignTax: null,
+  conventional: null,
 };
 
 export const NO_LINES = { search: "", chosen: null } as const;

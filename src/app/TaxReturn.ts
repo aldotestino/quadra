@@ -133,16 +133,16 @@ export const taxReturnCard = (h: H, theme: Theme, model: Model, year: number) =>
           ? []
           : [
               amount(
-                "foreignIncome",
-                `Reddito del lavoro in ${there}`,
-                "Dalle buste paga, la paga meno i contributi. Cambialo se per l'Italia conta un altro importo",
-                number(abroad.paid, 2, true),
-              ),
-              amount(
                 "foreignTax",
                 `Imposta pagata in ${there}`,
                 "Dalle buste paga, quella trattenuta. Cambiala se quella definitiva è un'altra",
                 number(abroad.withheld, 2, true),
+              ),
+              amount(
+                "conventional",
+                "Retribuzione convenzionale",
+                `Solo se stai all'estero più di 183 giorni in dodici mesi: quella del decreto, per i mesi di lavoro in ${there}`,
+                "",
               ),
             ]),
       ),

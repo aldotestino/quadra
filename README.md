@@ -554,10 +554,11 @@ the person was resident for tax, which the app can't know: it asks, in the card 
   whole income, and to the tax that is left. It is article 165 of the TUIR, and articles 15 and
   22 of the treaty between the two countries. The surtaxes are on all the income, and aren't
   due when that credit leaves no IRPEF.
-- Two more fields say another income and another tax than the payslips', because only a tax
-  that is final counts, and because who works abroad for more than 183 days in twelve months
-  can have to declare a conventional pay, set by a decree every year. Of pay that counts in
-  part, the tax counts in the same part.
+- Two more fields are for what the payslips can't say. One is the tax paid there for good,
+  when it isn't the one withheld: only a tax that is final counts. The other is the
+  conventional pay, set by a decree every year, which who works abroad for more than 183 days
+  in twelve months declares in the place of the real one: when it is less, the tax paid there
+  counts in the same part.
 - **Resident in Spain**, there is no 730: it is for residents, of that year and of the one
   after. Italy taxes only the pay of the work done in Italy, with the "modello Redditi", and
   Spain all the year's income, less the Italian tax. The app says so, and doesn't work it out.

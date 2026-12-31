@@ -635,15 +635,25 @@ describe("a year's 730", () => {
     test("takes the tax paid there up to the Italian tax on that income", () => {
       // More tax than the share of the gross tax: 9.762 € by 7.492 € out of 37.492 €.
       expect(lines(lived({ resident: "it", foreignTax: 5000 }))).toMatchObject({ 53: 1951 });
-      // Pay that counts for half takes half of its tax.
-      const half = lived({ resident: "it", foreignIncome: 3746, foreignTax: 1000 });
+      // A conventional pay of half the real one takes half of the tax paid there.
+      const half = lived({ resident: "it", conventional: 3746, foreignTax: 1000 });
       expect(lines(half)).toMatchObject({ 11: 33746, null: 3746, 53: 500 });
       expect(half.abroad).toMatchObject({ paid: 7492, income: 3746, tax: 1000, credit: 500 });
-      expect(half.notes.join(" ")).toContain(
-        "dell'imposta pagata in Spagna conta la stessa parte: 500 €",
+      const said = half.notes.join(" ");
+      expect(said).toContain(
+        "la retribuzione convenzionale che hai scritto, 3.746 €, al posto di 7.492 € delle buste paga",
       );
-      // More than the pay doesn't make more tax count.
-      expect(lived({ resident: "it", foreignIncome: 9000 }).abroad).toMatchObject({ credit: 1520 });
+      expect(said).toContain("dell'imposta pagata in Spagna conta la stessa parte: 500 €");
+      // One over the real pay is the income, and all the tax counts.
+      const more = lived({ resident: "it", conventional: 9000 });
+      expect(more.abroad).toMatchObject({ income: 9000, credit: 1520 });
+      expect(more.notes.join(" ")).not.toContain("conta la stessa parte");
+      // Another tax than the payslips' is no reason to count less of it.
+      const final = lived({ resident: "it", foreignTax: 1000 });
+      expect(final.abroad).toMatchObject({ income: 7492, tax: 1000, credit: 1000 });
+      expect(final.notes.join(" ")).toContain(
+        "L'imposta pagata in Spagna è 1.000 €, come hai scritto",
+      );
     });
 
     test("owes no surtax when the tax paid there leaves no IRPEF", () => {
@@ -789,7 +799,7 @@ describe("the 730 in the window", () => {
     // In Italy, the pay from Spain is in the count, and can be said otherwise.
     const here = lived("it");
     expect(here).toContain("Credito per l'imposta pagata in Spagna");
-    expect(here).toContain("Reddito del lavoro in Spagna");
+    expect(here).toContain("Retribuzione convenzionale");
     expect(here).toContain("Imposta pagata in Spagna");
     expect(here.at(here.indexOf("di cui dal lavoro in Spagna") + 1)).toBe("7.492 €");
     expect(here).toContain("Totale");

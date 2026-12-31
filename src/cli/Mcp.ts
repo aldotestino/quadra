@@ -127,16 +127,16 @@ const tools = Toolkit.make(
             "Where the person was resident for tax in that year: usually the country where they lived for more than half of it",
         }),
       ),
-      foreignIncome: Schema.optionalKey(
-        Schema.Finite.annotate({
-          description:
-            "The pay of the other country as Italy counts it, in euros, when it isn't the pay less the contributions of the payslips: such as the conventional pay of who works abroad for more than 183 days in twelve months",
-        }),
-      ),
       foreignTax: Schema.optionalKey(
         Schema.Finite.annotate({
           description:
             "The tax paid for good in the other country, in euros, when it isn't the one withheld on the payslips",
+        }),
+      ),
+      conventional: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "The conventional pay of the work in the other country, in euros, which takes the place of the real pay for who stays abroad for more than 183 days in twelve months. Only pass it when the person says that it applies to them: the tax paid there then counts in the same part",
         }),
       ),
     }),
