@@ -35,6 +35,7 @@ import { taxReturn } from "../domain/TaxReturn.ts";
 import {
   type Action,
   type AgentId,
+  type DeclaredAmount,
   type DeelImport,
   type Model,
   NO_DECLARATION,
@@ -155,7 +156,7 @@ export const declarationOf = (model: Model, year: number) =>
 export const declare = (
   model: Model,
   year: number,
-  field: keyof typeof NO_DECLARATION,
+  field: typeof DeclaredAmount.Type,
   text: string,
 ): Model => ({
   ...model,
@@ -166,18 +167,36 @@ export const declare = (
   },
 });
 
+/** Says where the person was resident for tax in a year. */
+export const reside = (model: Model, year: number, country: Country): Model => ({
+  ...model,
+  declared: {
+    ...model.declared,
+    [String(year)]: { ...declarationOf(model, year), resident: country },
+  },
+});
+
 /** A year's 730 with what was typed for it. Text that isn't an amount counts as nothing. */
 export const declaredReturn = (model: Model, year: number) => {
-  const { credits, deductible } = declarationOf(model, year);
-  const [paid, given] = [deductible, credits].map(amountOf);
+  const typed = declarationOf(model, year);
+  const read = (field: typeof DeclaredAmount.Type) => amountOf(typed[field]);
+  const wrong = (field: typeof DeclaredAmount.Type) =>
+    typed[field] !== null && read(field) === undefined;
   return {
     result: taxReturn(model.payslips, model.certificates, year, {
-      deductible: paid,
-      credits: given,
+      medical: read("medical"),
+      credits: read("credits"),
+      deductible: read("deductible"),
+      resident: typed.resident ?? undefined,
+      foreignIncome: read("foreignIncome"),
+      foreignTax: read("foreignTax"),
     }),
     wrong: {
-      deductible: deductible !== null && paid === undefined,
-      credits: credits !== null && given === undefined,
+      medical: wrong("medical"),
+      credits: wrong("credits"),
+      deductible: wrong("deductible"),
+      foreignIncome: wrong("foreignIncome"),
+      foreignTax: wrong("foreignTax"),
     },
   };
 };

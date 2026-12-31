@@ -1,12 +1,15 @@
 // A year's "modello 730" as it should come out, on the year's page: only to check the real one.
 
-import { euroRounded, euroRoundedSigned } from "../domain/Format.ts";
-import { RETURN_YEARS, type TaxReturn } from "../domain/TaxReturn.ts";
+import { COUNTRIES } from "../domain/Countries.ts";
+import { euroRounded, euroRoundedSigned, number } from "../domain/Format.ts";
+import type { Country } from "../domain/Payslip.ts";
+import { abroadIn, RETURN_YEARS, type TaxReturn } from "../domain/TaxReturn.ts";
 import { field } from "./Forecast.ts";
-import { Message, type Model } from "./Model.ts";
+import { type DeclaredAmount, Message, type Model } from "./Model.ts";
+import { setting } from "./Planner.ts";
 import { declarationOf, declaredReturn } from "./State.ts";
 import type { Color, Theme } from "./Theme.ts";
-import { card, cell, type H, heading, small, toneOf } from "./Widgets.ts";
+import { card, cell, type H, heading, picker, small, toneOf } from "./Widgets.ts";
 
 // Wide enough for the longest, `28–33, 37–38`.
 const LINE = 104;
@@ -44,44 +47,105 @@ const table = (h: H, theme: Theme, { results, steps, total }: TaxReturn) => {
   );
 };
 
+/** Where the person was resident for tax, which a year with pay of two countries asks. */
+const residence = (h: H, theme: Theme, model: Model, year: number, other: Country) =>
+  setting(
+    h,
+    theme,
+    `Residenza fiscale nel ${year}`,
+    "Di solito è il Paese in cui hai vissuto per più di metà dell'anno",
+    picker(
+      h,
+      theme,
+      `Residenza fiscale nel ${year}`,
+      (["it", other] as const).map((country) => ({
+        name: COUNTRIES[country].name,
+        selected: declarationOf(model, year).resident === country,
+        message: Message.ChoseResidence({ year, country }),
+      })),
+      "Scegli",
+    ),
+  );
+
 /** Nothing for a year without Italian income, or whose rules the app doesn't have. */
 export const taxReturnCard = (h: H, theme: Theme, model: Model, year: number) => {
   if (!RETURN_YEARS.includes(year)) return false;
   const { result, wrong } = declaredReturn(model, year);
   if (result === undefined) return false;
   const title = `730/${year + 1} di prova`;
+  const other = abroadIn(model.payslips, year);
+  const box = (...rows: ReadonlyArray<ReturnType<typeof setting>>) =>
+    h.column
+      .style({ rounded: 10, border: 1, border_color: theme.line })
+      .children(
+        rows.flatMap((row, i) =>
+          i === 0
+            ? [row]
+            : [h.div.key(`line ${i}`).style({ h: 1, flex_none: true, bg: theme.line }), row],
+        ),
+      );
   if ("why" in result) {
     return card(h)
       .key("tax-return")
-      .children(heading(h, theme, title, result.why));
+      .children(
+        heading(h, theme, title, result.why),
+        // The year can't be worked out until the person says where they lived.
+        other !== null && box(residence(h, theme, model, year, other)),
+      );
   }
   const { found } = result;
   const typed = declarationOf(model, year);
-  const amount = (name: "deductible" | "credits", label: string, note: string) =>
+  const amount = (
+    name: typeof DeclaredAmount.Type,
+    label: string,
+    note: string,
+    placeholder = "0",
+  ) =>
     field(h, theme, {
       name: label,
       value: typed[name] ?? "",
-      placeholder: "0",
+      placeholder,
       unit: "€",
       note: wrong[name] ? "Scrivi un importo, come 1.250 o 350,50." : note,
       wrong: wrong[name],
       change: (text) => Message.EditedDeclaration({ year, field: name, text }),
     });
+  const { abroad } = found;
+  const there = abroad === null ? "" : COUNTRIES[abroad.country].name;
   return card(h)
     .key("tax-return")
     .children(
       heading(h, theme, title, `${found.verdict} Serve a controllare quello vero.`),
-      h.column
-        .style({ rounded: 10, border: 1, border_color: theme.line })
-        .children(
-          amount("deductible", "Oneri deducibili", "Il rigo 13 del tuo 730-3"),
-          h.div.key("line").style({ h: 1, flex_none: true, bg: theme.line }),
-          amount(
-            "credits",
-            "Detrazioni per spese e affitto",
-            "La somma dei righi da 28 a 33, 37 e 38: le detrazioni, non le spese",
-          ),
+      box(
+        ...(other === null ? [] : [residence(h, theme, model, year, other)]),
+        amount(
+          "medical",
+          "Spese sanitarie",
+          `Quanto hai speso nel ${year}, come nel rigo E1 del 730: la detrazione la calcola l'app`,
         ),
+        amount(
+          "credits",
+          "Altre detrazioni per spese e affitto",
+          "La somma dei righi da 28 a 33, 37 e 38 del 730-3, senza le spese sanitarie scritte qui sopra: le detrazioni, non le spese",
+        ),
+        amount("deductible", "Oneri deducibili", "Il rigo 13 del tuo 730-3"),
+        ...(abroad === null
+          ? []
+          : [
+              amount(
+                "foreignIncome",
+                `Reddito del lavoro in ${there}`,
+                "Dalle buste paga, la paga meno i contributi. Cambialo se per l'Italia conta un altro importo",
+                number(abroad.paid, 2, true),
+              ),
+              amount(
+                "foreignTax",
+                `Imposta pagata in ${there}`,
+                "Dalle buste paga, quella trattenuta. Cambiala se quella definitiva è un'altra",
+                number(abroad.withheld, 2, true),
+              ),
+            ]),
+      ),
       table(h, theme, found),
       h.column
         .style({ gap: 4, ...small, text_color: theme.muted })

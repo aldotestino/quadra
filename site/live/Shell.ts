@@ -14,7 +14,7 @@ import { COUNTRIES } from "../../src/domain/Countries.ts";
 import { csv, lineRows, payslipRows } from "../../src/domain/Export.ts";
 import { AN_AMOUNT, typedAmount } from "../../src/domain/Format.ts";
 import { Overview, overview } from "../../src/domain/News.ts";
-import { Payslip } from "../../src/domain/Payslip.ts";
+import { Country, Payslip } from "../../src/domain/Payslip.ts";
 import { TaxReturn, taxReturn } from "../../src/domain/TaxReturn.ts";
 import { documentOf } from "../paper.ts";
 import { DEMO } from "../payslips.ts";
@@ -163,10 +163,18 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   "730": {
     says: "Estimate what a year's 730 should come to, to check the real one. It can't be filed",
     takes: "[<year>]",
-    flags: { deductible: true, credits: true },
+    flags: {
+      medical: true,
+      credits: true,
+      deductible: true,
+      resident: true,
+      "foreign-income": true,
+      "foreign-tax": true,
+    },
     run: (asked) =>
       withYear(asked.words[0], (wanted) => {
-        const typed = (["deductible", "credits"] as const).flatMap((name) => {
+        const AMOUNTS = ["medical", "credits", "deductible", "foreign-income", "foreign-tax"];
+        const typed = AMOUNTS.flatMap((name) => {
           const text = asked.flags.get(name);
           return text === undefined ? [] : [{ name, text, value: typedAmount(text) }];
         });
@@ -176,8 +184,22 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
             `Invalid value for flag --${wrong.name}: "${wrong.text}". Expected: ${AN_AMOUNT}`,
           );
         }
+        const lived = asked.flags.get("resident");
+        const resident = Country.literals.find((country) => country === lived);
+        if (lived !== undefined && resident === undefined) {
+          return refused(
+            `Invalid value for flag --resident: "${lived}". Expected: ${Country.literals.map((country) => `"${country}"`).join(" | ")}`,
+          );
+        }
         const of = (wanted: string) => typed.find(({ name }) => name === wanted)?.value;
-        const declared = { deductible: of("deductible"), credits: of("credits") };
+        const declared = {
+          medical: of("medical"),
+          credits: of("credits"),
+          deductible: of("deductible"),
+          resident,
+          foreignIncome: of("foreign-income"),
+          foreignTax: of("foreign-tax"),
+        };
         const years = [...new Set(payslips.map(({ year }) => year))].toSorted((a, b) => b - a);
         const tried = (wanted === undefined ? years : [wanted]).flatMap(
           (year) => taxReturn(payslips, [], year, declared) ?? [],
@@ -248,7 +270,7 @@ const asked = (rest: ReadonlyArray<string>, takes: Readonly<Record<string, boole
   let unknown: string | undefined;
   for (let i = 0; i < rest.length; i++) {
     const word = rest[i] ?? "";
-    const [, name, value] = /^--([a-z]+)(?:=(.*))?$/.exec(word) ?? [];
+    const [, name, value] = /^--([a-z-]+)(?:=(.*))?$/.exec(word) ?? [];
     if (name === undefined && !word.startsWith("-")) words.push(word);
     else if (name === undefined || !(name in takes)) unknown ??= word;
     else if (takes[name] === true) flags.set(name, value ?? rest[++i] ?? "");
