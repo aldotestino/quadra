@@ -39,7 +39,8 @@ export const Settings = Schema.Struct({
    * from before these two doesn't send them. */
   hideAmounts: Schema.optional(Schema.Boolean),
   dismissed: Schema.optional(Schema.Array(Schema.String)),
-  /** What was written for each year's 730. A host from before doesn't send it either. */
+  /** What was written for each year's 730, when it was for the payslips of this folder. A
+   * host from before doesn't send it either. */
   declared: Schema.optional(Typed),
   /** Neither does it send this one. */
   system: Schema.optional(System),
@@ -90,7 +91,8 @@ export const Action = Schema.Struct({
   on: Schema.optional(Schema.Boolean),
   /** The things to check that were put away, to keep for next time. */
   texts: Schema.optional(Schema.Array(Schema.String)),
-  /** What was written for each year's 730, to keep for next time. */
+  /** What was written for each year's 730, to keep for next time, with the folder in `path`:
+   * the native side gives it back only to a window on that folder's payslips. */
   years: Schema.optional(Typed),
   /** Started by the app: takes only payslips it never saw. */
   auto: Schema.optional(Schema.Boolean),

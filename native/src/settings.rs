@@ -95,6 +95,8 @@ pub struct Settings {
     pub dismissed: Vec<String>,
     /// What the person wrote for each year's 730, as it was typed. The app knows the fields.
     pub declared: Typed,
+    /// The folder whose payslips that was written for. Another folder's aren't given it.
+    pub declared_for: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -107,6 +109,7 @@ impl Default for Settings {
             hide_amounts: false,
             dismissed: Vec::new(),
             declared: Typed::new(),
+            declared_for: None,
         }
     }
 }
@@ -164,6 +167,7 @@ impl Settings {
             hide_amounts: saved["hideAmounts"].as_bool().unwrap_or_default(),
             dismissed: texts(&saved["dismissed"]),
             declared: typed(&saved["declared"]),
+            declared_for: saved["declaredFor"].as_str().map(PathBuf::from),
         }
     }
 
@@ -176,7 +180,19 @@ impl Settings {
             "hideAmounts": self.hide_amounts,
             "dismissed": self.dismissed,
             "declared": self.declared,
+            "declaredFor": self.declared_for,
         })
+    }
+
+    /// What the window is told when it opens on a folder. What was written for the 730s was
+    /// about the payslips of one folder: the window of another one, chosen since or set by
+    /// `QUADRA_DIR`, opens without it.
+    pub fn told(&self, folder: &Path) -> Value {
+        let mut settings = self.json();
+        if self.declared_for.as_deref() != Some(folder) {
+            settings["declared"] = json!({});
+        }
+        settings
     }
 
     pub fn save(&self) -> Result<(), String> {

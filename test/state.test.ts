@@ -540,6 +540,11 @@ describe("what is kept for the next time the app opens", () => {
         { 2026: { medical: "1.250" } },
         { 2026: { medical: "1.250" }, 2027: { resident: "it" } },
       ]);
+      // It is for the payslips of this folder, which the native side is told.
+      expect(model.actions.filter((action) => action.type === "declared")).toMatchObject([
+        { path: "/tmp" },
+        { path: "/tmp" },
+      ]);
       // Text that isn't an amount is what was typed all the same.
       const wrong = State.declare({ ...model, actions: [] }, 2026, "credits", "cento");
       expect(kept(wrong)).toEqual([

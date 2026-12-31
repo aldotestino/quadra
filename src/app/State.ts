@@ -184,9 +184,10 @@ const declaredOf = (typed: Typed): Model["declared"] =>
       ]),
   );
 
-/** Keeps what was typed for the 730s, also for the next time the app opens. */
+/** Keeps what was typed for the 730s, also for the next time the app opens: for this folder,
+ * whose payslips it is about. */
 const remember = (model: Model, declared: Model["declared"]): Model =>
-  act({ ...model, declared }, { type: "declared", years: typedOf(declared) });
+  act({ ...model, declared }, { type: "declared", years: typedOf(declared), path: model.folder });
 
 export const declare = (
   model: Model,
@@ -457,7 +458,7 @@ const moved = (model: Model, folder: string): Model => {
     splitYear: null,
     replacements: [],
   };
-  // They have what was typed too, and the first folder is the one it was typed for.
+  // They have what was typed too, and only when it was typed for the first folder.
   return model.loaded && Object.keys(model.declared).length > 0 ? remember(next, {}) : next;
 };
 

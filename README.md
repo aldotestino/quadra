@@ -539,10 +539,11 @@ What no employer knows has three fields, and as many flags in the command:
 - the deductible expenses, line 13.
 
 Each field says where its number is. What is written in them is kept as it was typed, with
-the settings, and is there the next time the app opens: until another folder is chosen, whose
-payslips may be someone else's. The command has its flags, and doesn't read what the window
-keeps. An amount is written the same in the fields and in the flags: `1250`, `1.250` or
-`350,50`.
+the settings, and is there the next time the app opens. It is kept for the folder that it was
+written for: choosing another one forgets it, and a window on another folder's payslips,
+which may be someone else's, opens without it. The command has its flags, and doesn't read
+what the window keeps. An amount is written the same in the fields and in the flags: `1250`,
+`1.250` or `350,50`.
 
 ### The real 730 beside it
 
