@@ -15,6 +15,7 @@ import {
   unreadable,
 } from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
+import { filedTitle } from "../domain/Filed.ts";
 import { abroadIn, type Declared, taxReturn } from "../domain/TaxReturn.ts";
 import { Native, NativeError } from "./Native.ts";
 
@@ -114,8 +115,15 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
       wanted: Option.Option<number>,
       declared: Declared,
     ) {
-      const { certificates, payslips } = yield* library;
-      const of = (year: number) => taxReturn(payslips, certificates, year, declared);
+      const { certificates, filed, payslips } = yield* library;
+      const of = (year: number) =>
+        taxReturn(
+          payslips,
+          certificates,
+          year,
+          declared,
+          filed.find((one) => one.year === year),
+        );
       const years = [...payslips, ...certificates].map(({ year }) => year);
       const tried = Option.match(wanted, {
         onNone: () => [...new Set(years)].toSorted((a, b) => b - a),
@@ -174,8 +182,8 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
 
     /** Copies PDFs into the folder and says what happened to each. */
     const place = Effect.fn("Payslips.place")(function* (files: Extraction, replace: Replace) {
-      const { certificates, ignored, payslips } = yield* library;
-      const { copies, notes, replacements } = plan(payslips, files, ignored, certificates);
+      const { certificates, filed, ignored, payslips } = yield* library;
+      const { copies, notes, replacements } = plan(payslips, files, ignored, certificates, filed);
       yield* Effect.forEach(copies, (copy) => native.copy(copy, false), { discard: true });
       const agreed = replacements.filter(({ key }) =>
         typeof replace === "boolean" ? replace : replace.includes(key),
@@ -196,11 +204,14 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
       const describe = (copy: Copy) => {
         const slip = placed(copy);
         const certificate = after.certificates.find((known) => known.file === copy.name);
+        const real = after.filed.find((known) => known.file === copy.name);
         return slip
           ? monthTitle(slip)
           : certificate
             ? `La ${certificateTitle(certificate)}`
-            : copy.key;
+            : real
+              ? `La dichiarazione ${filedTitle(real)}`
+              : copy.key;
       };
       return {
         added: copies.map(keyOf),

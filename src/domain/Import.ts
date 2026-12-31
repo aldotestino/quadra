@@ -6,6 +6,7 @@ import {
   parseCertificate,
   sameCertificate,
 } from "./Certificate.ts";
+import { type Filed, filedKey, filedTitle, parseFiled, sameFiled } from "./Filed.ts";
 import { monthName, monthTitle } from "./Format.ts";
 import { parse } from "./Parse.ts";
 import { isSame, monthKey, type Payslip } from "./Payslip.ts";
@@ -37,6 +38,7 @@ export const plan = (
   files: Extraction,
   ignored: ReadonlyArray<string> = [],
   certificates: ReadonlyArray<Certificate> = [],
+  filed: ReadonlyArray<Filed> = [],
 ): Plan => {
   const copies: Array<Copy> = [];
   const replacements: Array<Copy> = [];
@@ -46,11 +48,13 @@ export const plan = (
   }));
   const seen: Array<Payslip> = [];
   const certified: Array<Certificate> = [];
+  const returned: Array<Filed> = [];
   /** `YYYY-MM.pdf`, or with a number after it when another PDF has that name. */
   const freeName = (wanted: string) => {
     const names = [
       ...payslips.map(({ file }) => file),
       ...certificates.map(({ file }) => file),
+      ...filed.map(({ file }) => file),
       ...ignored,
       ...copies.map(({ name }) => name),
     ];
@@ -102,6 +106,28 @@ export const plan = (
         copies.push({ key, from: certificate.path, name: freeName(key) });
       }
       certified.push(certificate);
+      continue;
+    }
+    const real = slip === undefined ? parseFiled(document) : undefined;
+    if (real !== undefined) {
+      // One for a year: another PDF of it is a newer version, such as the one that was filed
+      // after the one that the tax office filled in.
+      const known = filed.find((other) => sameFiled(other, real));
+      const twin = returned.find((other) => sameFiled(other, real));
+      const key = filedKey(real);
+      if (known?.hash === real.hash) {
+        notes.push({ ok: true, text: `Il ${filedTitle(real)} è già presente.` });
+      } else if (twin !== undefined) {
+        notes.push({
+          ok: false,
+          text: `${real.file}: stesso 730 di ${twin.file}, quindi è stato ignorato.`,
+        });
+      } else if (known !== undefined) {
+        replacements.push({ key, from: real.path, name: known.file });
+      } else {
+        copies.push({ key, from: real.path, name: freeName(key) });
+      }
+      returned.push(real);
       continue;
     }
     if (slip === undefined) {

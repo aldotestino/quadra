@@ -308,23 +308,43 @@ export const certificates = (found: ReadonlyArray<Checked>) =>
         .join("\n\n");
 
 /** A year's 730 as it should come out, step by step. */
-export const taxReturn = (found: TaxReturn) =>
-  [
+export const taxReturn = (found: TaxReturn) => {
+  // With the real return in the folder, each row has what it says too, and a mark when the two
+  // differ.
+  const beside = (filed: number | null, amount: number, format: (value: number) => string) =>
+    found.real === null
+      ? []
+      : [filed === null ? "" : format(filed), filed !== null && filed !== amount ? "≠" : ""];
+  const titles = found.real === null ? [] : ["Nel 730", ""];
+  return [
     `730/${found.form}, redditi del ${found.year}. ${found.verdict}`,
+    ...(found.real === null ? [] : [found.real.verdict]),
     table([
-      ["", "Rigo", ""],
-      ...found.steps.map(({ amount, line, name }) => [name, line ?? "", euroRounded(amount)]),
+      ["", "Rigo", "Stima", ...titles],
+      ...found.steps.map(({ amount, filed, line, name }) => [
+        name,
+        line ?? "",
+        euroRounded(amount),
+        ...beside(filed, amount, euroRounded),
+      ]),
     ]),
     "",
     table([
-      ["Rimborso (+) o debito (−)", "Rigo", ""],
-      ...found.results.map(({ amount, line, name }) => [
+      ["Rimborso (+) o debito (−)", "Rigo", "Stima", ...titles],
+      ...found.results.map(({ amount, filed, line, name }) => [
         name,
         line ?? "",
         euroRoundedSigned(amount),
+        ...beside(filed, amount, euroRoundedSigned),
       ]),
-      ["Totale", "", euroRoundedSigned(found.total)],
+      [
+        "Totale",
+        "",
+        euroRoundedSigned(found.total),
+        ...beside(found.real?.total ?? null, found.total, euroRoundedSigned),
+      ],
     ]),
     "",
     ...found.notes,
   ].join("\n");
+};

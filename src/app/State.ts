@@ -13,6 +13,7 @@ import {
   sameProfile,
 } from "../domain/Forecast.ts";
 import { certificateTitle, whereabouts } from "../domain/Certificate.ts";
+import { filedTitle } from "../domain/Filed.ts";
 import { csvFile, lineRows } from "../domain/Export.ts";
 import { euro, monthName, monthTitle, number, typedAmount, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
@@ -183,14 +184,20 @@ export const declaredReturn = (model: Model, year: number) => {
   const wrong = (field: typeof DeclaredAmount.Type) =>
     typed[field] !== null && read(field) === undefined;
   return {
-    result: taxReturn(model.payslips, model.certificates, year, {
-      medical: read("medical"),
-      credits: read("credits"),
-      deductible: read("deductible"),
-      resident: typed.resident ?? undefined,
-      foreignTax: read("foreignTax"),
-      conventional: read("conventional"),
-    }),
+    result: taxReturn(
+      model.payslips,
+      model.certificates,
+      year,
+      {
+        medical: read("medical"),
+        credits: read("credits"),
+        deductible: read("deductible"),
+        resident: typed.resident ?? undefined,
+        foreignTax: read("foreignTax"),
+        conventional: read("conventional"),
+      },
+      model.filed.find((one) => one.year === year),
+    ),
     wrong: {
       medical: wrong("medical"),
       credits: wrong("credits"),
@@ -444,6 +451,8 @@ const refreshed = (before: Model, library: Folder): Model => {
   const certified = model.loaded
     ? found.certificates.filter((certificate) => !known.has(certificate.hash))
     : [];
+  // So does a tax return: it is beside the estimate of its year.
+  const returned = model.loaded ? found.filed.filter((one) => !known.has(one.hash)) : [];
   const next: Model = {
     ...kept,
     ...found,
@@ -452,6 +461,12 @@ const refreshed = (before: Model, library: Folder): Model => {
       ...certified.map((certificate) => ({
         tone: "good" as const,
         text: `La ${certificateTitle(certificate)} ${whereabouts(certificate, found.payslips)}.`,
+      })),
+      ...returned.map((one) => ({
+        tone: "good" as const,
+        text: found.payslips.some((slip) => slip.year === one.year)
+          ? `Il ${filedTitle(one)} è nella pagina del ${one.year}, accanto alla stima.`
+          : `Il ${filedTitle(one)} è nella cartella. Il ${one.year} non ha buste paga, quindi non ha una pagina.`,
       })),
     ],
     dismissed,
@@ -538,6 +553,7 @@ export const offered = (model: Model, files: Extraction): Model => {
     files,
     model.ignored,
     model.certificates,
+    model.filed,
   );
   return act(
     {

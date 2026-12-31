@@ -541,6 +541,25 @@ What no employer knows has three fields, and as many flags in the command:
 Each field says where its number is. They aren't kept when the app closes. An amount is
 written the same in the fields and in the flags: `1250`, `1.250` or `350,50`.
 
+### The real 730 beside it
+
+The tax office gives the 730 back as a PDF, filed or filled in before: put in the folder like
+a payslip, it is copied as `730-2026.pdf`, by the form's year, and the card of its year has it
+beside the estimate. Nothing has to be typed then:
+
+- its deductible expenses and its credits for expenses and rent are the ones of the estimate,
+  until other ones are written in the fields;
+- each row has what the real one says on its lines, in red when the two differ, and the card
+  says whether they agree line by line;
+- a note names the lines that the real one has and the estimate doesn't, such as a house or
+  an advance for the year after.
+
+The app reads its "prospetto di liquidazione", the 730-3, by the numbers of its lines and by
+where the figures are, as it reads a certificate (`src/domain/Filed.ts`), and only the column
+of who declares. It keeps nothing about the person. A year has one: another PDF of it is a
+newer version, and replaces the first when you say so. It is held against the estimate only
+when the form's line numbers are known, which is the 730/2026 for now.
+
 ### A year with pay of two countries
 
 A country taxes all the income of who is resident there, and of the others only what is earned

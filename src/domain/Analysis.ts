@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Certificate, parseCertificate, sameCertificate } from "./Certificate.ts";
+import { Filed, parseFiled, sameFiled } from "./Filed.ts";
 import { wordsOf } from "./Countries.ts";
 import {
   euro,
@@ -171,6 +172,8 @@ export const Library = Schema.Struct({
   ignored: Schema.Array(Schema.String),
   /** What the employers certify of each year, by year. */
   certificates: Schema.Array(Certificate),
+  /** The real tax returns, one for a year. */
+  filed: Schema.Array(Filed),
 });
 export type Library = typeof Library.Type;
 
@@ -233,11 +236,27 @@ export const read = (
     key: null,
   }));
   const certificates: Array<Certificate> = [];
+  const filed: Array<Filed> = [];
   for (const document of documents) {
     const slip = parse(document);
     const certificate = slip === undefined ? parseCertificate(document) : undefined;
+    const returned =
+      slip === undefined && certificate === undefined ? parseFiled(document) : undefined;
     const same = slip && found.find((other) => isSame(other, slip));
-    if (certificate !== undefined) {
+    if (returned !== undefined) {
+      // A tax return isn't a payslip either. A year has one: the first stays.
+      const known = filed.find((other) => sameFiled(other, returned));
+      if (known === undefined) {
+        filed.push(returned);
+      } else {
+        ignored.push(document.file);
+        checks.push({
+          text: `${document.file}: stesso 730 di ${known.file}, quindi è stato ignorato.`,
+          left: { file: document.file, why: `sono lo stesso 730 di ${known.file}` },
+          key: null,
+        });
+      }
+    } else if (certificate !== undefined) {
       // A certificate isn't a payslip, and isn't left out either.
       const known = certificates.find((other) => sameCertificate(other, certificate));
       if (known === undefined) {
@@ -313,6 +332,7 @@ export const read = (
       (a, b) =>
         a.year - b.year || started(a) - started(b) || (a.employer.id < b.employer.id ? -1 : 1),
     ),
+    filed: filed.toSorted((a, b) => a.year - b.year),
   };
 };
 
