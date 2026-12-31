@@ -391,6 +391,10 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             let texts = crate::settings::texts(&action["texts"]);
             done(change_settings(|settings| settings.dismissed = texts));
         }
+        Some("declared") => {
+            let years = crate::settings::typed(&action["years"]);
+            done(change_settings(|settings| settings.declared = years));
+        }
         Some("widget") => done(widget::show(&action["glance"]).map(|_| ())),
         Some("plugin") => {
             done(plugins::switch(&text("name"), action["on"] == true));

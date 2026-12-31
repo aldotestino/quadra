@@ -538,8 +538,11 @@ What no employer knows has three fields, and as many flags in the command:
   credits, not the expenses;
 - the deductible expenses, line 13.
 
-Each field says where its number is. They aren't kept when the app closes. An amount is
-written the same in the fields and in the flags: `1250`, `1.250` or `350,50`.
+Each field says where its number is. What is written in them is kept as it was typed, with
+the settings, and is there the next time the app opens: until another folder is chosen, whose
+payslips may be someone else's. The command has its flags, and doesn't read what the window
+keeps. An amount is written the same in the fields and in the flags: `1250`, `1.250` or
+`350,50`.
 
 ### The real 730 beside it
 
@@ -567,7 +570,8 @@ when the form's line numbers are known, which is the 730/2026 for now.
 A country taxes all the income of who is resident there, and of the others only what is earned
 there. So a year with payslips of Italy and of Spain makes another return, or none, by where
 the person was resident for tax, which the app can't know: it asks, in the card and with
-`--resident`. It is usually the country where they lived for more than half of the year.
+`--resident`. It is usually the country where they lived for more than half of the year. The
+card asks once: the answer is kept like what is written in its fields.
 
 - **Resident in Italy**, the return has the pay of Spain too: the pay less the contributions,
   as its payslips have them. The tax withheld there comes off the Italian one, on line G4 of
@@ -784,6 +788,8 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
   by the command line or given to an assistant.
 - **A certificate.** Nothing about the person is kept from a
   [Certificazione Unica](#certificazione-unica).
+- **A 730.** What is written in the fields of the [730 di prova](#730-di-prova) is kept in the
+  settings' file, on this Mac like the PDFs.
 - **Plugins** run without files or network.
 
 ## Where things are
@@ -795,7 +801,7 @@ and nothing is sent anywhere to read a payslip, work out a forecast or look for 
 | A Certificazione Unica              | `cu-2026-01234567890.pdf`: the form's year, the employer's tax number |
 | The app's own files                 | `~/Library/Application Support/Buste Paga`                            |
 | Plugins, and the ones off           | `plugins` in there, with its `disabled.json`                          |
-| The settings                        | `settings.json` in there                                              |
+| The settings, and a 730's fields    | `settings.json` in there                                              |
 | Payslips already seen on Deel       | `deel-seen.json` in there                                             |
 | What the widgets show               | `widget.json` in there                                                |
 | Where the command finds the window  | `control.sock` in there                                               |

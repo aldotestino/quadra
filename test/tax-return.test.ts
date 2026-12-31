@@ -908,6 +908,32 @@ describe("the 730 in the window", () => {
     expect(State.declarationOf(typed("credits", ""), 2025).credits).toBeNull();
   });
 
+  test("has what was typed the last time, when the app opens again", () => {
+    const typed = update(
+      load(year),
+      Message.EditedDeclaration({ year: 2025, field: "credits", text: "100" }),
+    );
+    // The native side is asked to keep it, and gives it back with the settings.
+    const years = typed.actions.find((action) => action.type === "declared")?.years;
+    expect(years).toEqual({ 2025: { credits: "100" } });
+    const opened = update(
+      initial,
+      Message.LoadedSettings({
+        theme: "system",
+        autoSync: false,
+        notifications: true,
+        ...(years !== undefined && { declared: years }),
+      }),
+    );
+    const again = State.showYear(
+      State.loaded(opened, { documents: year, unreadable: [], folder: "/tmp", error: null }),
+      2025,
+    );
+    const shown = said(again);
+    expect(shown.at(shown.indexOf("Totale") + 1)).toBe("+1.695 €");
+    expect(State.declarationOf(again, 2025).credits).toBe("100");
+  });
+
   test("takes what was spent on health, and works out its credit", () => {
     const model = load(year);
     const typed = update(

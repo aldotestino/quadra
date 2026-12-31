@@ -26,6 +26,11 @@ export const System = Schema.Struct({
   command: Schema.String,
 });
 
+/** What was typed in the fields of each year, as the native side keeps it: the year, then
+ * a field's name and its text. A field that is empty isn't there, nor a year without any. */
+export const Typed = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String));
+export type Typed = typeof Typed.Type;
+
 export const Settings = Schema.Struct({
   theme: ThemeChoice,
   autoSync: Schema.Boolean,
@@ -34,6 +39,8 @@ export const Settings = Schema.Struct({
    * from before these two doesn't send them. */
   hideAmounts: Schema.optional(Schema.Boolean),
   dismissed: Schema.optional(Schema.Array(Schema.String)),
+  /** What was written for each year's 730. A host from before doesn't send it either. */
+  declared: Schema.optional(Typed),
   /** Neither does it send this one. */
   system: Schema.optional(System),
 });
@@ -63,6 +70,7 @@ export const Action = Schema.Struct({
     "notifications",
     "hide-amounts",
     "dismissed",
+    "declared",
     "plugin",
     "plugin-remove",
     "decline",
@@ -82,6 +90,8 @@ export const Action = Schema.Struct({
   on: Schema.optional(Schema.Boolean),
   /** The things to check that were put away, to keep for next time. */
   texts: Schema.optional(Schema.Array(Schema.String)),
+  /** What was written for each year's 730, to keep for next time. */
+  years: Schema.optional(Typed),
   /** Started by the app: takes only payslips it never saw. */
   auto: Schema.optional(Schema.Boolean),
   news: Schema.optional(Schema.Array(News)),
