@@ -1,6 +1,9 @@
 //! What the person chose, kept with the app's other files.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use effect_gpui::gpui_kit::{App, Window, WindowAppearance};
 use serde_json::{Value, json};
@@ -74,6 +77,9 @@ impl Theme {
     }
 }
 
+/// What was typed in the fields of each year: the year, then a field's name and its text.
+pub type Typed = BTreeMap<String, BTreeMap<String, String>>;
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub theme: Theme,
@@ -87,6 +93,10 @@ pub struct Settings {
     pub hide_amounts: bool,
     /// The things to check that were put away, by their sentence.
     pub dismissed: Vec<String>,
+    /// What the person wrote for each year's 730, as it was typed. The app knows the fields.
+    pub declared: Typed,
+    /// The folder whose payslips that was written for. Another folder's aren't given it.
+    pub declared_for: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -98,6 +108,8 @@ impl Default for Settings {
             folder: None,
             hide_amounts: false,
             dismissed: Vec::new(),
+            declared: Typed::new(),
+            declared_for: None,
         }
     }
 }
@@ -105,6 +117,24 @@ impl Default for Settings {
 /// The texts of a list, without what isn't one.
 pub fn texts(list: &Value) -> Vec<String> {
     list.as_array().into_iter().flatten().filter_map(|text| text.as_str().map(String::from)).collect()
+}
+
+/// The texts of each year's fields, without what isn't one, and without a year that has none.
+pub fn typed(years: &Value) -> Typed {
+    let fields = |year: &Value| -> BTreeMap<String, String> {
+        year.as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, text)| Some((name.clone(), text.as_str()?.to_string())))
+            .collect()
+    };
+    years
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(year, typed)| (year.clone(), fields(typed)))
+        .filter(|(_, typed)| !typed.is_empty())
+        .collect()
 }
 
 /// A file next to the settings.
@@ -136,6 +166,8 @@ impl Settings {
             folder: saved["folder"].as_str().map(PathBuf::from),
             hide_amounts: saved["hideAmounts"].as_bool().unwrap_or_default(),
             dismissed: texts(&saved["dismissed"]),
+            declared: typed(&saved["declared"]),
+            declared_for: saved["declaredFor"].as_str().map(PathBuf::from),
         }
     }
 
@@ -147,7 +179,20 @@ impl Settings {
             "folder": self.folder,
             "hideAmounts": self.hide_amounts,
             "dismissed": self.dismissed,
+            "declared": self.declared,
+            "declaredFor": self.declared_for,
         })
+    }
+
+    /// What the window is told when it opens on a folder. What was written for the 730s was
+    /// about the payslips of one folder: the window of another one, chosen since or set by
+    /// `QUADRA_DIR`, opens without it.
+    pub fn told(&self, folder: &Path) -> Value {
+        let mut settings = self.json();
+        if self.declared_for.as_deref() != Some(folder) {
+            settings["declared"] = json!({});
+        }
+        settings
     }
 
     pub fn save(&self) -> Result<(), String> {

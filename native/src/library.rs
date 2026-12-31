@@ -391,6 +391,15 @@ fn act(id: u64, action: &Value, cx: &mut App) {
             let texts = crate::settings::texts(&action["texts"]);
             done(change_settings(|settings| settings.dismissed = texts));
         }
+        Some("declared") => {
+            let years = crate::settings::typed(&action["years"]);
+            // With the folder that it is about: the one in the window, which says.
+            let about = (!years.is_empty()).then(|| PathBuf::from(text("path")));
+            done(change_settings(|settings| {
+                settings.declared = years;
+                settings.declared_for = about;
+            }));
+        }
         Some("widget") => done(widget::show(&action["glance"]).map(|_| ())),
         Some("plugin") => {
             done(plugins::switch(&text("name"), action["on"] == true));
@@ -509,7 +518,7 @@ pub fn element(custom: Custom<'_>, window: &mut Window, cx: &mut App) -> AnyElem
         custom.emit.emit("appearance", json!(dark));
     }
     if connected {
-        let mut settings = settings.json();
+        let mut settings = settings.told(&folder());
         settings["system"] = json!({ "name": system::NAME, "command": agents::server() });
         custom.emit.emit("settings", settings);
         let clicked = state().clicked.take();

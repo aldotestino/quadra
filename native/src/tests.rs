@@ -388,6 +388,40 @@ fn a_dropped_file_reaches_the_app_and_the_folder(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
 
+    // What is written for a year's 730 is kept as it was typed, without what isn't a text.
+    let here = library::folder();
+    let typed = json!([{
+        "id": 35,
+        "type": "declared",
+        "path": here,
+        "years": {
+            "2031": { "medical": "1.250", "resident": "it", "credits": null, "deductible": 40 },
+            "2032": { "medical": null },
+            "2033": "tutto",
+        },
+    }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(typed), window, cx));
+    cx.run_until_parked();
+    let written = json!({ "2031": { "medical": "1.250", "resident": "it" } });
+    assert_eq!(Settings::load().json()["declared"], written);
+    // It is about the payslips of the window's folder. The window gets it back when it opens
+    // on them, and not on those of another folder, chosen since or set by `QUADRA_DIR`.
+    assert_eq!(Settings::load().declared_for.as_deref(), Some(here.as_path()));
+    assert_eq!(Settings::load().told(&here)["declared"], written);
+    assert_eq!(Settings::load().told(&outside)["declared"], json!({}));
+    assert_eq!(Settings::load().told(&outside)["theme"], json!("dark"));
+    // The other settings are as they were, and a change of theirs leaves it there.
+    assert_eq!(Settings::load().theme, Theme::Dark);
+    let again = json!([{ "id": 36, "type": "hide-amounts", "on": false }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(again), window, cx));
+    cx.run_until_parked();
+    assert_eq!(Settings::load().json()["declared"], written);
+    // Emptying the fields empties it.
+    let emptied = json!([{ "id": 37, "type": "declared", "years": {} }]);
+    view.update_in(cx, |view, window, cx| view.apply(show(emptied), window, cx));
+    cx.run_until_parked();
+    assert_eq!(Settings::load(), Settings { theme: Theme::Dark, auto_sync: true, ..Settings::default() });
+
     // The menu's shortcuts reach the app by the names that `Menu.ts` knows.
     for (keys, item) in [("6", "lines"), ("shift-h", "hide"), ("5", "forecast")] {
         cx.simulate_keystrokes(&format!("{COMMAND}-{keys}"));

@@ -28,7 +28,7 @@ import {
   unreadable,
 } from "../domain/News.ts";
 import type { Regime } from "../domain/ForecastSpain.ts";
-import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
+import { Country, type Payslip, round, sameEmployer, sum } from "../domain/Payslip.ts";
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import { useOf } from "../domain/Plugin.ts";
@@ -43,6 +43,7 @@ import {
   NO_LINES,
   type Notice,
   type Settings,
+  type Typed,
   type UpdateCheck,
 } from "./Model.ts";
 
@@ -154,28 +155,61 @@ const amountOf = (text: string | null) => {
 export const declarationOf = (model: Model, year: number) =>
   model.declared[String(year)] ?? NO_DECLARATION;
 
+/** What was typed for the 730s, as the native side keeps it. */
+const typedOf = (declared: Model["declared"]): Typed =>
+  Object.fromEntries(
+    Object.entries(declared).flatMap(([year, fields]) => {
+      const filled = Object.entries(fields).filter(
+        (field): field is [string, string] => field[1] !== null,
+      );
+      return filled.length === 0 ? [] : [[year, Object.fromEntries(filled)]];
+    }),
+  );
+
+/** What the native side kept of it: the fields of today, and a country that is one. */
+const declaredOf = (typed: Typed): Model["declared"] =>
+  Object.fromEntries(
+    Object.entries(typed)
+      .filter(([year]) => /^\d{4}$/.test(year))
+      .map(([year, fields]): [string, typeof NO_DECLARATION] => [
+        year,
+        {
+          medical: fields.medical ?? null,
+          credits: fields.credits ?? null,
+          deductible: fields.deductible ?? null,
+          resident: Country.literals.find((country) => country === fields.resident) ?? null,
+          foreignTax: fields.foreignTax ?? null,
+          conventional: fields.conventional ?? null,
+        },
+      ]),
+  );
+
+/** Keeps what was typed for the 730s, also for the next time the app opens: for this folder,
+ * whose payslips it is about. */
+const remember = (model: Model, declared: Model["declared"]): Model =>
+  act({ ...model, declared }, { type: "declared", years: typedOf(declared), path: model.folder });
+
 export const declare = (
   model: Model,
   year: number,
   field: typeof DeclaredAmount.Type,
   text: string,
-): Model => ({
-  ...model,
-  declared: {
-    ...model.declared,
-    // An empty field is one that nobody filled in.
-    [String(year)]: { ...declarationOf(model, year), [field]: text === "" ? null : text },
-  },
-});
+): Model => {
+  // An empty field is one that nobody filled in.
+  const written = text === "" ? null : text;
+  const before = declarationOf(model, year);
+  return before[field] === written
+    ? model
+    : remember(model, { ...model.declared, [String(year)]: { ...before, [field]: written } });
+};
 
 /** Says where the person was resident for tax in a year. */
-export const reside = (model: Model, year: number, country: Country): Model => ({
-  ...model,
-  declared: {
-    ...model.declared,
-    [String(year)]: { ...declarationOf(model, year), resident: country },
-  },
-});
+export const reside = (model: Model, year: number, country: Country): Model => {
+  const before = declarationOf(model, year);
+  return before.resident === country
+    ? model
+    : remember(model, { ...model.declared, [String(year)]: { ...before, resident: country } });
+};
 
 /** A year's 730 with what was typed for it. Text that isn't an amount counts as nothing. */
 export const declaredReturn = (model: Model, year: number) => {
@@ -401,29 +435,32 @@ const announce = (added: ReadonlyArray<Payslip>): ReadonlyArray<Notice> => {
 
 type Folder = Extraction & { readonly folder: string; readonly error: string | null };
 
-/** Forgets the payslips of the old folder when another one is chosen. */
-const moved = (model: Model, folder: string): Model =>
-  model.folder === folder
-    ? model
-    : {
-        ...model,
-        loaded: false,
-        payslips: [],
-        problems: [],
-        checks: [],
-        // The first folder comes after the settings, which have what was put away.
-        dismissed: model.loaded ? [] : model.dismissed,
-        ignored: [],
-        certificates: [],
-        lines: NO_LINES,
-        year: null,
-        month: null,
-        compareWith: null,
-        openYears: [],
-        span: "all",
-        splitYear: null,
-        replacements: [],
-      };
+/** Forgets the payslips of the old folder when another one is chosen, and what was typed
+ * for their 730s: next time too, whether or not the new folder can be read. */
+const moved = (model: Model, folder: string): Model => {
+  if (model.folder === folder) return model;
+  const next: Model = {
+    ...model,
+    loaded: false,
+    payslips: [],
+    problems: [],
+    checks: [],
+    // The first folder comes after the settings, which have what was put away.
+    dismissed: model.loaded ? [] : model.dismissed,
+    ignored: [],
+    certificates: [],
+    lines: NO_LINES,
+    year: null,
+    month: null,
+    compareWith: null,
+    openYears: [],
+    span: "all",
+    splitYear: null,
+    replacements: [],
+  };
+  // They have what was typed too, and only when it was typed for the first folder.
+  return model.loaded && Object.keys(model.declared).length > 0 ? remember(next, {}) : next;
+};
 
 /** Keeps the list of what was put away, also for the next time the app opens. */
 const putAway = (model: Model, dismissed: ReadonlyArray<string>): Model =>
@@ -616,6 +653,7 @@ export const restored = (model: Model, settings: Settings): Model =>
     theme: settings.theme,
     hideAmounts: settings.hideAmounts ?? false,
     dismissed: settings.dismissed ?? [],
+    declared: declaredOf(settings.declared ?? {}),
     deel: { ...model.deel, auto: settings.autoSync, notifications: settings.notifications },
   });
 

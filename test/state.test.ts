@@ -527,6 +527,107 @@ describe("what is kept for the next time the app opens", () => {
     expect(asked(moved)).toEqual([{ type: "dismissed", texts: [] }]);
   });
 
+  describe("what was typed for a year's 730", () => {
+    /** What is asked of the native side for it. */
+    const kept = (model: Model) =>
+      model.actions.filter((action) => action.type === "declared").map(({ years }) => years);
+    const typed = (model: Model) =>
+      State.reside(State.declare(model, 2026, "medical", "1.250"), 2027, "it");
+
+    test("is kept as soon as it changes, without the fields that are empty", () => {
+      const model = typed(load(initial, autumn));
+      expect(kept(model)).toEqual([
+        { 2026: { medical: "1.250" } },
+        { 2026: { medical: "1.250" }, 2027: { resident: "it" } },
+      ]);
+      // It is for the payslips of this folder, which the native side is told.
+      expect(model.actions.filter((action) => action.type === "declared")).toMatchObject([
+        { path: "/tmp" },
+        { path: "/tmp" },
+      ]);
+      // Text that isn't an amount is what was typed all the same.
+      const wrong = State.declare({ ...model, actions: [] }, 2026, "credits", "cento");
+      expect(kept(wrong)).toEqual([
+        { 2026: { medical: "1.250", credits: "cento" }, 2027: { resident: "it" } },
+      ]);
+      // A field that is emptied goes, and its year with it when it was the only one.
+      const emptied = State.declare({ ...model, actions: [] }, 2026, "medical", "");
+      expect(kept(emptied)).toEqual([{ 2027: { resident: "it" } }]);
+      // What changes nothing asks for nothing.
+      const same = State.reside(
+        State.declare({ ...model, actions: [] }, 2026, "medical", "1.250"),
+        2027,
+        "it",
+      );
+      expect(same.actions).toEqual([]);
+      expect(State.declare({ ...model, actions: [] }, 2028, "credits", "").actions).toEqual([]);
+    });
+
+    test("comes back with the settings, before the folder is read", () => {
+      const opened = State.restored(initial, {
+        ...saved,
+        declared: { 2026: { medical: "1.250", credits: "cento" }, 2027: { resident: "it" } },
+      });
+      expect(State.declarationOf(opened, 2026)).toMatchObject({
+        medical: "1.250",
+        credits: "cento",
+        deductible: null,
+        resident: null,
+      });
+      expect(State.declarationOf(opened, 2027)).toMatchObject({ medical: null, resident: "it" });
+      // The first folder is the one that it was typed for, and nothing is asked again.
+      const read = load(opened, autumn);
+      expect(State.declarationOf(read, 2026).medical).toBe("1.250");
+      expect(kept(read)).toEqual([]);
+      // A host from before doesn't say, and nothing is typed.
+      expect(State.restored(initial, saved).declared).toEqual({});
+    });
+
+    test("leaves out what the app of today doesn't know", () => {
+      const opened = State.restored(initial, {
+        ...saved,
+        declared: {
+          2026: { medical: "40", resident: "fr", altro: "7" },
+          sempre: { medical: "9" },
+        },
+      });
+      expect(opened.declared).toEqual({
+        2026: {
+          medical: "40",
+          credits: null,
+          deductible: null,
+          resident: null,
+          foreignTax: null,
+          conventional: null,
+        },
+      });
+      // The next change keeps what is left.
+      expect(kept(State.declare(opened, 2026, "deductible", "12"))).toEqual([
+        { 2026: { medical: "40", deductible: "12" } },
+      ]);
+    });
+
+    test("is forgotten when another folder is chosen, next time too", () => {
+      const model = { ...typed(load(initial, autumn)), actions: [] };
+      const other = { documents: autumn, unreadable: [], folder: "/other", error: null };
+      const moved = State.loaded(model, other);
+      expect(moved.declared).toEqual({});
+      expect(kept(moved)).toEqual([{}]);
+      // Also when the other folder can't be read.
+      const denied = State.loaded(model, {
+        ...other,
+        documents: [],
+        error: "Operazione non permessa",
+      });
+      expect(denied.declared).toEqual({});
+      expect(kept(denied)).toEqual([{}]);
+      // The same folder read again keeps it.
+      const again = State.loaded(model, { ...other, folder: "/tmp" });
+      expect(State.declarationOf(again, 2027).resident).toBe("it");
+      expect(kept(again)).toEqual([]);
+    });
+  });
+
   test("is whether the figures are hidden, which the widget follows", () => {
     const model = { ...load(initial, autumn), actions: [] };
     const hidden = State.hideAmounts(model, true);
