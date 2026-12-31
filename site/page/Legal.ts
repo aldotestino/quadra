@@ -6,7 +6,7 @@ import { bar, ending, REPOSITORY, SECTIONS, skip } from "./Parts.ts";
 // The page about privacy, terms and licenses, `legal.html`. What it says of the site and of the
 // app has to stay true: a change to what they send or keep changes this page too, and its date.
 
-const DATE = "30 dicembre 2026";
+const DATE = "31 dicembre 2026";
 
 /** A paragraph's words, and its links: `[name, where]`. */
 type Words = string | readonly [name: string, href: string];
@@ -52,7 +52,7 @@ const PARTS: ReadonlyArray<Part> = [
       [
         "L’app",
         [
-          "Legge i PDF nella cartella che scegli, sul tuo computer. Non manda statistiche né segnalazioni di errori. Va in rete in due casi:",
+          "Legge i PDF nella cartella che scegli, sul tuo computer. Quello che scrivi nel “730 di prova” resta tra le sue impostazioni, sullo stesso computer. Non manda statistiche né segnalazioni di errori. Va in rete in due casi:",
         ],
         [
           "Per Deel, se lo configuri: chiede al comando di Deel se hai fatto l’accesso e cosa c’è di nuovo, e scarica da Deel le buste paga e le Certificazioni Uniche. Dell’accesso chiede anche quando apri le impostazioni. Il resto lo fa quando lo chiedi, e da sola se attivi la sincronizzazione.",

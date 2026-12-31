@@ -481,6 +481,10 @@ const QUESTIONS: ReadonlyArray<readonly [question: string, answer: string]> = [
     "È una stima, e non sostituisce un consulente. Straordinari, rimborsi, 730 e detrazioni per i familiari non ci sono.",
   ],
   [
+    "Posso presentare il 730 con Quadra?",
+    "No. Quadra lo stima, dalle Certificazioni Uniche e dalle buste paga, e lo mette accanto a quello vero per controllarlo rigo per rigo. Per presentarlo ci sono il sito dell’Agenzia delle Entrate, un CAF o un commercialista.",
+  ],
+  [
     "Su Windows cambia qualcosa?",
     "Non ci sono i widget e l’estensione per Raycast, e per Deel serve un token invece dell’accesso dal browser. Le scorciatoie hanno Ctrl, e gli aggiornamenti si cercano dalle impostazioni.",
   ],
