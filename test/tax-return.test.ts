@@ -4,6 +4,7 @@ import { initial, Message, type Model } from "../src/app/Model.ts";
 import * as State from "../src/app/State.ts";
 import { taxReturn as printed } from "../src/cli/Output.ts";
 import { read } from "../src/domain/Analysis.ts";
+import { typedAmount } from "../src/domain/Format.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { placeNamed } from "../src/domain/Places.ts";
 import { type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
@@ -396,6 +397,36 @@ describe("a year's 730", () => {
     expect(low({ 391: "1.200,00" }, { 725: "742,00" }).total).toBe(0);
   });
 
+  test("doesn't promise again a sum that the form of the year before can't state", () => {
+    // Half a year: 23% of 11.400 €, less 1.955 € by 181 days out of 365. The bonuses are 1.200 €
+    // by the same days and 4,8% of the pay, whose rate is a whole year's. The employer paid both.
+    const job = (title: string, others: Readonly<Record<number, string>> = {}) =>
+      certificate({
+        year: 2025,
+        employer: FIRST,
+        days: 181,
+        start: "01/01/2025",
+        end: "30/06/2025",
+        fiscal: { 1: "11.400,00", 21: "1.653,00", 391: "595,00" },
+        others,
+        title: [title],
+      });
+    const final = estimate([job("UNICA2026", { 725: "547,20" })]);
+    expect(lines(final)).toMatchObject({ 16: 2622, 25: 969, 50: 1653, 65: 547, 68: 595 });
+    expect(lines(final)).not.toHaveProperty("66");
+    expect(final.total).toBe(0);
+    // On the year's own form an empty box means that nothing was paid.
+    expect(estimate([job("UNICA2026")]).total).toBe(547);
+
+    // A job that ends in June is certified then, on the form of 2025: it has no box for the sum.
+    const early = estimate([job("UNICA2025")]);
+    expect(lines(early)).toMatchObject({ 50: 1653, 59: 1653, 68: 595 });
+    expect(lines(early)).not.toHaveProperty("65");
+    expect(early.total).toBe(0);
+    expect(early.notes.join(" ")).toContain("è sul modello dell'anno prima");
+    expect(final.notes.join(" ")).not.toContain("modello dell'anno prima");
+  });
+
   test("uses the days of the certificate for the credits", () => {
     const found = estimate([
       certificate({
@@ -530,6 +561,28 @@ describe("the 730 in the window", () => {
     // Another year has its own.
     expect(State.declarationOf(typed("credits", "100"), 2026).credits).toBeNull();
     expect(State.declarationOf(typed("credits", ""), 2025).credits).toBeNull();
+  });
+
+  test("reads an amount as people write one, the same as the command", () => {
+    // A point is between thousands only when three digits follow it.
+    const read = Object.fromEntries(
+      ["1250", "1.250", "1.250,5", "350,50", "350.50", "1 250 €", "12.345.678"].map((text) => [
+        text,
+        typedAmount(text),
+      ]),
+    );
+    expect(read).toEqual({
+      "1250": 1250,
+      "1.250": 1250,
+      "1.250,5": 1250.5,
+      "350,50": 350.5,
+      "350.50": 350.5,
+      "1 250 €": 1250,
+      "12.345.678": 12345678,
+    });
+    for (const text of ["", "abc", "-50", "1,2,3", "1.25.0", "350.5055", "1e3", "NaN"]) {
+      expect([text, typedAmount(text)]).toEqual([text, undefined]);
+    }
   });
 
   test("says why when there isn't one, and hides its figures", () => {

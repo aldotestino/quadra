@@ -27,9 +27,13 @@ const ROW_HEIGHT: f64 = 4.;
 /// Teamsystem payslips print an attendance calendar right of the amounts.
 const TEAMSYSTEM: (&str, f64) = ("teamsystem", 445.);
 /// What a "Certificazione Unica" says of itself, whoever prints it: the law it is for, or the
-/// title of its page about fees. The tax office's own copies can have the first as a drawing.
-const CERTIFICATE: [&str; 2] =
-    ["COMMI 6-ter e 6-quater", "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI"];
+/// title of its page about a job or about fees. The tax office's own copies can have the first
+/// as a drawing.
+const CERTIFICATE: [&str; 3] = [
+    "COMMI 6-ter e 6-quater",
+    "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE",
+    "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI",
+];
 
 /// A character, with where it starts, its width and the height of its middle.
 #[derive(Clone)]

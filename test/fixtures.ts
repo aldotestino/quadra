@@ -448,6 +448,12 @@ export const certificate = (options: {
   readonly hash?: string;
   /** Where the year is in the text. Some printers have it far from "ALL'ANNO". */
   readonly yearInText?: "beside" | "elsewhere" | "sheet";
+  /** The form's title, with the form's own year: one word, `UNICA2026`, or two. A form whose
+   * first page is a drawing has none. */
+  readonly title?: ReadonlyArray<string>;
+  /** Whether the form of the first page is a drawing, as in the tax office's copies of some
+   * years: its words aren't there, and the filing's number is at the top. */
+  readonly drawn?: boolean;
 }): Document => {
   const { employer = "01234567890", name = "ESEMPIO S.P.A.", place = "beside", year } = options;
   const [dx, dy] = PLACES[place];
@@ -461,11 +467,18 @@ export const certificate = (options: {
   };
 
   // The first page: whose it is. The person's own details are there too.
-  say(0, 800, 100, "COMMI", "6-ter", "e", "6-quater,");
-  say(0, 780, 100, "RELATIVA", "ALL’ANNO");
-  // The year is beside those words, and a printer can have something else between them.
-  if (options.yearInText === "elsewhere") say(0, 780, 184, "N.", String(year));
-  else if (options.yearInText !== "sheet") say(0, 780, 184, String(year));
+  (options.title ?? []).forEach((text, i) => words.push({ page: 0, y: 815, text, x: 30 + i * 30 }));
+  const drawn = options.drawn === true;
+  if (drawn) {
+    say(0, 816, 80, "Identificativo", "dichiarazione:", "99988877766");
+    say(0, 765, 474, String(year));
+  } else {
+    say(0, 800, 100, "COMMI", "6-ter", "e", "6-quater,");
+    say(0, 780, 100, "RELATIVA", "ALL’ANNO");
+    // The year is beside those words, and a printer can have something else between them.
+    if (options.yearInText === "elsewhere") say(0, 780, 184, "N.", String(year));
+    else if (options.yearInText !== "sheet") say(0, 780, 184, String(year));
+  }
   say(0, 740, 60, "1");
   say(0, 740, 80, employer);
   say(0, 740, 300, "2");
@@ -545,7 +558,9 @@ export const certificate = (options: {
     path: `/tmp/${options.file ?? "cu.pdf"}`,
     hash: options.hash ?? `cu ${year} ${employer}`,
     pages: pages.map(() => ({ width: 595, height: 842 })),
-    text: `CERTIFICAZIONE DI CUI ALL’ART. 4, COMMI 6-ter e\n6-quater, DEL D.P.R. 22 LUGLIO 1998, n. 322, ${where}`,
+    text: drawn
+      ? "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE\nDATI FISCALI"
+      : `CERTIFICAZIONE DI CUI ALL’ART. 4, COMMI 6-ter e\n6-quater, DEL D.P.R. 22 LUGLIO 1998, n. 322, ${where}`,
     rows,
   };
 };

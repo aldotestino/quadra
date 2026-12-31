@@ -1,5 +1,12 @@
 import { Schema } from "effect";
-import { type Certificate, type Fee, feeLine, LOWERS_TAX, onlyFees } from "./Certificate.ts";
+import {
+  type Certificate,
+  type Fee,
+  feeLine,
+  LOWERS_TAX,
+  onlyFees,
+  saysExempt,
+} from "./Certificate.ts";
 import { bracketsOf, incomeOf, placeOf, taxOn } from "./ForecastItaly.ts";
 import { euro, euroRounded } from "./Format.ts";
 import { monthsIn, type Payslip, round, sum } from "./Payslip.ts";
@@ -70,6 +77,8 @@ export interface Declared {
 interface Source {
   readonly employer: string;
   readonly from: "cu" | "payslips";
+  /** Whether its certificate is on the form of the year before, which can't say every bonus. */
+  readonly early: boolean;
   readonly income: number;
   readonly fixedTerm: boolean;
   readonly relief: number;
@@ -175,6 +184,7 @@ const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Sourc
   return {
     employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? one.employer.name ?? "",
     from: "cu",
+    early: one.early,
     income: one.income,
     fixedTerm: (one.fixedTerm ?? 0) > 0,
     relief: one.relief ?? 0,
@@ -189,8 +199,9 @@ const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Sourc
       ahead: one.municipalAhead ?? 0,
     },
     integrative: one.integrative ?? 0,
-    // An unknown form can have the sum in a box that the app doesn't look at.
-    exempt: one.known ? (one.exempt ?? 0) : null,
+    // An unknown form can have the sum in a box that the app doesn't look at, and the form of
+    // the year before can have no box for it.
+    exempt: saysExempt(one) ? (one.exempt ?? 0) : null,
   };
 };
 
@@ -209,6 +220,7 @@ const fromPayslips = (own: ReadonlyArray<Payslip>, before: number): Source => {
   return {
     employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? "",
     from: "payslips",
+    early: false,
     income: printed === null ? added : counts ? round(printed - before) : printed,
     fixedTerm: false,
     relief: 0,
@@ -495,6 +507,8 @@ export const taxReturn = (
 
   const bare = sources.filter(({ from }) => from === "payslips");
   const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
+  /** The certificates whose form can't say whether the sum of the law 207/2024 was paid. */
+  const unsaid = sources.filter((one) => one.early && one.exempt === null);
   const notes = [
     "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
     `Conta solo il lavoro dipendente${fees.length === 0 ? "" : " e i compensi occasionali delle CU"}. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.`,
@@ -507,6 +521,11 @@ export const taxReturn = (
       ? []
       : [
           `${bare.length === 1 ? "Manca la CU" : "Mancano le CU"} di ${named}: i conti partono dalle buste paga, senza le addizionali e dando per giusti i bonus fiscali.`,
+        ]),
+    ...(unsaid.length === 0
+      ? []
+      : [
+          `La CU di ${listed(unsaid.map(({ employer }) => employer || "un datore di lavoro"))} è sul modello dell'anno prima, che non ha la casella della somma che non è reddito: qui quella somma è data per giusta. Con la CU definitiva, che è nel cassetto fiscale dell'Agenzia delle Entrate, si controlla anche quella.`,
         ]),
     ...(bare.length === 0 && then === null
       ? ["Le buste paga non dicono in quale Comune abiti, quindi mancano le addizionali."]
@@ -581,7 +600,7 @@ export const taxReturn = (
         isForFees
           ? step("27", "Detrazione per altri redditi", credit)
           : step("25", "Detrazione per lavoro dipendente", credit),
-        ...some("28–38", "Detrazioni per spese", expenses),
+        ...some("28–33, 37–38", "Detrazioni per spese", expenses),
         ...some("34", "Ulteriore detrazione", wedge),
         step("50", "Imposta netta", net),
         step("59", "Ritenute IRPEF", withheld),

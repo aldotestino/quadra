@@ -115,6 +115,19 @@ export const days = (value: number) => {
 /** `10%` */
 export const percent = (value: number) => `${number(value)}%`;
 
+/** An amount as people write one: `1.250`, `350,50`, or `350.50` from somewhere else. A point
+ * is between thousands only when three digits follow it. Undefined when it isn't an amount. */
+export const typedAmount = (text: string): number | undefined => {
+  const plain = text.replace(/[\s€]/g, "");
+  if (/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(plain)) {
+    return Number(plain.replace(/\./g, "").replace(",", "."));
+  }
+  return /^\d+\.\d{1,2}$/.test(plain) ? Number(plain) : undefined;
+};
+
+/** What is expected where something else was written. */
+export const AN_AMOUNT = "an amount in euros, as 1250, 1.250 or 350,50";
+
 /** A number with the article it takes after "da" or "a": `dal 5%`, `dall'8%`, `allo 0,5%`.
  * "Uno", "otto" and "undici" start with a vowel, and so do 80 and 11.000, but not 1.000. */
 const articled = (preposition: "da" | "a", text: string) => {

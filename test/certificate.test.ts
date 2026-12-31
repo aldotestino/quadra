@@ -11,6 +11,7 @@ import {
   certified,
   checked,
   parseCertificate,
+  saysExempt,
   verdict,
 } from "../src/domain/Certificate.ts";
 import { summary } from "../src/domain/Deel.ts";
@@ -65,6 +66,7 @@ describe("a Certificazione Unica", () => {
       path: "/tmp/cu.pdf",
       hash: `cu 2025 ${FIRST}`,
       known: true,
+      early: false,
       income: 13000.5,
       fixedTerm: null,
       unlike: null,
@@ -151,6 +153,49 @@ describe("a Certificazione Unica", () => {
     expect(Object.values(found)).not.toContain(185);
     expect(found.irpef).toBe(2100);
     expect(found.municipal).toBe(90.1);
+  });
+
+  test("knows the form of the year before, which a job that ended is certified on", () => {
+    // What another employer withheld is in box 545 of the form of 2026, and in 543 of 2025's.
+    // Box 725 is the sum of the law 207/2024 only on the first.
+    const boxes = {
+      year: 2025,
+      fiscal: { 1: "9.000,00", 21: "700,00" },
+      others: { 531: "1.000,00", 543: "84,00", 545: "60,00", 725: "432,00" },
+    };
+    const final = read1(certificate({ ...boxes, title: ["UNICA2026"] }));
+    expect(final).toMatchObject({ early: false, known: true, exempt: 432 });
+    expect(final.others).toMatchObject({ income: 1000, irpef: 60 });
+    expect(saysExempt(final)).toBe(true);
+    expect(asides(final).join(" ")).not.toContain("anno prima");
+
+    for (const title of [["UNICA2025"], ["UNICA", "2025"]]) {
+      const early = read1(certificate({ ...boxes, title }));
+      expect(early).toMatchObject({ year: 2025, early: true, known: true, exempt: null });
+      expect(early.others).toMatchObject({ income: 1000, irpef: 84 });
+      expect(saysExempt(early)).toBe(false);
+      expect(asides(early).join(" ")).toContain("È sul modello 2025, quello dell'anno prima");
+      // It is the same certificate as the one that replaces it.
+      expect(certificateKey(early)).toBe(certificateKey(final));
+    }
+
+    // Without a title, as in a copy whose first page is a drawing, it is the year's own form.
+    expect(read1(certificate(boxes))).toMatchObject({ early: false, exempt: 432 });
+    // A year that is neither isn't the form's.
+    expect(read1(certificate({ ...boxes, title: ["UNICA2023"] }))).toMatchObject({
+      early: false,
+      exempt: 432,
+    });
+  });
+
+  test("is read from the tax office's copy of a job too, whose first page is a drawing", () => {
+    // Without the words of the first page, the title of the page about the job says what it
+    // is, the year is alone above the employer, and the filing's number isn't the employer's.
+    const boxes = { year: 2024, fiscal: { 2: "5.450,00", 21: "1.253,50", 22: "70,85" } };
+    const drawn = certificate({ ...boxes, drawn: true });
+    expect(drawn.text).not.toContain("COMMI");
+    expect(read1(drawn)).toEqual(read1(certificate(boxes)));
+    expect(read1(drawn)).toMatchObject({ year: 2024, employer: { id: FIRST }, income: 5450 });
   });
 
   test("says which year it is of, wherever the text has it", () => {
@@ -407,6 +452,28 @@ describe("a certificate beside its payslips", () => {
       text: "Torna con le sue 2 buste paga del 2025.",
       good: true,
     });
+  });
+
+  test("doesn't hold the payslips against a form that has no box for one of the bonuses", () => {
+    // The same certificate on the form of the year before: box 725 isn't the sum of the law
+    // 207/2024 there, so it only has the other bonus. The payslips have both.
+    const document = whole();
+    const title = { page: 0, y: 815, tokens: [{ text: "UNICA2025", x0: 30, x1: 75 }] };
+    const early = read1({ ...document, rows: [title, ...document.rows] });
+    expect(early).toMatchObject({ early: true, integrative: 600, exempt: null });
+    expect(rows(early, months)["Bonus fiscali"]).toEqual([
+      600,
+      1250,
+      null,
+      "Il modello 2025 non ha una casella per la somma che non è reddito: le buste paga possono averla, questa CU no.",
+    ]);
+    expect(certified(early, months).agrees).toBe(true);
+    // When they have the same, it agrees as on any form.
+    const one = months.map((month) => ({
+      ...month,
+      items: month.items.filter(({ label }) => label !== "Somma L.207/24"),
+    }));
+    expect(rows(early, one)["Bonus fiscali"]).toEqual([600, 600, true, ""]);
   });
 
   test("takes the tax that the law 207/2024 lowers off the IRPEF, not among the bonuses", () => {

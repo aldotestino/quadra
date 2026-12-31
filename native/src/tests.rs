@@ -774,9 +774,15 @@ fn reads_a_certificate_word_by_word() {
     assert!(starts.windows(2).all(|pair| pair[0] < pair[1]) && (starts[0] - 50.).abs() < 2., "{starts:?}");
     assert!(tokens.iter().all(|token| token["x1"].as_f64() > token["x0"].as_f64()));
 
-    // The page about fees says it too: a copy of the tax office's can have nothing else.
-    std::fs::write(&path, sample("CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI")).unwrap();
-    assert_eq!(pdf::read(&path).unwrap()["rows"][0]["tokens"][0]["text"], "CERTIFICAZIONE");
+    // The pages about a job and about fees say it too: a copy of the tax office's can have
+    // nothing else.
+    for title in [
+        "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE",
+        "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI",
+    ] {
+        std::fs::write(&path, sample(title)).unwrap();
+        assert_eq!(pdf::read(&path).unwrap()["rows"][0]["tokens"][0]["text"], "CERTIFICAZIONE", "{title}");
+    }
 
     // Anything else keeps the words that are close in one token, as payslips need them.
     std::fs::write(&path, sample("COMMI 6-ter 21")).unwrap();

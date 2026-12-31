@@ -8,9 +8,11 @@ import type { Document } from "./Pdf.ts";
 // box. So it is read by those numbers, and by where things are on the page.
 
 /** What a certificate says of itself, whoever prints it: the law it is for, or the title of its
- * page about fees. The tax office's own copies can have the first as a drawing, not as text. */
+ * page about a job or about fees. The tax office's own copies can have the first as a drawing,
+ * not as text. */
 const SAYS = [
   "COMMI 6-ter e 6-quater",
+  "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE",
   "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI",
 ];
 
@@ -40,7 +42,7 @@ const FORMS: Readonly<
     others: { income: [531, 532, 533, 534, 535], irpef: 543, regional: 544, municipal: 546 },
     exempt: null,
     days: null,
-    relief: null,
+    relief: 463,
   },
   2026: {
     others: { income: [531, 532, 533, 534, 535, 536], irpef: 545, regional: 546, municipal: 548 },
@@ -111,6 +113,10 @@ export const Certificate = Schema.Struct({
   /** Whether the app knows the boxes of this year's form. Without it, only what every
    * year's form has in the same place is read. */
   known: Schema.Boolean,
+  /** Whether it is on the form of the year before its own. An employer certifies a job when
+   * it ends, and during the year that form is all there is: it has no box for what the year's
+   * own form added, and the employer gives the right one by March of the year after. */
+  early: Schema.Boolean,
   /** Income that IRPEF is paid on. */
   income: Schema.Number,
   /** How much of it comes from contracts with an end, and how much isn't an employee's, such
@@ -376,7 +382,24 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
   // A certificate of something else, such as a short rental.
   if (incomes.length === 0 && fees.length === 0) return undefined;
 
-  const form = FORMS[year + 1];
+  // The form's own year is in its title, as `UNICA2026` or as two words. One of a job that
+  // ended during the year can be on the form of the year before: its boxes are that form's.
+  const title = words.flatMap((word, i) => {
+    if (word.page !== first.page) return [];
+    const joined = /^UNICA(20\d\d)$/.exec(word.text)?.[1];
+    if (joined !== undefined) return [Number(joined)];
+    const next = words[i + 1];
+    return word.text === "UNICA" &&
+      next !== undefined &&
+      next.page === word.page &&
+      Math.abs(next.y - word.y) < 4 &&
+      next.x0 - word.x1 < 12 &&
+      /^20\d\d$/.test(next.text)
+      ? [Number(next.text)]
+      : [];
+  })[0];
+  const early = title === year;
+  const form = FORMS[early ? year : year + 1];
   const other = form && sum(form.others.income.flatMap((number) => box(number) ?? []));
   /** What these boxes have together, or null when they are all empty. */
   const together = (...found: ReadonlyArray<number | null>) => {
@@ -390,6 +413,7 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     path: document.path,
     hash: document.hash,
     known: form !== undefined,
+    early,
     income: sum(incomes),
     fixedTerm: box(2, fiscal),
     unlike: together(box(3, fiscal), box(4, fiscal)),
@@ -428,6 +452,11 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     fees,
   };
 };
+
+/** Whether its form has a box for the sum of the law 207/2024, so that an empty one means that
+ * nothing was paid. The form of 2025 doesn't, and a job that ended in 2025 can be on it. */
+export const saysExempt = ({ early, known, year }: Pick<Certificate, "early" | "known" | "year">) =>
+  known && FORMS[early ? year : year + 1]?.exempt != null;
 
 /** Whether it is only about fees, so no payslip has anything to do with it. */
 export const onlyFees = ({ fees, income }: Pick<Certificate, "fees" | "income">) =>
@@ -639,6 +668,11 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
     "Bonus fiscali",
     bonuses.length === 0 ? null : sum(bonuses),
     paid.length === 0 ? null : sum(paid),
+    undefined,
+    // The form of the year before can have no box for one of them, which the payslips have.
+    certificate.early && !saysExempt(certificate)
+      ? `Il modello ${certificate.year} non ha una casella per la somma che non è reddito: le buste paga possono averla, questa CU no.`
+      : undefined,
   );
 
   return { slips, rows, agrees: rows.every(({ agrees }) => agrees !== false) };
@@ -722,6 +756,11 @@ export const asides = (certificate: Certificate): ReadonlyArray<string> => {
       : [
           `L'app non conosce ancora il modello ${year + 1}: legge solo le caselle che non cambiano da un anno all'altro.`,
         ]),
+    ...(certificate.early
+      ? [
+          `È sul modello ${year}, quello dell'anno prima: è la copia che si riceve quando un lavoro finisce durante l'anno. Le caselle nuove del modello ${year + 1} non le ha: la CU definitiva è nel cassetto fiscale dell'Agenzia delle Entrate.`,
+        ]
+      : []),
   ];
 };
 

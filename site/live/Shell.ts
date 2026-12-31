@@ -12,6 +12,7 @@ import {
 } from "../../src/domain/Analysis.ts";
 import { COUNTRIES } from "../../src/domain/Countries.ts";
 import { csv, lineRows, payslipRows } from "../../src/domain/Export.ts";
+import { AN_AMOUNT, typedAmount } from "../../src/domain/Format.ts";
 import { Overview, overview } from "../../src/domain/News.ts";
 import { Payslip } from "../../src/domain/Payslip.ts";
 import { TaxReturn, taxReturn } from "../../src/domain/TaxReturn.ts";
@@ -165,11 +166,18 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
     flags: { deductible: true, credits: true },
     run: (asked) =>
       withYear(asked.words[0], (wanted) => {
-        const amount = (name: string) => {
-          const typed = asked.flags.get(name);
-          return typed === undefined ? undefined : Number(typed);
-        };
-        const declared = { deductible: amount("deductible"), credits: amount("credits") };
+        const typed = (["deductible", "credits"] as const).flatMap((name) => {
+          const text = asked.flags.get(name);
+          return text === undefined ? [] : [{ name, text, value: typedAmount(text) }];
+        });
+        const wrong = typed.find(({ value }) => value === undefined);
+        if (wrong !== undefined) {
+          return refused(
+            `Invalid value for flag --${wrong.name}: "${wrong.text}". Expected: ${AN_AMOUNT}`,
+          );
+        }
+        const of = (wanted: string) => typed.find(({ name }) => name === wanted)?.value;
+        const declared = { deductible: of("deductible"), credits: of("credits") };
         const years = [...new Set(payslips.map(({ year }) => year))].toSorted((a, b) => b - a);
         const tried = (wanted === undefined ? years : [wanted]).flatMap(
           (year) => taxReturn(payslips, [], year, declared) ?? [],

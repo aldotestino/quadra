@@ -14,7 +14,7 @@ import {
 } from "../domain/Forecast.ts";
 import { certificateTitle, whereabouts } from "../domain/Certificate.ts";
 import { csvFile, lineRows } from "../domain/Export.ts";
-import { euro, monthName, monthTitle, number, withHidden } from "../domain/Format.ts";
+import { euro, monthName, monthTitle, number, typedAmount, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { find } from "../domain/Lines.ts";
 import {
@@ -142,14 +142,10 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
   return plain.trim() !== "" && value >= 0 && value <= most ? value : undefined;
 };
 
-/** An amount as people write one: `1.250`, `350,50`, or `350.50` from somewhere else. A point
- * is between thousands only when three digits follow it. */
+/** An amount as people write one, as the command reads it too. */
 const amountOf = (text: string | null) => {
-  const plain = (text ?? "").replace(/[\s€]/g, "");
-  if (/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(plain)) {
-    return typed(plain.replaceAll(".", ""), MOST_SALARY, true);
-  }
-  return /^\d+\.\d{1,2}$/.test(plain) ? typed(plain, MOST_SALARY, true) : undefined;
+  const value = text === null ? undefined : typedAmount(text);
+  return value !== undefined && value <= MOST_SALARY ? value : undefined;
 };
 
 /** What was typed for a year's 730. */

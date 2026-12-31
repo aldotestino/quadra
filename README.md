@@ -511,6 +511,11 @@ Every year the form changes a few numbers. `FORMS` in `src/domain/Certificate.ts
 boxes that moved, by the form's year: a form that isn't there is read for what never moves,
 and says so.
 
+A job that ends during the year is certified then, on the form of the year before, which is
+all there is: the employer gives the year's own by March of the year after. The app knows such
+a copy by the year in the form's title, reads it with that form's boxes, and says that it is
+one. The other copy replaces it, as two versions of one certificate.
+
 ## 730 di prova
 
 The page of a year has what its "modello 730" should come to, to check the real one before
@@ -527,11 +532,14 @@ right.
 What no employer knows has two fields, and two flags in the command: the deductible expenses
 (line 13), and the credits for expenses and rent (lines 28 to 33, 37 and 38 together). Copied
 from the real 730-3, they leave only what the rest of it should come to. They aren't kept when
-the app closes.
+the app closes. An amount is written the same in the fields and in the flags: `1250`, `1.250`
+or `350,50`.
 
 - With one employer and no expenses it comes to about zero, because the employer settled the
   year already. With two that didn't know of each other, it says what is missing.
 - A certificate that another one counts already isn't added again.
+- A certificate on the form of the year before can't say every bonus: the form of 2025 has no
+  box for the sum of the law 207/2024. That sum is then taken as right, and a note says so.
 - Payslips that don't name their employer are taken as a certificate's own. When it isn't clear
   whether something is counted once, a note says so.
 - The days that two jobs share count once: each CU says when its job began and ended. Where that

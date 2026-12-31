@@ -8,7 +8,8 @@ import { declarationOf, declaredReturn } from "./State.ts";
 import type { Color, Theme } from "./Theme.ts";
 import { card, cell, type H, heading, small, toneOf } from "./Widgets.ts";
 
-const LINE = 56;
+// Wide enough for the longest, `28–33, 37–38`.
+const LINE = 104;
 const AMOUNT = 130;
 
 const table = (h: H, theme: Theme, { results, steps, total }: TaxReturn) => {

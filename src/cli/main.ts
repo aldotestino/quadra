@@ -7,6 +7,7 @@ import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { DeelStatus, INSTALL, LOGIN, NODE, TOKEN } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
+import { AN_AMOUNT, typedAmount } from "../domain/Format.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Payslip } from "../domain/Payslip.ts";
 import { TaxReturn } from "../domain/TaxReturn.ts";
@@ -165,6 +166,17 @@ const certificates = Command.make(
   ),
 );
 
+/** An amount as the window takes it, so that `1.250` is the same in both. */
+const amount = (name: string, says: string) =>
+  Flag.String(name).pipe(
+    Flag.filterMap(
+      (text) => Option.fromUndefinedOr(typedAmount(text)),
+      () => AN_AMOUNT,
+    ),
+    Flag.withDescription(says),
+    Flag.optional,
+  );
+
 const estimate = Command.make(
   "730",
   {
@@ -174,15 +186,13 @@ const estimate = Command.make(
       ),
       Argument.optional,
     ),
-    deductible: Flag.Finite("deductible").pipe(
-      Flag.withDescription("Your deductible expenses in euros, line 13 of the real 730-3"),
-      Flag.optional,
+    deductible: amount(
+      "deductible",
+      "Your deductible expenses in euros, line 13 of the real 730-3",
     ),
-    credits: Flag.Finite("credits").pipe(
-      Flag.withDescription(
-        "Your tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 of the real 730-3 together",
-      ),
-      Flag.optional,
+    credits: amount(
+      "credits",
+      "Your tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 of the real 730-3 together",
     ),
     json,
   },
