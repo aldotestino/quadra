@@ -514,7 +514,8 @@ and says so.
 A job that ends during the year is certified then, on the form of the year before, which is
 all there is: the employer gives the year's own by March of the year after. The app knows such
 a copy by the year in the form's title, reads it with that form's boxes, and says that it is
-one. The other copy replaces it, as two versions of one certificate.
+one. The one on the year's own form takes its place, in the folder or when both are added, and
+never the other way round.
 
 ## 730 di prova
 
@@ -539,7 +540,8 @@ or `350,50`.
   year already. With two that didn't know of each other, it says what is missing.
 - A certificate that another one counts already isn't added again.
 - A certificate on the form of the year before can't say every bonus: the form of 2025 has no
-  box for the sum of the law 207/2024. That sum is then taken as right, and a note says so.
+  box for the sum of the law 207/2024. What that employer paid of it isn't counted, and a note
+  says so: when no sum is due, what the other employers paid still goes back.
 - Payslips that don't name their employer are taken as a certificate's own. When it isn't clear
   whether something is counted once, a note says so.
 - The days that two jobs share count once: each CU says when its job began and ended. Where that

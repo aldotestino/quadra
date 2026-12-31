@@ -425,6 +425,33 @@ describe("a year's 730", () => {
     expect(early.total).toBe(0);
     expect(early.notes.join(" ")).toContain("è sul modello dell'anno prima");
     expect(final.notes.join(" ")).not.toContain("modello dell'anno prima");
+
+    // With a second job the income is over 20.000 €, so no sum is due: what the second employer
+    // says it paid goes back, whatever the first one paid.
+    const first = certificate({
+      year: 2025,
+      employer: FIRST,
+      days: 151,
+      start: "01/01/2025",
+      end: "31/05/2025",
+      fiscal: { 1: "10.000,00", 21: "900,00" },
+      title: ["UNICA2025"],
+    });
+    const second = certificate({
+      year: 2025,
+      employer: SECOND,
+      name: "ALTRA S.R.L.",
+      days: 214,
+      start: "01/06/2025",
+      fiscal: { 1: "15.000,00", 21: "2.000,00" },
+      others: { 725: "720,00" },
+      title: ["UNICA2026"],
+    });
+    const both = estimate([first, second]);
+    expect(lines(both)).toMatchObject({ 11: 25000, 65: 0, 67: 720 });
+    expect(both.notes.join(" ")).toContain(
+      "quella pagata da questo datore di lavoro qui non è contata",
+    );
   });
 
   test("uses the days of the certificate for the credits", () => {

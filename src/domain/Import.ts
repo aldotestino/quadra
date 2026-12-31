@@ -65,16 +65,34 @@ export const plan = (
     const slip = parse(document);
     const certificate = slip === undefined ? parseCertificate(document) : undefined;
     if (certificate !== undefined) {
-      // One for each year and employer: another PDF of it is a newer version.
+      // One for each year and employer: another PDF of it is a newer version. One on the form of
+      // the year before says less, so it never takes the place of one on the year's own.
       const known = certificates.find((other) => sameCertificate(other, certificate));
       const twin = certified.find((other) => sameCertificate(other, certificate));
       const key = certificateKey(certificate);
+      const better = (than: Certificate | undefined) =>
+        than !== undefined && than.early && !certificate.early;
+      const same = (stays: Certificate, left: Certificate) => ({
+        ok: false,
+        text: `${left.file}: stessa certificazione di ${stays.file}, quindi è stato ignorato.`,
+      });
+      /** Where the other one of these files is, among what is to copy. */
+      const planned = [copies, replacements].flatMap((list) => {
+        const index = list.findIndex(({ from }) => from === twin?.path);
+        const copy = list[index];
+        return copy === undefined ? [] : [{ list, index, copy }];
+      })[0];
       if (known?.hash === certificate.hash) {
         notes.push({ ok: true, text: `La ${certificateTitle(certificate)} è già presente.` });
-      } else if (twin !== undefined) {
+      } else if (twin !== undefined && better(twin) && planned !== undefined) {
+        planned.list[planned.index] = { ...planned.copy, from: certificate.path };
+        notes.push(same(certificate, twin));
+      } else if (twin !== undefined && !better(twin)) {
+        notes.push(same(twin, certificate));
+      } else if (known !== undefined && certificate.early && !known.early) {
         notes.push({
           ok: false,
-          text: `${certificate.file}: stessa certificazione di ${twin.file}, quindi è stato ignorato.`,
+          text: `${certificate.file}: è sul modello dell'anno prima, e ${known.file} è la stessa certificazione sul suo: quindi è stato ignorato.`,
         });
       } else if (known !== undefined) {
         replacements.push({ key, from: certificate.path, name: known.file });

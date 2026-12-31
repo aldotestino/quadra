@@ -748,6 +748,55 @@ describe("certificates in the folder", () => {
     ]);
   });
 
+  test("keep the one on the year's own form, whichever comes first", () => {
+    // The copy given when the job ended, on the form of the year before, and the other one.
+    const titled = (title: string, file: string) => {
+      const document = whole();
+      const row = { page: 0, y: 815, tokens: [{ text: title, x0: 30, x1: 75 }] };
+      return { ...document, rows: [row, ...document.rows], file, path: `/tmp/${file}`, hash: file };
+    };
+    const early = titled("UNICA2025", "a.pdf");
+    const final = titled("UNICA2026", "z.pdf");
+    for (const documents of [
+      [early, final],
+      [final, early],
+    ]) {
+      const found = read(documents, []);
+      expect(found.certificates.map(({ early, file }) => [file, early])).toEqual([
+        ["z.pdf", false],
+      ]);
+      expect(found.ignored).toEqual(["a.pdf"]);
+      expect(found.problems).toEqual([
+        "a.pdf: stessa certificazione di z.pdf, quindi è stato ignorato.",
+      ]);
+      // Added together, the same one is copied.
+      const added = plan([], { documents, unreadable: [] });
+      expect(added.copies).toEqual([
+        { key: `cu-2026-${FIRST}`, from: "/tmp/z.pdf", name: `cu-2026-${FIRST}.pdf` },
+      ]);
+      expect(added.notes).toEqual([
+        { ok: false, text: "a.pdf: stessa certificazione di z.pdf, quindi è stato ignorato." },
+      ]);
+    }
+    // The year's own replaces the other in the folder, and not the other way round.
+    const files = (document: typeof early) => ({ documents: [document], unreadable: [] });
+    expect(plan([], files(final), [], read([early], []).certificates)).toMatchObject({
+      copies: [],
+      replacements: [{ key: `cu-2026-${FIRST}`, from: "/tmp/z.pdf", name: "a.pdf" }],
+      notes: [],
+    });
+    expect(plan([], files(early), [], read([final], []).certificates)).toEqual({
+      copies: [],
+      replacements: [],
+      notes: [
+        {
+          ok: false,
+          text: "a.pdf: è sul modello dell'anno prima, e z.pdf è la stessa certificazione sul suo: quindi è stato ignorato.",
+        },
+      ],
+    });
+  });
+
   test("are copied by the form's year and the employer, and asked about before replacing", () => {
     const files = (...documents: ReadonlyArray<ReturnType<typeof certificate>>) => ({
       documents,

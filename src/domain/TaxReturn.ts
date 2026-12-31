@@ -426,9 +426,15 @@ export const taxReturn = (
 
   const bonus = (due: number, paid: number | null) =>
     paid === null ? null : { due: whole(due), paid, change: whole(due) - paid };
+  /** The certificates whose form can't say whether the sum of the law 207/2024 was paid. */
+  const unsaid = sources.filter((one) => one.early && one.exempt === null);
+  const dueExempt = exemptSum(pay, reference, part);
+  const paidExempt = known((one) => (unsaid.includes(one) ? 0 : one.exempt));
+  // What such a certificate's employer paid isn't known. When no sum is due, what the others
+  // paid goes back all the same: otherwise the sum is left as the employers had it.
   const exempt = bonus(
-    exemptSum(pay, reference, part),
-    known((one) => one.exempt),
+    dueExempt,
+    unsaid.length === 0 || (whole(dueExempt) === 0 && (paidExempt ?? 0) > 0) ? paidExempt : null,
   );
   const integrative = bonus(
     integrativeOf({
@@ -507,8 +513,6 @@ export const taxReturn = (
 
   const bare = sources.filter(({ from }) => from === "payslips");
   const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
-  /** The certificates whose form can't say whether the sum of the law 207/2024 was paid. */
-  const unsaid = sources.filter((one) => one.early && one.exempt === null);
   const notes = [
     "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
     `Conta solo il lavoro dipendente${fees.length === 0 ? "" : " e i compensi occasionali delle CU"}. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.`,
@@ -525,7 +529,7 @@ export const taxReturn = (
     ...(unsaid.length === 0
       ? []
       : [
-          `La CU di ${listed(unsaid.map(({ employer }) => employer || "un datore di lavoro"))} è sul modello dell'anno prima, che non ha la casella della somma che non è reddito: qui quella somma è data per giusta. Con la CU definitiva, che è nel cassetto fiscale dell'Agenzia delle Entrate, si controlla anche quella.`,
+          `${unsaid.length === 1 ? "La CU" : "Le CU"} di ${listed(unsaid.map(({ employer }) => employer || "un datore di lavoro"))} ${unsaid.length === 1 ? "è" : "sono"} sul modello dell'anno prima, che non ha la casella della somma che non è reddito: quella pagata da ${unsaid.length === 1 ? "questo datore" : "questi datori"} di lavoro qui non è contata. Con la CU definitiva, che è nel cassetto fiscale dell'Agenzia delle Entrate, si controlla anche quella.`,
         ]),
     ...(bare.length === 0 && then === null
       ? ["Le buste paga non dicono in quale Comune abiti, quindi mancano le addizionali."]
