@@ -243,10 +243,15 @@ export const read = (
       if (known === undefined) {
         certificates.push(certificate);
       } else {
-        ignored.push(document.file);
+        // The first one stays, unless it is on the form of the year before and this one is on
+        // the year's own, which says more.
+        const stays = known.early && !certificate.early ? certificate : known;
+        const left = stays === known ? certificate : known;
+        certificates[certificates.indexOf(known)] = stays;
+        ignored.push(left.file);
         checks.push({
-          text: `${document.file}: stessa certificazione di ${known.file}, quindi è stato ignorato.`,
-          left: { file: document.file, why: `sono la stessa certificazione di ${known.file}` },
+          text: `${left.file}: stessa certificazione di ${stays.file}, quindi è stato ignorato.`,
+          left: { file: left.file, why: `sono la stessa certificazione di ${stays.file}` },
           key: null,
         });
       }

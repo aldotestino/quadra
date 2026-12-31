@@ -1,7 +1,9 @@
+import towns2025 from "./towns-2025.json" with { type: "json" };
 import towns from "./towns.json" with { type: "json" };
 
-// The surtaxes on income of the place where someone lives, for 2026. Source: the
-// Finance Department, finanze.gov.it. `scripts/towns.ts` downloads the towns'.
+// The surtaxes on income of the place where someone lives, for 2026, and what was different
+// in 2025. Source: the Finance Department, finanze.gov.it. `scripts/towns.ts` downloads the
+// towns'.
 
 /** Rates in percent, each up to an income. The last has no top. */
 type Rates = ReadonlyArray<readonly [top: number, rate: number]>;
@@ -102,6 +104,16 @@ const REGIONS: ReadonlyArray<Region> = [
   { name: "Veneto", provinces: "BL PD RO TV VE VI VR", rates: flat(1.23) },
 ];
 
+/** What was different in 2025: everything else is in the lists of 2026. */
+const REGIONS_2025: Readonly<Record<string, Partial<Region>>> = {
+  "Emilia-Romagna": { rates: four(1.33, 1.93, 2.93, 3.33) },
+  Lazio: {
+    rule: (income, tax) => (income <= 28_000 ? income * 0.0173 : income <= 35_000 ? tax - 60 : tax),
+  },
+  Piemonte: { rates: four(1.62, 2.13, 2.75, 3.33) },
+  Puglia: { rates: four(1.33, 1.43, 1.63, 1.85) },
+};
+
 export interface Place {
   /** `CORATO;BA`: some towns share their name, never in the same province. */
   readonly id: string;
@@ -139,10 +151,11 @@ const titled = (name: string) =>
     .toLowerCase()
     .replace(/(^|[\s'/(-])([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
 
-const placeOf = (line: string): Place | undefined => {
+const placeOf = (line: string, year?: number): Place | undefined => {
   const [name = "", province = "", exempt = "0", brackets = "0"] = line.split(";");
-  const region = REGIONS.find((known) => known.provinces.split(" ").includes(province));
-  if (region === undefined) return undefined;
+  const latest = REGIONS.find((known) => known.provinces.split(" ").includes(province));
+  if (latest === undefined) return undefined;
+  const region: Region = year === 2025 ? { ...latest, ...REGIONS_2025[latest.name] } : latest;
   const rates = brackets.split(",").map((bracket) => {
     const [top = "", rate] = bracket.split(":");
     return rate === undefined
@@ -187,9 +200,16 @@ export const searchPlaces = (text: string, most = 6): ReadonlyArray<Place> => {
     .flatMap(({ line }) => placeOf(line) ?? []);
 };
 
-/** The town with exactly this name, in this region when several share it. */
-export const placeNamed = (town: string, region: string): Place | undefined => {
+const townOf = (line: string) => line.split(";", 2).join(";");
+
+/** The town with exactly this name, in this region when several share it. The surtaxes are the
+ * latest ones, or 2025's when they are asked for. */
+export const placeNamed = (town: string, region: string, year?: number): Place | undefined => {
   const wanted = plain(town);
-  const found = named().flatMap(([name, line]) => (name === wanted ? (placeOf(line) ?? []) : []));
+  const then = (line: string) =>
+    (year === 2025 ? towns2025.find((old) => townOf(old) === townOf(line)) : undefined) ?? line;
+  const found = named().flatMap(([name, line]) =>
+    name === wanted ? (placeOf(then(line), year) ?? []) : [],
+  );
   return found.find((place) => plain(place.region) === plain(region)) ?? found[0];
 };

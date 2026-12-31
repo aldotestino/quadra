@@ -7,8 +7,14 @@ import type { Document } from "./Pdf.ts";
 // a year. It is one form for everybody, drawn by whoever prints it, with a number in each
 // box. So it is read by those numbers, and by where things are on the page.
 
-/** What every certificate says of itself, whoever prints it: the law it is for. */
-const LAW = "COMMI 6-ter e 6-quater";
+/** What a certificate says of itself, whoever prints it: the law it is for, or the title of its
+ * page about a job or about fees. The tax office's own copies can have the first as a drawing,
+ * not as text. */
+const SAYS = [
+  "COMMI 6-ter e 6-quater",
+  "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE",
+  "CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI",
+];
 
 /** The boxes whose numbers change with the year of the form, which is the year after the
  * income's. A form that isn't here is one whose boxes the app doesn't know yet. */
@@ -25,20 +31,74 @@ const FORMS: Readonly<
       };
       /** The sum that isn't income, of the law 207/2024. Older forms don't have it. */
       readonly exempt: number | null;
+      /** The days of work again, in a box whose number is its own. */
+      readonly days: number | null;
+      /** Income left out for who moved to Italy, which still counts for the bonuses. */
+      readonly relief: number | null;
     }
   >
 > = {
   2025: {
     others: { income: [531, 532, 533, 534, 535], irpef: 543, regional: 544, municipal: 546 },
     exempt: null,
+    days: null,
+    relief: 463,
   },
   2026: {
     others: { income: [531, 532, 533, 534, 535, 536], irpef: 545, regional: 546, municipal: 548 },
     exempt: 725,
+    days: 721,
+    relief: 463,
   },
 };
 
+/** What the fees of a certificate are for, by their "causale", and where they go in the 730's
+ * "quadro D". Null is for the ones that only the "modello Redditi" has. From the instructions of
+ * the CU and the 730 of 2026. */
+const FEES: Readonly<Record<string, { readonly name: string; readonly line: string | null }>> = {
+  A: { name: "lavoro autonomo abituale", line: null },
+  B: { name: "diritti d'autore e brevetti", line: "D3" },
+  C: { name: "associazione in partecipazione", line: "D3" },
+  D: { name: "utili di soci promotori e fondatori", line: "D3" },
+  E: { name: "levata di protesti", line: "D3" },
+  L: { name: "diritti d'autore e brevetti ricevuti gratis", line: "D4" },
+  L1: { name: "diritti d'autore e brevetti comprati", line: "D4" },
+  M: { name: "lavoro autonomo occasionale", line: "D5" },
+  M1: { name: "obblighi di fare, non fare o permettere", line: "D5" },
+  M2: { name: "lavoro autonomo occasionale", line: "D5" },
+  N: { name: "compensi di cori, bande e filodrammatiche", line: "D4" },
+  O: { name: "lavoro autonomo occasionale", line: "D5" },
+  O1: { name: "obblighi di fare, non fare o permettere", line: "D5" },
+  Q: { name: "provvigioni di un agente", line: null },
+  R: { name: "provvigioni di un agente", line: null },
+  S: { name: "provvigioni di un commissionario", line: null },
+  T: { name: "provvigioni di un mediatore", line: null },
+  U: { name: "provvigioni di un procacciatore d'affari", line: null },
+  V: { name: "vendite a domicilio", line: null },
+  V1: { name: "attività commerciali occasionali", line: "D5" },
+  V2: { name: "vendite a domicilio occasionali", line: null },
+};
+/** Box 7 has what tax isn't withheld on. With this code it is income all the same. */
+const STILL_INCOME = 21;
+
 const Amount = Schema.NullOr(Schema.Number);
+
+/** What was paid for something that isn't a job, on a page of its own. */
+export const Fee = Schema.Struct({
+  /** The code of what it is for, such as `M1`. Null when it can't be read. */
+  reason: Schema.NullOr(Schema.String),
+  /** Before tax, and how much of it isn't income. */
+  gross: Schema.Number,
+  exempt: Schema.Number,
+  /** What tax is withheld on, and the tax: ahead of the return's, or for good. */
+  base: Amount,
+  withheld: Amount,
+  final: Amount,
+});
+export type Fee = typeof Fee.Type;
+
+/** The line of the 730's "quadro D" that a fee goes in, or null when it goes in none. */
+export const feeLine = ({ reason }: Fee) => (reason === null ? null : (FEES[reason]?.line ?? null));
 
 /** A year with an employer, as the employer certifies it. It has nothing about the person:
  * the app has no use for a tax code or a date of birth. An amount is null when its box is
@@ -53,11 +113,32 @@ export const Certificate = Schema.Struct({
   /** Whether the app knows the boxes of this year's form. Without it, only what every
    * year's form has in the same place is read. */
   known: Schema.Boolean,
+  /** Whether it is on the form of the year before its own. An employer certifies a job when
+   * it ends, and during the year that form is all there is: it has no box for what the year's
+   * own form added, and the employer gives the right one by March of the year after. */
+  early: Schema.Boolean,
   /** Income that IRPEF is paid on. */
   income: Schema.Number,
+  /** How much of it comes from contracts with an end, and how much isn't an employee's, such
+   * as a pension: their tax credits are others. */
+  fixedTerm: Amount,
+  unlike: Amount,
+  /** The days that the employee's tax credit is for. */
+  days: Amount,
+  /** The first and the last day of the job, as `YYYY-MM-DD`. The last is null when it goes on,
+   * or can't be read. */
+  start: Schema.NullOr(Schema.String),
+  end: Schema.NullOr(Schema.String),
+  /** Income left out for who moved to Italy, which still counts for the bonuses. */
+  relief: Amount,
   irpef: Amount,
+  /** The credits that the employer gave for the family, and for expenses and rent. */
+  family: Amount,
+  expenses: Amount,
   regional: Amount,
-  /** The town's surtax on the year, and what was paid ahead for the year after. */
+  /** The town's surtax on the year: what was paid ahead for it, what is left, and what is paid
+   * ahead for the year after. */
+  municipalPaid: Amount,
   municipal: Amount,
   municipalAhead: Amount,
   /** The "trattamento integrativo" and the sum of the law 207/2024, as paid. */
@@ -79,6 +160,8 @@ export const Certificate = Schema.Struct({
   tfrKept: Amount,
   tfrMoved: Amount,
   tfrGrowthTax: Amount,
+  /** What isn't an employee's pay. A certificate that has only this has no income above. */
+  fees: Schema.Array(Fee),
 });
 export type Certificate = typeof Certificate.Type;
 
@@ -92,7 +175,10 @@ interface Word {
 
 const flat = (text: string) => text.split(/\s+/).join(" ");
 
-export const isCertificate = (document: Document) => flat(document.text).includes(LAW);
+export const isCertificate = (document: Document) => {
+  const text = flat(document.text);
+  return SAYS.some((said) => text.includes(said));
+};
 
 /** `1.234,56`, `12345,67`. */
 const AMOUNT = /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/;
@@ -135,6 +221,77 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
       ? []
       : [{ box: box.text, page: word.page, value: amountOf(word.text) }];
   });
+  /** A number of days, which isn't an amount: between its box's number and the next one's. */
+  const daysIn = (number: number, next: number, pages?: ReadonlyArray<number>) => {
+    for (const label of labels) {
+      if (label.text !== String(number)) continue;
+      if (pages !== undefined && !pages.includes(label.page)) continue;
+      const end = labels
+        .filter(
+          (other) =>
+            other.text === String(next) &&
+            other.page === label.page &&
+            Math.abs(other.y - label.y) < 4 &&
+            other.x0 > label.x0,
+        )
+        .toSorted((a, b) => b.x0 - a.x0)[0];
+      const found = labels.find(
+        (word) =>
+          word !== label &&
+          word !== end &&
+          word.page === label.page &&
+          word.x0 > label.x0 &&
+          (end === undefined ? word.x0 - label.x0 < 60 : word.x0 < end.x0) &&
+          label.y - word.y <= ABOVE &&
+          word.y - label.y <= BELOW &&
+          Number(word.text) >= 1 &&
+          Number(word.text) <= 366,
+      );
+      if (found !== undefined) return Number(found.text);
+    }
+    return null;
+  };
+  /** A date: the first three numbers after its box's one, when they are a day, a month and a
+   * year. The next box's number can't end it, as a day or a month can be the same number. */
+  const dateIn = (number: number, pages: ReadonlyArray<number>) => {
+    for (const label of labels) {
+      if (label.text !== String(number) || !pages.includes(label.page)) continue;
+      const [day = "", month = "", year = ""] = words
+        .filter(
+          (word) =>
+            word !== label &&
+            word.page === label.page &&
+            word.x0 > label.x0 &&
+            word.x0 - label.x0 < 110 &&
+            label.y - word.y <= ABOVE &&
+            word.y - label.y <= BELOW &&
+            /^\d+$/.test(word.text),
+        )
+        .toSorted((a, b) => a.x0 - b.x0)
+        .map(({ text }) => text);
+      const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+      if (/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date)) return date;
+    }
+    return null;
+  };
+  /** A code, which is just under its box's number. */
+  const beneath = (number: number, page: number, code: RegExp) => {
+    for (const label of labels) {
+      if (label.page !== page || label.text !== String(number)) continue;
+      const found = words.find(
+        (word) =>
+          word !== label &&
+          word.page === page &&
+          code.test(word.text) &&
+          word.x0 >= label.x0 - 2 &&
+          word.x0 - label.x0 < 30 &&
+          label.y - word.y <= ABOVE &&
+          word.y - label.y <= BELOW,
+      );
+      if (found !== undefined) return found.text;
+    }
+    return null;
+  };
   /** The pages that have all of these words, which are a part's title. */
   const pagesWith = (...titles: ReadonlyArray<string>) =>
     document.pages.flatMap((_, page) =>
@@ -162,11 +319,29 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
           word.x0 >= said.x1 - 2,
       )
       .toSorted((a, b) => a.x0 - b.x0)[0];
-  const year = Number(beside?.text ?? /PERIODO D.IMPOSTA (20\d\d)/.exec(flat(document.text))?.[1]);
+  // The employer's tax number is the first of the form, with its name beside it.
+  // The tax office's copies have a number as long above it, which is the one of the filing.
+  const codes = words.filter(
+    (word) =>
+      /^\d{11}$/.test(word.text) &&
+      !words.some(
+        ({ page, text, y }) =>
+          page === word.page && Math.abs(y - word.y) < 4 && text === "dichiarazione:",
+      ),
+  );
+  const first = codes[0];
+  if (first === undefined) return undefined;
+  // Where the form is a drawing, its year is alone above the employer.
+  const alone = words.find(
+    (word) => word.page === first.page && word.y > first.y && /^20\d\d$/.test(word.text),
+  );
+  const year = Number(
+    beside?.text ??
+      /PERIODO D.IMPOSTA (20\d\d)/.exec(flat(document.text))?.[1] ??
+      (said === undefined ? alone?.text : undefined),
+  );
   if (!Number.isInteger(year)) return undefined;
 
-  // The employer's tax number is the first of the form, with its name beside it.
-  const codes = words.filter(({ text }) => /^\d{11}$/.test(text));
   const named = codes.flatMap((code) => {
     const name = words
       .filter(
@@ -181,19 +356,56 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
       .join(" ");
     return name === "" ? [] : [{ id: code.text, name }];
   });
-  const first = codes[0];
-  if (first === undefined) return undefined;
   const employer = named.find(({ id }) => id === first.text) ?? { id: first.text, name: null };
 
   const fiscal = pagesWith("FISCALI", "RITENUTE");
-  const inps = pagesWith("PREVIDENZIALI");
+  const paid = pagesWith("AUTONOMO,", "PROVVIGIONI");
+  // The page of a fee has contributions too, in boxes of its own.
+  const inps = pagesWith("PREVIDENZIALI").filter((page) => !paid.includes(page));
   const incomes = [1, 2, 3, 4].flatMap((number) => box(number, fiscal) ?? []);
-  // A certificate of something else, such as a self-employed person's fees.
-  if (incomes.length === 0) return undefined;
+  const fees = paid.flatMap((page): ReadonlyArray<Fee> => {
+    const gross = box(4, [page]);
+    if (gross === null) return [];
+    const code = beneath(6, page, /^\d{1,2}$/);
+    const unheld = code === String(STILL_INCOME) ? 0 : (box(7, [page]) ?? 0);
+    return [
+      {
+        reason: beneath(1, page, /^[A-Z][0-9O]?$/),
+        gross,
+        exempt: sum([box(5, [page]) ?? 0, code === null ? 0 : unheld]),
+        base: box(8, [page]),
+        withheld: box(9, [page]),
+        final: box(10, [page]),
+      },
+    ];
+  });
+  // A certificate of something else, such as a short rental.
+  if (incomes.length === 0 && fees.length === 0) return undefined;
 
-  const form = FORMS[year + 1];
+  // The form's own year is in its title, as `UNICA2026` or as two words. One of a job that
+  // ended during the year can be on the form of the year before: its boxes are that form's.
+  const title = words.flatMap((word, i) => {
+    if (word.page !== first.page) return [];
+    const joined = /^UNICA(20\d\d)$/.exec(word.text)?.[1];
+    if (joined !== undefined) return [Number(joined)];
+    const next = words[i + 1];
+    return word.text === "UNICA" &&
+      next !== undefined &&
+      next.page === word.page &&
+      Math.abs(next.y - word.y) < 4 &&
+      next.x0 - word.x1 < 12 &&
+      /^20\d\d$/.test(next.text)
+      ? [Number(next.text)]
+      : [];
+  })[0];
+  const early = title === year;
+  const form = FORMS[early ? year : year + 1];
   const other = form && sum(form.others.income.flatMap((number) => box(number) ?? []));
-  const funds = [box(412), box(413)].flatMap((amount) => amount ?? []);
+  /** What these boxes have together, or null when they are all empty. */
+  const together = (...found: ReadonlyArray<number | null>) => {
+    const there = found.flatMap((amount) => amount ?? []);
+    return there.length === 0 ? null : sum(there);
+  };
   return {
     year,
     employer,
@@ -201,14 +413,26 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     path: document.path,
     hash: document.hash,
     known: form !== undefined,
+    early,
     income: sum(incomes),
+    fixedTerm: box(2, fiscal),
+    unlike: together(box(3, fiscal), box(4, fiscal)),
+    days:
+      daysIn(6, 7, fiscal) ??
+      (form === undefined || form.days === null ? null : daysIn(form.days, form.days + 1)),
+    start: dateIn(8, fiscal),
+    end: dateIn(9, fiscal),
+    relief: form === undefined || form.relief === null ? null : box(form.relief),
     irpef: box(21, fiscal),
+    family: box(362),
+    expenses: together(box(369), box(370)),
     regional: box(22, fiscal),
+    municipalPaid: box(26, fiscal),
     municipal: box(27, fiscal),
     municipalAhead: box(29, fiscal),
     integrative: box(391),
     exempt: form === undefined || form.exempt === null ? null : box(form.exempt),
-    fund: funds.length === 0 ? null : sum(funds),
+    fund: together(box(412), box(413)),
     others:
       form === undefined || other === undefined || other === 0
         ? null
@@ -225,17 +449,30 @@ export const parseCertificate = (document: Document): Certificate | undefined =>
     tfrKept: box(810),
     tfrMoved: box(813),
     tfrGrowthTax: box(920),
+    fees,
   };
 };
 
-/** Two certificates of the same year and employer are two versions of one. */
+/** Whether its form has a box for the sum of the law 207/2024, so that an empty one means that
+ * nothing was paid. The form of 2025 doesn't, and a job that ended in 2025 can be on it. */
+export const saysExempt = ({ early, known, year }: Pick<Certificate, "early" | "known" | "year">) =>
+  known && FORMS[early ? year : year + 1]?.exempt != null;
+
+/** Whether it is only about fees, so no payslip has anything to do with it. */
+export const onlyFees = ({ fees, income }: Pick<Certificate, "fees" | "income">) =>
+  income === 0 && fees.length > 0;
+
+/** Two certificates of the same year and employer are two versions of one. Who paid a job and a
+ * fee can certify them apart, and those are two. */
 export const sameCertificate = (a: Certificate, b: Certificate) =>
-  a.year === b.year && a.employer.id === b.employer.id;
+  a.year === b.year && a.employer.id === b.employer.id && onlyFees(a) === onlyFees(b);
 
 /** What tells a certificate from the others, and its file's name: `cu-2026-01234567890`,
- * with the year of the form, as everybody calls it. */
-export const certificateKey = ({ employer, year }: Pick<Certificate, "employer" | "year">) =>
-  `cu-${year + 1}-${employer.id}`;
+ * with the year of the form, as everybody calls it. One about fees says so. */
+export const certificateKey = (
+  certificate: Pick<Certificate, "employer" | "fees" | "income" | "year">,
+) =>
+  `cu-${certificate.year + 1}-${certificate.employer.id}${onlyFees(certificate) ? "-autonomo" : ""}`;
 
 /** Where the window has a certificate: on its year's page, which is there when the year
  * has payslips. */
@@ -285,7 +522,7 @@ const DISCOUNT = /\beson/i;
 
 /** The law 207/2024 pays a sum or lowers the tax. A payslip can have the second as a line that
  * gives money back, and the certificate has the tax already without it. */
-const LOWERS_TAX = /\bUlt\. ?detr/i;
+export const LOWERS_TAX = /\bUlt\. ?detr/i;
 
 /** A certificate beside the payslips of its employer in its year: each amount that both
  * have, and whether they agree. */
@@ -324,6 +561,35 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
       });
     }
   };
+
+  const { fees } = certificate;
+  if (fees.length > 0) {
+    const all = (amount: (fee: Fee) => number | null) => {
+      const found = fees.flatMap((fee) => amount(fee) ?? []);
+      return found.length === 0 ? null : sum(found);
+    };
+    row(
+      "Compenso lordo",
+      all(({ gross }) => gross),
+      null,
+    );
+    row(
+      "Imponibile della ritenuta",
+      all(({ base }) => base),
+      null,
+    );
+    row(
+      "Ritenuta d'acconto",
+      all(({ withheld }) => withheld),
+      null,
+    );
+    row(
+      "Ritenuta a titolo d'imposta",
+      all(({ final }) => final),
+      null,
+    );
+  }
+  if (onlyFees(certificate)) return { slips: [], rows, agrees: true };
 
   // Payslips have the income since January, so the year's is on the last one that says it.
   const taxable = slips.findLast((slip) => slip.taxable !== null)?.taxable ?? null;
@@ -402,6 +668,11 @@ export const certified = (certificate: Certificate, payslips: ReadonlyArray<Pays
     "Bonus fiscali",
     bonuses.length === 0 ? null : sum(bonuses),
     paid.length === 0 ? null : sum(paid),
+    undefined,
+    // The form of the year before can have no box for one of them, which the payslips have.
+    certificate.early && !saysExempt(certificate)
+      ? `Il modello ${certificate.year} non ha una casella per la somma che non è reddito: le buste paga possono averla, questa CU no.`
+      : undefined,
   );
 
   return { slips, rows, agrees: rows.every(({ agrees }) => agrees !== false) };
@@ -416,6 +687,12 @@ export const verdict = (
   certificate: Certificate,
   { rows, slips }: ReturnType<typeof certified>,
 ): { readonly text: string; readonly good: boolean | null } => {
+  if (onlyFees(certificate)) {
+    return {
+      text: "È un compenso, non lavoro dipendente: non ha buste paga da confrontare.",
+      good: null,
+    };
+  }
   if (slips.length === 0) {
     return {
       text: `Nessuna busta paga di questo datore di lavoro nel ${certificate.year}: non c'è niente da confrontare.`,
@@ -435,6 +712,18 @@ export const verdict = (
       };
 };
 
+/** What a fee is for, and where it is declared. */
+const feeNote = (fee: Fee) => {
+  if (fee.reason === null) return "La causale del compenso non si legge.";
+  const known = FEES[fee.reason];
+  if (known === undefined) return `Causale ${fee.reason}, che l'app non conosce.`;
+  return `Causale ${fee.reason}, ${known.name}. ${
+    known.line === null
+      ? "Secondo le istruzioni della CU non va nel 730, ma nel modello Redditi Persone Fisiche."
+      : `Nel 730 va nel quadro D, rigo ${known.line}.`
+  }`;
+};
+
 /** What the form says that payslips can't be held against. */
 export const asides = (certificate: Certificate): ReadonlyArray<string> => {
   const { municipal, municipalAhead, others, regional, year } = certificate;
@@ -451,6 +740,7 @@ export const asides = (certificate: Certificate): ReadonlyArray<string> => {
       ? ""
       : `, e ${euro(municipalAhead)} di acconto comunale per il ${year + 1}`;
   return [
+    ...certificate.fees.map(feeNote),
     ...(others === null
       ? []
       : [
@@ -466,6 +756,11 @@ export const asides = (certificate: Certificate): ReadonlyArray<string> => {
       : [
           `L'app non conosce ancora il modello ${year + 1}: legge solo le caselle che non cambiano da un anno all'altro.`,
         ]),
+    ...(certificate.early
+      ? [
+          `È sul modello ${year}, quello dell'anno prima: è la copia che si riceve quando un lavoro finisce durante l'anno. Le caselle nuove del modello ${year + 1} non le ha: la CU definitiva è nel cassetto fiscale dell'Agenzia delle Entrate.`,
+        ]
+      : []),
   ];
 };
 

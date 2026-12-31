@@ -6,6 +6,7 @@ import {
   type Certificate,
   type Certified,
   certified,
+  onlyFees,
   verdict,
 } from "../domain/Certificate.ts";
 import { euro, euroSigned } from "../domain/Format.ts";
@@ -24,14 +25,19 @@ const one = (h: H, theme: Theme, model: Model, certificate: Certificate) => {
     found.slips.find((slip) => slip.employer?.name)?.employer?.name ??
     certificate.employer.name ??
     certificate.employer.id;
+  const beside = (cells: readonly [string, string, string, string], color?: Color) => [
+    cell(h, cells[2], COLUMN),
+    cell(h, cells[3], COLUMN).style(color === undefined ? {} : { text_color: color }),
+  ];
+  // A fee has no payslips, so it has no columns for them.
+  const alone = onlyFees(certificate);
   const line = (cells: readonly [string, string, string, string], color?: Color) =>
     h.row
       .style({ py: 8, border_t: 1, border_color: theme.line })
       .children(
         cell(h, cells[0]),
         cell(h, cells[1], COLUMN),
-        cell(h, cells[2], COLUMN),
-        cell(h, cells[3], COLUMN).style(color === undefined ? {} : { text_color: color }),
+        ...(alone ? [] : beside(cells, color)),
       );
   const result = ({ agrees, certified: amount, payslips }: Certified) =>
     agrees === null || payslips === null
@@ -122,7 +128,9 @@ export const certificates = (h: H, theme: Theme, model: Model, year: number) => 
         h,
         theme,
         `Certificazione Unica ${year + 1}`,
-        `Quello che ${found.length === 1 ? "il datore di lavoro ha" : "i datori di lavoro hanno"} certificato per il ${year}, accanto a quello che dicono le buste paga.`,
+        found.every(onlyFees)
+          ? `I compensi certificati per il ${year}.`
+          : `Quello che ${found.length === 1 ? "il datore di lavoro ha" : found.some(onlyFees) ? "chi ti ha pagato ha" : "i datori di lavoro hanno"} certificato per il ${year}, accanto a quello che dicono le buste paga.`,
       ),
       h.column
         .style({ gap: 28 })

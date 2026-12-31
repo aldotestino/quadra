@@ -73,11 +73,12 @@ const ADVANCE = 0.3;
  * code (D.Lgs. 117/2026), which article 1, comma 29, of the budget law for 2027 added. */
 const SECOND_2027 = 55_000;
 
-/** The income tax's rates for each bracket of a year's income. */
-const bracketsOf = (year: number) =>
+/** The income tax's rates for each bracket of a year's income. The second one was 35% until
+ * the budget law for 2026. */
+export const bracketsOf = (year: number) =>
   [
     [28_000, 23],
-    [year === 2027 ? SECOND_2027 : 50_000, 33],
+    [year === 2027 ? SECOND_2027 : 50_000, year < 2026 ? 35 : 33],
     [Infinity, 43],
   ] as const;
 
@@ -124,7 +125,7 @@ const named = (slips: ReadonlyArray<Payslip>, pattern: RegExp) =>
       .map((item) => item.amount),
   );
 
-const incomeOf = (slips: ReadonlyArray<Payslip>) =>
+export const incomeOf = (slips: ReadonlyArray<Payslip>) =>
   sum(slips.map((slip) => total(slip, "pay", "holiday", "social", "fund")));
 
 /** The year's income subject to IRPEF so far, as printed or nearly so. */
@@ -139,10 +140,11 @@ const countedBy = (last: Payslip, payslips: ReadonlyArray<Payslip>, year: number
   return printed > (incomeOf(own) + incomeOf(all)) / 2 ? all : own;
 };
 
-/** Where the payslips say their owner lives, from the surtaxes. */
-export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
+/** Where the payslips say their owner lives, from the surtaxes: the last ones, or the ones on
+ * a year's income, with that year's rates. */
+export const placeOf = (payslips: ReadonlyArray<Payslip>, year?: number): Place | null => {
   const last = (kind: string) => {
-    const pattern = new RegExp(`^Addizionale ${kind}\\s+\\d{4}\\s+(.+)$`, "i");
+    const pattern = new RegExp(`^Addizionale ${kind}\\s+${year ?? "\\d{4}"}\\s+(.+)$`, "i");
     for (const slip of payslips.toReversed()) {
       const found = slip.items.map((item) => item.label.match(pattern)?.[1]).find(Boolean);
       if (found !== undefined) return found;
@@ -150,7 +152,7 @@ export const placeOf = (payslips: ReadonlyArray<Payslip>): Place | null => {
     return undefined;
   };
   const town = last("comunale");
-  return town === undefined ? null : (placeNamed(town, last("regionale") ?? "") ?? null);
+  return town === undefined ? null : (placeNamed(town, last("regionale") ?? "", year) ?? null);
 };
 
 /** What is set aside for the end of the job, on some gross pay. */
@@ -226,7 +228,7 @@ const EMPTY: Year = { months: 0, gross: 0, extra: 0, taxable: 0, tax: 0, fund: 0
 /** Taxes that aren't part of the year's settlement: the TFR's, and the substitute ones. */
 const APART = /T\.?F\.?R\b|rivalut|Imposta sost/i;
 /** The year's income tax. By category, because each plugin's payslips have their own words. */
-const taxOn = (slips: ReadonlyArray<Payslip>) =>
+export const taxOn = (slips: ReadonlyArray<Payslip>) =>
   sum(
     slips
       .flatMap(({ items }) => items)

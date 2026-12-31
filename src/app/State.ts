@@ -14,7 +14,7 @@ import {
 } from "../domain/Forecast.ts";
 import { certificateTitle, whereabouts } from "../domain/Certificate.ts";
 import { csvFile, lineRows } from "../domain/Export.ts";
-import { euro, monthName, monthTitle, number, withHidden } from "../domain/Format.ts";
+import { euro, monthName, monthTitle, number, typedAmount, withHidden } from "../domain/Format.ts";
 import { plan } from "../domain/Import.ts";
 import { find } from "../domain/Lines.ts";
 import {
@@ -31,11 +31,13 @@ import { type Country, type Payslip, round, sameEmployer, sum } from "../domain/
 import type { Extraction } from "../domain/Pdf.ts";
 import { placeById } from "../domain/Places.ts";
 import { useOf } from "../domain/Plugin.ts";
+import { taxReturn } from "../domain/TaxReturn.ts";
 import {
   type Action,
   type AgentId,
   type DeelImport,
   type Model,
+  NO_DECLARATION,
   NO_LINES,
   type Notice,
   type Settings,
@@ -138,6 +140,46 @@ const typed = (text: string | null, most: number, decimals: boolean) => {
   const plain = decimals ? text.replace(",", ".") : text.replace(/[.\s€]/g, "");
   const value = Number(plain);
   return plain.trim() !== "" && value >= 0 && value <= most ? value : undefined;
+};
+
+/** An amount as people write one, as the command reads it too. */
+const amountOf = (text: string | null) => {
+  const value = text === null ? undefined : typedAmount(text);
+  return value !== undefined && value <= MOST_SALARY ? value : undefined;
+};
+
+/** What was typed for a year's 730. */
+export const declarationOf = (model: Model, year: number) =>
+  model.declared[String(year)] ?? NO_DECLARATION;
+
+export const declare = (
+  model: Model,
+  year: number,
+  field: keyof typeof NO_DECLARATION,
+  text: string,
+): Model => ({
+  ...model,
+  declared: {
+    ...model.declared,
+    // An empty field is one that nobody filled in.
+    [String(year)]: { ...declarationOf(model, year), [field]: text === "" ? null : text },
+  },
+});
+
+/** A year's 730 with what was typed for it. Text that isn't an amount counts as nothing. */
+export const declaredReturn = (model: Model, year: number) => {
+  const { credits, deductible } = declarationOf(model, year);
+  const [paid, given] = [deductible, credits].map(amountOf);
+  return {
+    result: taxReturn(model.payslips, model.certificates, year, {
+      deductible: paid,
+      credits: given,
+    }),
+    wrong: {
+      deductible: deductible !== null && paid === undefined,
+      credits: credits !== null && given === undefined,
+    },
+  };
 };
 
 /** How much more salary, in a year, shows what is left of a raise. */

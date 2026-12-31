@@ -59,7 +59,12 @@ test("tells what was added before the yes with what was replaced after it", () =
 test("names a certificate that came with the payslips, and doesn't open the app on it", () => {
   // The keys as the app makes them: the extension reads them by itself.
   const [cu25, cu26, cu27] = [2024, 2025, 2026].map((year) =>
-    certificateKey({ year, employer: { id: "01234567890", name: "Esempio" } }),
+    certificateKey({
+      year,
+      employer: { id: "01234567890", name: "Esempio" },
+      income: 1000,
+      fees: [],
+    }),
   );
   if (cu25 === undefined || cu26 === undefined || cu27 === undefined) throw new Error("no keys");
   expect(isCertificateKey(cu26)).toBe(true);

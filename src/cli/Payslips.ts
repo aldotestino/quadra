@@ -15,6 +15,7 @@ import {
   unreadable,
 } from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
+import { type Declared, taxReturn } from "../domain/TaxReturn.ts";
 import { Native, NativeError } from "./Native.ts";
 
 export class NotFound extends Schema.TaggedError<NotFound, { readonly brand: unique symbol }>()(
@@ -106,6 +107,29 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
       return certificates
         .filter(({ year }) => Option.isNone(wanted) || year === wanted.value)
         .map((certificate) => checked(certificate, payslips));
+    });
+
+    /** What a year's 730 should come to. The latest year that has enough for it by default. */
+    const estimate = Effect.fn("Payslips.estimate")(function* (
+      wanted: Option.Option<number>,
+      declared: Declared,
+    ) {
+      const { certificates, payslips } = yield* library;
+      const of = (year: number) => taxReturn(payslips, certificates, year, declared);
+      const years = [...payslips, ...certificates].map(({ year }) => year);
+      const tried = Option.match(wanted, {
+        onNone: () => [...new Set(years)].toSorted((a, b) => b - a),
+        onSome: (year) => [year],
+      }).flatMap((year) => of(year) ?? []);
+      const done = tried.find((one) => "found" in one);
+      if (done !== undefined && "found" in done) return done.found;
+      const [first] = tried;
+      return yield* new NotFound({
+        message:
+          first !== undefined && "why" in first
+            ? first.why
+            : `No Italian payslips or certificates for ${Option.getOrElse(wanted, () => "any year")}`,
+      });
     });
 
     /** Every year's totals, or only the wanted one's. */
@@ -288,6 +312,7 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
       years: yearTotals,
       fund,
       certificates,
+      estimate,
       those,
       write,
       add,

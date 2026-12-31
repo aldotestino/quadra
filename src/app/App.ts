@@ -351,6 +351,7 @@ export const App = Gpui.component({
     EditedCost: ($, { text }) => State.salaryFrom($.model, { cost: text }),
     ChoseKeeps: ($, { keeps }) => State.salaryFrom($.model, { keeps }),
     EditedFundRate: ($, { text }) => $.evolve({ plan: { ...$.model.plan, fundRate: text } }),
+    EditedDeclaration: ($, { field, text, year }) => State.declare($.model, year, field, text),
     SteppedPlan: ($, { by, field }) => State.stepPlan($.model, field, by),
     SearchedTown: ($, { text }) => $.evolve({ plan: { ...$.model.plan, search: text } }),
     ChoseTown: ($, { id }) => $.evolve({ plan: { ...$.model.plan, town: id, search: null } }),

@@ -326,6 +326,106 @@ export const simpleSpanish = (month: string) =>
  * way: beside it, under it on the right, or just under and further right. */
 const PLACES = { beside: [19, 0], under: [60, -8], right: [50, -4] } as const;
 
+/** A made-up "Certificazione Unica" about fees, as the tax office's site gives it: with the
+ * filing's number at the top, and a page for each fee, whose boxes start from 1 again. */
+export const feeCertificate = (options: {
+  /** The year of the income. */
+  readonly year: number;
+  readonly payer?: string;
+  readonly name?: string;
+  readonly fees: ReadonlyArray<{
+    readonly reason?: string;
+    /** What box 6 has. */
+    readonly code?: string;
+    readonly boxes: Readonly<Record<number, string>>;
+  }>;
+  /** Whether the form of the first page is a drawing, so its words aren't there. */
+  readonly drawn?: boolean;
+  readonly file?: string;
+  readonly hash?: string;
+}): Document => {
+  const { drawn = false, name = "BANCA ESEMPIO", payer = "11122233344", year } = options;
+  const row = (page: number, y: number, ...words: ReadonlyArray<readonly [number, string]>) => ({
+    page,
+    y,
+    tokens: words.map(([x0, text]) => ({ text, x0, x1: x0 + text.length * 5 })),
+  });
+  const filing = (page: number) =>
+    row(
+      page,
+      816,
+      [80, "Identificativo"],
+      [152, "dichiarazione:"],
+      [224, "99988877766"],
+      [282, "-"],
+    );
+  const rows = [
+    filing(0),
+    ...(drawn
+      ? [row(0, 765, [474, String(year)])]
+      : [
+          row(0, 772, [367, "COMMI"], [402, "6-ter"], [423, "e"], [431, "6-quater,"]),
+          row(0, 766, [375, "RELATIVA"], [417, "ALL’ANNO"], [479, String(year)]),
+        ]),
+    row(0, 679, [125, payer], ...name.split(" ").map((word, i) => [268 + i * 60, word] as const)),
+    row(0, 535, [125, "RSSMRA80A01H501U"], [268, "ROSSI"], [440, "MARIO"]),
+    ...options.fees.flatMap(({ boxes, code, reason }, i) => {
+      const page = i + 1;
+      const figures = (...at: ReadonlyArray<readonly [number, number]>) =>
+        at.flatMap(([number, x]) => {
+          const value = boxes[number];
+          return value === undefined ? [] : [[x, value] as const];
+        });
+      return [
+        filing(page),
+        row(page, 810, [28, "Codice"], [505, "Mod."], [523, "N."], [542, String(page)]),
+        row(
+          page,
+          785,
+          [163, "CERTIFICAZIONE"],
+          [244, "LAVORO"],
+          [287, "AUTONOMO,"],
+          [356, "PROVVIGIONI"],
+          [426, "E"],
+          [434, "REDDITI"],
+          [473, "DIVERSI"],
+        ),
+        row(page, 747, [122, "1"]),
+        row(
+          page,
+          739,
+          [28, "TIPOLOGIA"],
+          ...(reason === undefined ? [] : [[125, reason] as const]),
+        ),
+        row(page, 724, [28, "DATI"], [43, "FISCALI"]),
+        row(page, 712, [158, "2"], [216, "3"], [302, "4"], [454, "5"]),
+        row(page, 703, ...figures([4, 371], [5, 528])),
+        row(page, 676, [122, "6"], [158, "7"], [302, "8"], [454, "9"]),
+        row(
+          page,
+          667,
+          ...(code === undefined ? [] : [[129, code] as const]),
+          ...figures([7, 216], [8, 359], [9, 522]),
+        ),
+        row(page, 640, [158, "10"], [302, "11"], [454, "12"]),
+        row(page, 631, ...figures([10, 216])),
+        row(page, 508, [28, "DATI"], [43, "PREVIDENZIALI"]),
+        row(page, 424, [158, "34"], [302, "35"], [454, "36"]),
+      ];
+    }),
+  ].filter(({ tokens }) => tokens.length > 0);
+  const law = drawn ? "" : `COMMI 6-ter e 6-quater, RELATIVA ALL’ANNO\n${year}\n`;
+  const file = options.file ?? "compenso.pdf";
+  return {
+    file,
+    path: `/tmp/${file}`,
+    hash: options.hash ?? `fee ${year} ${payer}`,
+    pages: [0, ...options.fees].map(() => ({ width: 595, height: 842 })),
+    text: `${law}CERTIFICAZIONE LAVORO AUTONOMO, PROVVIGIONI E REDDITI DIVERSI`,
+    rows,
+  };
+};
+
 /** A made-up "Certificazione Unica", with a token for each word, as the native side reads a
  * form. Boxes are by their numbers: the ones of the income's page, the ones of INPS, which
  * start from 1 again, and the others, whose numbers are theirs alone. */
@@ -339,10 +439,21 @@ export const certificate = (options: {
   readonly inps?: Readonly<Record<number, string>>;
   readonly others?: Readonly<Record<number, string>>;
   readonly place?: keyof typeof PLACES;
+  /** The days of work. Null leaves their box empty. */
+  readonly days?: number | null;
+  /** When the job began and ended, as `DD/MM/YYYY`. It goes on when it has no end. */
+  readonly start?: string;
+  readonly end?: string;
   readonly file?: string;
   readonly hash?: string;
   /** Where the year is in the text. Some printers have it far from "ALL'ANNO". */
   readonly yearInText?: "beside" | "elsewhere" | "sheet";
+  /** The form's title, with the form's own year: one word, `UNICA2026`, or two. A form whose
+   * first page is a drawing has none. */
+  readonly title?: ReadonlyArray<string>;
+  /** Whether the form of the first page is a drawing, as in the tax office's copies of some
+   * years: its words aren't there, and the filing's number is at the top. */
+  readonly drawn?: boolean;
 }): Document => {
   const { employer = "01234567890", name = "ESEMPIO S.P.A.", place = "beside", year } = options;
   const [dx, dy] = PLACES[place];
@@ -356,11 +467,18 @@ export const certificate = (options: {
   };
 
   // The first page: whose it is. The person's own details are there too.
-  say(0, 800, 100, "COMMI", "6-ter", "e", "6-quater,");
-  say(0, 780, 100, "RELATIVA", "ALL’ANNO");
-  // The year is beside those words, and a printer can have something else between them.
-  if (options.yearInText === "elsewhere") say(0, 780, 184, "N.", String(year));
-  else if (options.yearInText !== "sheet") say(0, 780, 184, String(year));
+  (options.title ?? []).forEach((text, i) => words.push({ page: 0, y: 815, text, x: 30 + i * 30 }));
+  const drawn = options.drawn === true;
+  if (drawn) {
+    say(0, 816, 80, "Identificativo", "dichiarazione:", "99988877766");
+    say(0, 765, 474, String(year));
+  } else {
+    say(0, 800, 100, "COMMI", "6-ter", "e", "6-quater,");
+    say(0, 780, 100, "RELATIVA", "ALL’ANNO");
+    // The year is beside those words, and a printer can have something else between them.
+    if (options.yearInText === "elsewhere") say(0, 780, 184, "N.", String(year));
+    else if (options.yearInText !== "sheet") say(0, 780, 184, String(year));
+  }
   say(0, 740, 60, "1");
   say(0, 740, 80, employer);
   say(0, 740, 300, "2");
@@ -369,8 +487,8 @@ export const certificate = (options: {
   say(0, 700, 60, "1");
   say(0, 700, 80, "RSSMRA80A01H501U");
   say(0, 700, 320, "ROSSI", "MARIO");
-  say(0, 680, 80, "27", "09", "1980");
-  say(0, 640, 80, "11", "03", String(year + 1));
+  say(0, 680, 80, "14", "06", "1980");
+  say(0, 640, 80, "20", "02", String(year + 1));
 
   // The income and what was withheld on it.
   const fiscal = options.fiscal ?? {};
@@ -378,9 +496,16 @@ export const certificate = (options: {
   [1, 2, 3, 4].forEach((number, i) => box(1, 740, 120 + i * 113, number, fiscal[number]));
   // The days, and the day the job began: figures that aren't amounts, beside their numbers.
   say(1, 700, 120, "5");
-  say(1, 700, 224, "6", "185");
+  say(1, 700, 224, "6");
+  const { days = 214 } = options;
+  if (days !== null) say(1, 700 + dy, 236, String(days));
+  say(1, 700, 280, "7");
   say(1, 700, 322, "8");
-  say(1, 700, 336, "09", "12", String(year - 1));
+  const { end, start = `15/11/${year - 1}` } = options;
+  say(1, 700, 336, ...start.split("/"));
+  say(1, 700, 456, "9");
+  if (end !== undefined) say(1, 700, 468, ...end.split("/"));
+  say(1, 700, 590, "10");
   say(1, 650, 27, "RITENUTE");
   say(1, 637, 137, "Ritenute", "Irpef");
   // A year in a box's own caption, between its number and its figure.
@@ -433,7 +558,9 @@ export const certificate = (options: {
     path: `/tmp/${options.file ?? "cu.pdf"}`,
     hash: options.hash ?? `cu ${year} ${employer}`,
     pages: pages.map(() => ({ width: 595, height: 842 })),
-    text: `CERTIFICAZIONE DI CUI ALL’ART. 4, COMMI 6-ter e\n6-quater, DEL D.P.R. 22 LUGLIO 1998, n. 322, ${where}`,
+    text: drawn
+      ? "CERTIFICAZIONE LAVORO DIPENDENTE, ASSIMILATI ED ASSISTENZA FISCALE\nDATI FISCALI"
+      : `CERTIFICAZIONE DI CUI ALL’ART. 4, COMMI 6-ter e\n6-quater, DEL D.P.R. 22 LUGLIO 1998, n. 322, ${where}`,
     rows,
   };
 };

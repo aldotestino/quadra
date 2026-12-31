@@ -5,6 +5,7 @@ import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { Overview, overview } from "../domain/News.ts";
 import { Category } from "../domain/Payslip.ts";
+import { TaxReturn } from "../domain/TaxReturn.ts";
 import { Line, linesFound, Placed, summarize, Summary } from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
 
@@ -95,9 +96,27 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("check_certificates", {
     description:
-      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. `year` is the year of the income, one before the form's. Every year by default.",
+      "For Italy only. Returns each Certificazione Unica (CU) in the folder, the yearly certificate that an employer gives, held against the payslips of the same employer and year: for each amount that both have, what the certificate says, what the payslips add up to, and whether they agree. `agrees` is null when the payslips have no line for an amount, or only a part of it: that isn't a discrepancy. One can be about a fee instead of a job: it has no payslips, and `notes` say what it is for and which return it goes in. `year` is the year of the income, one before the form's. Every year by default.",
     parameters: Schema.Struct({ year: Schema.optionalKey(Schema.Int) }),
     success: Schema.Struct({ certificates: Schema.Array(Checked) }),
+    failure: Failure,
+  }).annotateMerge(reads),
+  Tool.make("estimate_tax_return", {
+    description:
+      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income, and occasional fees that have a CU, only: pass the person's own expenses in `deductible` and `credits`, as their real 730-3 has them, and read `notes` for what is left out. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out, such as one with Spanish payslips too.",
+    parameters: Schema.Struct({
+      year: Schema.optionalKey(Schema.Int),
+      deductible: Schema.optionalKey(
+        Schema.Finite.annotate({ description: "Deductible expenses in euros, line 13" }),
+      ),
+      credits: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "Tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 together. The credits, not the expenses",
+        }),
+      ),
+    }),
+    success: TaxReturn,
     failure: Failure,
   }).annotateMerge(reads),
   Tool.make("add_payslips", {
@@ -189,6 +208,8 @@ const handlers = tools.toLayer(
           Effect.map((certificates) => ({ certificates })),
           failure,
         ),
+      estimate_tax_return: ({ credits, deductible, year }) =>
+        payslips.estimate(optional(year), { credits, deductible }).pipe(failure),
       add_payslips: ({ only, paths, replace }) =>
         payslips.add(paths, replace === true && only ? only : (replace ?? false)).pipe(failure),
       sync_from_deel: ({ only, replace }) =>
