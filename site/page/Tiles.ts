@@ -143,6 +143,24 @@ export const certificate = (page: Page) => {
     );
 };
 
+export const estimate = (page: Page) => {
+  const { h } = page;
+  return h.article
+    .class("tile estimate")
+    .children(
+      said(
+        page,
+        "Quanto viene il 730?",
+        "L’app lo stima dalle Certificazioni Uniche, e lo mette accanto a quello vero, rigo per rigo. Non lo presenta.",
+      ),
+      h.ul.children(
+        ...["Detrazioni", "Addizionali", "Spese sanitarie", "Italia e Spagna"].map((name) =>
+          h.li.children(name),
+        ),
+      ),
+    );
+};
+
 export const formats = (page: Page) => {
   const { h } = page;
   const row = (name: string, text: string) =>

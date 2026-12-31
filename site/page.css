@@ -530,10 +530,12 @@ h1 span {
   padding-block: 12px;
 }
 .certificate,
+.estimate,
 .assistants {
-  grid-column: span 6;
+  grid-column: span 4;
 }
 .certificate ul,
+.estimate ul,
 .assistants ul {
   display: flex;
   flex-wrap: wrap;
@@ -541,6 +543,7 @@ h1 span {
   margin-top: auto;
 }
 .certificate li,
+.estimate li,
 .assistants li {
   display: flex;
   align-items: center;

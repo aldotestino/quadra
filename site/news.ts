@@ -5,6 +5,38 @@ import type { Notes } from "./page/Release.ts";
 // A version that isn't here yet is on the page with the first words of its changelog.
 
 export const NEWS: Readonly<Record<string, Notes>> = {
+  "1.5.0": {
+    date: "31 dicembre 2026",
+    title: "Il 730 di prova, accanto a quello vero",
+    added: [
+      [
+        "730 di prova",
+        "Nella pagina di un anno, quanto dovrebbe venire il tuo 730, rigo per rigo: dalle Certificazioni Uniche, o dalle buste paga quando mancano. È una stima, e non si può presentare.",
+      ],
+      [
+        "Il 730 vero",
+        "Metti nella cartella il PDF che ti dà l’Agenzia delle Entrate: sta accanto alla stima, con in rosso i righi che non tornano.",
+      ],
+      [
+        "Spese sanitarie",
+        "Scrivi quanto hai speso, e la detrazione la calcola l’app. Quello che scrivi c’è ancora la prossima volta.",
+      ],
+      [
+        "Italia e Spagna",
+        "Un anno con buste paga dei due Paesi chiede dove avevi la residenza fiscale. Da residente in Italia conta anche lo stipendio spagnolo, e scala l’imposta pagata lì.",
+      ],
+      [
+        "CU dei compensi",
+        "Anche quella di una prestazione occasionale o del bonus di una banca: il compenso, la ritenuta e dove si dichiara.",
+      ],
+      ["Terminale e assistenti", "“quadra 730” e gli assistenti AI danno la stessa stima."],
+    ],
+    fixed: [
+      "Legge le copie di una Certificazione Unica che dà il sito dell’Agenzia delle Entrate.",
+      "Riconosce una Certificazione Unica sul modello dell’anno prima, quella che arriva quando un lavoro finisce durante l’anno.",
+      "Aggiungendo insieme una Certificazione Unica che c’è già e una sua versione più nuova, la più nuova non viene più ignorata.",
+    ],
+  },
   "1.4.1": {
     date: "30 dicembre 2026",
     fixed: [
