@@ -778,6 +778,27 @@ describe("certificates in the folder", () => {
         { ok: false, text: "a.pdf: stessa certificazione di z.pdf, quindi è stato ignorato." },
       ]);
     }
+    // A third PDF of it is left out as the second of any two is: nothing is copied twice.
+    const third = titled("UNICA2026", "third.pdf");
+    const three = { documents: [early, final, third], unreadable: [] };
+    const ignored = (file: string) => ({
+      ok: false,
+      text: `${file}: stessa certificazione di z.pdf, quindi è stato ignorato.`,
+    });
+    expect(plan([], three)).toEqual({
+      copies: [{ key: `cu-2026-${FIRST}`, from: "/tmp/z.pdf", name: `cu-2026-${FIRST}.pdf` }],
+      replacements: [],
+      notes: [ignored("a.pdf"), ignored("third.pdf")],
+    });
+    expect(plan([], three, [], read([early], []).certificates)).toEqual({
+      copies: [],
+      replacements: [{ key: `cu-2026-${FIRST}`, from: "/tmp/z.pdf", name: "a.pdf" }],
+      notes: [
+        { ok: true, text: "La CU 2026 di ESEMPIO S.P.A. è già presente." },
+        ignored("third.pdf"),
+      ],
+    });
+
     // The year's own replaces the other in the folder, and not the other way round.
     const files = (document: typeof early) => ({ documents: [document], unreadable: [] });
     expect(plan([], files(final), [], read([early], []).certificates)).toMatchObject({

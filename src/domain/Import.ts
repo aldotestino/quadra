@@ -68,7 +68,9 @@ export const plan = (
       // One for each year and employer: another PDF of it is a newer version. One on the form of
       // the year before says less, so it never takes the place of one on the year's own.
       const known = certificates.find((other) => sameCertificate(other, certificate));
-      const twin = certified.find((other) => sameCertificate(other, certificate));
+      // Of the ones among these files, the one that stays: the first on the year's own form.
+      const twins = certified.filter((other) => sameCertificate(other, certificate));
+      const twin = twins.find((other) => !other.early) ?? twins[0];
       const key = certificateKey(certificate);
       const better = (than: Certificate | undefined) =>
         than !== undefined && than.early && !certificate.early;
