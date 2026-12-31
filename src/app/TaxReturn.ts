@@ -3,7 +3,13 @@
 import { COUNTRIES } from "../domain/Countries.ts";
 import { euroRounded, euroRoundedSigned, number } from "../domain/Format.ts";
 import type { Country } from "../domain/Payslip.ts";
-import { abroadIn, RETURN_YEARS, type TaxReturn } from "../domain/TaxReturn.ts";
+import {
+  abroadIn,
+  DEDUCTIBLE,
+  EXPENSES,
+  RETURN_YEARS,
+  type TaxReturn,
+} from "../domain/TaxReturn.ts";
 import { field } from "./Forecast.ts";
 import { type DeclaredAmount, Message, type Model } from "./Model.ts";
 import { setting } from "./Planner.ts";
@@ -15,8 +21,24 @@ import { card, cell, type H, heading, picker, small, toneOf } from "./Widgets.ts
 const LINE = 104;
 const AMOUNT = 130;
 
-const table = (h: H, theme: Theme, { results, steps, total }: TaxReturn) => {
-  const row = (line: string | null, name: string, amount: string, color?: Color) =>
+const table = (h: H, theme: Theme, { real, results, steps, total }: TaxReturn) => {
+  /** With the real return in the folder, what it says is beside each row: in red when the
+   * two differ. */
+  const beside = (amount: number, filed: number | null, format: (value: number) => string) =>
+    real === null
+      ? []
+      : [
+          cell(h, filed === null ? "" : format(filed), AMOUNT).style({
+            text_color: filed !== null && filed !== amount ? theme.down : theme.muted,
+          }),
+        ];
+  const row = (
+    line: string | null,
+    name: string,
+    amount: string,
+    more: ReturnType<typeof beside>,
+    color?: Color,
+  ) =>
     h.row
       .key(name)
       .style({ py: 7, border_t: 1, border_color: theme.line })
@@ -24,24 +46,39 @@ const table = (h: H, theme: Theme, { results, steps, total }: TaxReturn) => {
         h.div.style({ w: LINE, flex_none: true, text_color: theme.muted }).children(line ?? ""),
         cell(h, name),
         cell(h, amount, AMOUNT).style(color === undefined ? {} : { text_color: color }),
+        ...more,
       );
   return h.column.style({ text_size: 13 }).children(
-    row("Rigo", "Nel prospetto di liquidazione, il 730-3", "").style({
+    row(
+      "Rigo",
+      "Nel prospetto di liquidazione, il 730-3",
+      real === null ? "" : "Stima",
+      real === null ? [] : [cell(h, "Nel tuo 730", AMOUNT)],
+    ).style({
       border_t: 0,
       pt: 0,
       font_medium: true,
       text_color: theme.muted,
     }),
-    ...steps.map(({ amount, line, name }) => row(line, name, euroRounded(amount))),
-    ...results.map(({ amount, ignored, line, name }) =>
+    ...steps.map(({ amount, filed, line, name }) =>
+      row(line, name, euroRounded(amount), beside(amount, filed, euroRounded)),
+    ),
+    ...results.map(({ amount, filed, ignored, line, name }) =>
       row(
         line,
         amount === 0 ? `${name}: in pari` : `${name}: ${amount < 0 ? "da pagare" : "a rimborso"}`,
         euroRoundedSigned(amount),
+        beside(amount, filed, euroRoundedSigned),
         ignored ? theme.muted : toneOf(theme, amount),
       ),
     ),
-    row(null, "Totale", euroRoundedSigned(total), toneOf(theme, total)).style({
+    row(
+      null,
+      "Totale",
+      euroRoundedSigned(total),
+      beside(total, real?.total ?? null, euroRoundedSigned),
+      toneOf(theme, total),
+    ).style({
       font_semibold: true,
     }),
   );
@@ -111,11 +148,24 @@ export const taxReturnCard = (h: H, theme: Theme, model: Model, year: number) =>
       change: (text) => Message.EditedDeclaration({ year, field: name, text }),
     });
   const { abroad } = found;
+  /** What the real return gives a field that is empty: it is in the count, so it shows. */
+  const lent = (line: string, empty: boolean) => {
+    const amount = found.steps.find((step) => step.line === line)?.amount ?? 0;
+    return found.real === null || !empty || amount === 0 ? "0" : number(amount, 0);
+  };
   const there = abroad === null ? "" : COUNTRIES[abroad.country].name;
   return card(h)
     .key("tax-return")
     .children(
-      heading(h, theme, title, `${found.verdict} Serve a controllare quello vero.`),
+      heading(
+        h,
+        theme,
+        title,
+        // With the real one in the folder, it says how the two compare.
+        found.real === null
+          ? `${found.verdict} Serve a controllare quello vero.`
+          : found.real.verdict,
+      ),
       box(
         ...(other === null ? [] : [residence(h, theme, model, year, other)]),
         amount(
@@ -127,8 +177,14 @@ export const taxReturnCard = (h: H, theme: Theme, model: Model, year: number) =>
           "credits",
           "Altre detrazioni per spese e affitto",
           "La somma dei righi da 28 a 33, 37 e 38 del 730-3, senza le spese sanitarie scritte qui sopra: le detrazioni, non le spese",
+          lent(EXPENSES, typed.credits === null && typed.medical === null),
         ),
-        amount("deductible", "Oneri deducibili", "Il rigo 13 del tuo 730-3"),
+        amount(
+          "deductible",
+          "Oneri deducibili",
+          "Il rigo 13 del tuo 730-3",
+          lent(DEDUCTIBLE, typed.deductible === null),
+        ),
         ...(abroad === null
           ? []
           : [

@@ -8,6 +8,7 @@ import {
   saysExempt,
 } from "./Certificate.ts";
 import { COUNTRIES } from "./Countries.ts";
+import { type Filed, filedTitle, lineOf, TOO_LITTLE, totalOf } from "./Filed.ts";
 import { bracketsOf, incomeOf, placeOf, taxOn } from "./ForecastItaly.ts";
 import { euro, euroRounded } from "./Format.ts";
 import { Country, monthsIn, type Payslip, round, sum } from "./Payslip.ts";
@@ -23,8 +24,6 @@ export const RETURN_YEARS: ReadonlyArray<number> = [2025, 2026];
 /** The form whose lines have these numbers. Another year's can move them. */
 const NUMBERED = 2026;
 
-/** Up to this, a tax is neither given back nor taken. */
-const TOO_LITTLE = 12;
 /** How much of the town's surtax is paid ahead for the year after. */
 const AHEAD = 0.3;
 /** Medical expenses give a credit of this share of what is over this much: line E1. */
@@ -68,6 +67,8 @@ export const TaxReturn = Schema.Struct({
       line: Schema.NullOr(Schema.String),
       name: Schema.String,
       amount: Schema.Number,
+      /** What the real return has on that line. Null when there is none to hold it against. */
+      filed: Schema.NullOr(Schema.Number),
     }),
   ),
   /** What each tax comes to: positive is given back, negative is still to pay. */
@@ -78,9 +79,26 @@ export const TaxReturn = Schema.Struct({
       amount: Schema.Number,
       /** Whether it's too little to be given back or taken, so the total leaves it out. */
       ignored: Schema.Boolean,
+      filed: Schema.NullOr(Schema.Number),
     }),
   ),
   total: Schema.Number,
+  /** The real return of the year, when its PDF is in the folder, beside this one. */
+  real: Schema.NullOr(
+    Schema.Struct({
+      file: Schema.String,
+      /** What its taxes come to. When it is given back, `offset` is the part that pays other
+       * taxes with the F24, by the person's choice, and isn't paid out. */
+      total: Schema.Number,
+      offset: Schema.Number,
+      /** Whether every line that both have is the same, and the real one has no other. */
+      agrees: Schema.Boolean,
+      /** The lines that the real one has and this one doesn't, or has as nothing. */
+      extra: Schema.Array(Schema.Struct({ line: Schema.String, amount: Schema.Number })),
+      /** The same in a sentence, in Italian. */
+      verdict: Schema.String,
+    }),
+  ),
   /** The same in a sentence, and what to know about it, in Italian. */
   verdict: Schema.String,
   notes: Schema.Array(Schema.String),
@@ -144,6 +162,19 @@ interface Source {
 
 /** The form has no cents. */
 const whole = (amount: number) => Math.round(amount);
+
+/** The lines of what the person's own return has: the deductible expenses, and the credits for
+ * expenses and rent. */
+export const DEDUCTIBLE = "13";
+export const EXPENSES = "28–33, 37–38";
+/** The lines of the real return that follow from the others: no row here is of them. */
+const DERIVED = [48, 60, 71];
+/** The numbers that a row is of: `28–33, 37–38` is eight of them. */
+const numbersOf = (line: string) =>
+  line.split(",").flatMap((part) => {
+    const [from = Number.NaN, to = from] = part.split("–").map(Number);
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  });
 /** The ratios of the credits are cut at four decimals. */
 const ratio = (value: number) => Math.floor(round(value * 1_000_000) / 100) / 10_000;
 
@@ -469,6 +500,8 @@ export const taxReturn = (
   certificates: ReadonlyArray<Certificate>,
   year: number,
   declared: Declared = {},
+  /** The real return of that year, to hold this one against. */
+  filed?: Filed,
 ): { readonly found: TaxReturn } | { readonly why: string } | undefined => {
   const something =
     certificates.some((one) => one.year === year) ||
@@ -497,7 +530,13 @@ export const taxReturn = (
   const { days } = worked;
   const part = days / YEAR;
 
-  const deductible = Math.max(0, whole(declared.deductible ?? 0));
+  // The real return can be held against this one only line by line, by numbers that are known.
+  const real = filed !== undefined && filed.year === year && year + 1 === NUMBERED ? filed : null;
+  // What it has of the person's own is what they would write, until they do.
+  const deductible = Math.max(
+    0,
+    whole(declared.deductible ?? (real === null ? 0 : lineOf(real, numbersOf(DEDUCTIBLE)))),
+  );
   const taxable = Math.max(0, income - deductible);
   const brackets = bracketsOf(year);
   const gross = whole(progressive(taxable, brackets));
@@ -521,7 +560,11 @@ export const taxReturn = (
   const medical = Math.max(0, whole(declared.medical ?? 0));
   const cure = whole(Math.max(0, medical - MEDICAL.free) * MEDICAL.rate);
   const typed = declared.credits !== undefined || declared.medical !== undefined;
-  const expenses = typed ? Math.max(0, whole(declared.credits ?? 0)) + cure : given;
+  const expenses = typed
+    ? Math.max(0, whole(declared.credits ?? 0)) + cure
+    : real === null
+      ? given
+      : lineOf(real, numbersOf(EXPENSES));
   const wedge = whole(wedgeCredit(reference, part));
   const credits = family + credit + expenses + wedge;
   const net = Math.max(0, gross - credits);
@@ -590,6 +633,7 @@ export const taxReturn = (
     line: numbered(line),
     name,
     amount,
+    filed: real === null || line === null ? null : lineOf(real, numbersOf(line)),
   });
   /** A step that says nothing when it's zero. */
   const some = (line: string, name: string, amount: number) =>
@@ -612,6 +656,7 @@ export const taxReturn = (
     name,
     amount,
     ignored: amount !== 0 && Math.abs(amount) <= TOO_LITTLE,
+    filed: real === null ? null : (real.results[line] ?? 0),
   });
   const results = [
     result("91", "IRPEF", withheld - due + (exempt?.change ?? 0) + (integrative?.change ?? 0)),
@@ -625,10 +670,100 @@ export const taxReturn = (
   if (ahead !== null && ahead.due > ahead.paid) {
     results.push(result("97", `Acconto comunale ${year + 1}`, ahead.paid - ahead.due));
   }
+  const steps = [
+    // Alone it is the same as the whole income, so it is there to be held against the real one.
+    ...(fees.length === 0 && abroad === null && real === null
+      ? []
+      : [step("4", "Redditi di lavoro dipendente", pay)]),
+    ...(abroad === null ? [] : [step(null, `di cui dal lavoro in ${where}`, whole(abroad.income))]),
+    ...(fees.length === 0 ? [] : [step("5", "Altri redditi, dai compensi", paidFees)]),
+    step("11", "Reddito complessivo", income),
+    ...some(DEDUCTIBLE, "Oneri deducibili", deductible),
+    step("14", "Reddito imponibile", taxable),
+    step("16", "Imposta lorda", gross),
+    ...some("21–24", "Detrazioni per i familiari", family),
+    isForFees
+      ? step("27", "Detrazione per altri redditi", credit)
+      : step("25", "Detrazione per lavoro dipendente", credit),
+    ...some(EXPENSES, "Detrazioni per spese", expenses),
+    ...some("34", "Ulteriore detrazione", wedge),
+    step("50", "Imposta netta", net),
+    ...(abroad === null ? [] : [step("53", `Credito per l'imposta pagata in ${where}`, offset)]),
+    step("59", "Ritenute IRPEF", withheld),
+    ...changed(exempt, "Somma che non è reddito", ["65", "66", "67"]),
+    ...changed(integrative, "Trattamento integrativo", ["68", "69", "70"]),
+    ...(surtaxes === null
+      ? []
+      : [
+          step("72", "Addizionale regionale dovuta", surtaxes.regional.due),
+          step("73", "Addizionale regionale nella CU", surtaxes.regional.paid),
+          step("75", "Addizionale comunale dovuta", surtaxes.municipal.due),
+          step("76", "Addizionale comunale nella CU", surtaxes.municipal.paid),
+        ]),
+    ...(ahead === null
+      ? []
+      : [
+          ...some("78", `Acconto comunale ${year + 1} dovuto`, ahead.due),
+          ...some("79", `Acconto comunale ${year + 1} nella CU`, ahead.paid),
+        ]),
+  ];
   const total = sum(results.flatMap(({ amount, ignored }) => (ignored ? [] : amount)));
+
+  // The real return beside this one: the rows that differ, and what it has that this doesn't.
+  const covered = new Set(steps.flatMap(({ line }) => (line === null ? [] : numbersOf(line))));
+  const extra =
+    real === null
+      ? []
+      : [
+          ...Object.entries(real.lines).filter(
+            ([line]) => !covered.has(Number(line)) && !DERIVED.includes(Number(line)),
+          ),
+          ...Object.entries(real.results).filter(
+            ([line]) => !results.some((one) => one.line === line),
+          ),
+        ].map(([line, amount]) => ({ line, amount }));
+  const differing = [...steps, ...results].filter(
+    ({ amount, filed }) => filed !== null && filed !== amount,
+  );
+  const comes = (amount: number) =>
+    amount === 0
+      ? "chiude in pari"
+      : amount > 0
+        ? `dà un rimborso di ${euroRounded(amount)}`
+        : `chiede ${euroRounded(-amount)}`;
+  /** The same of the real one, which can use a part of what comes back to pay other taxes. */
+  const paidOut = (amount: number, offset: number) =>
+    amount > 0 && offset > 0
+      ? `dà un credito di ${euroRounded(amount)}: ${euroRounded(offset)} per pagare altre imposte con l'F24, e ${euroRounded(amount - offset)} a rimborso`
+      : comes(amount);
+  const apart = differing.length + extra.length;
+  const held =
+    real === null
+      ? null
+      : {
+          file: real.file,
+          total: totalOf(real),
+          offset: real.offset,
+          agrees: apart === 0 && totalOf(real) === total,
+          extra,
+          verdict:
+            apart === 0 && totalOf(real) === total
+              ? `Il tuo ${filedTitle(real)} ${paidOut(totalOf(real), real.offset)}, e la stima torna con lui rigo per rigo.`
+              : `Il tuo ${filedTitle(real)} ${paidOut(totalOf(real), real.offset)}. La stima non torna ${apart === 1 ? "in un rigo" : apart === 0 ? "nel totale" : `in ${apart} righi`}.`,
+        };
 
   const bare = sources.filter(({ country, from }) => from === "payslips" && country === "it");
   const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
+  /** What of the person's own is the real return's, since they didn't write it. */
+  const borrowed =
+    real === null
+      ? []
+      : [
+          ...(declared.deductible === undefined && deductible > 0
+            ? [`gli oneri deducibili, ${euroRounded(deductible)}`]
+            : []),
+          ...(typed || expenses === 0 ? [] : [`le detrazioni per spese, ${euroRounded(expenses)}`]),
+        ];
   const notes = [
     "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
     `Conta solo il lavoro dipendente${fees.length === 0 ? "" : " e i compensi occasionali delle CU"}. Case, altri redditi, premi di risultato, crediti e acconti dell'anno prima non ci sono.`,
@@ -666,6 +801,16 @@ export const taxReturn = (
           typed
             ? `Le detrazioni per spese già date dal datore di lavoro, ${euroRounded(given)}, qui non ci sono: contano quelle che hai scritto, come nel 730 vero.`
             : `Le detrazioni per spese, ${euroRounded(given)}, sono quelle già date dal datore di lavoro: nel 730 vero vanno indicate di nuovo.`,
+        ]),
+    ...(borrowed.length === 0 || real === null
+      ? []
+      : [
+          `Dal tuo ${filedTitle(real)}: ${borrowed.join(" e ")}. Quello che scrivi tu prende il loro posto.`,
+        ]),
+    ...(extra.length === 0
+      ? []
+      : [
+          `Il tuo 730 ha anche ${listed(extra.map(({ amount, line }) => `il rigo ${line}, ${euroRounded(amount)}`))}: nella stima ${extra.length === 1 ? "non c'è, o vale" : "non ci sono, o valgono"} zero.`,
         ]),
     ...(medical === 0
       ? []
@@ -741,48 +886,10 @@ export const taxReturn = (
             },
       days,
       town: surtaxes === null || then === null ? null : `${then.town} (${then.province})`,
-      steps: [
-        ...(fees.length === 0 && abroad === null
-          ? []
-          : [step("4", "Redditi di lavoro dipendente", pay)]),
-        ...(abroad === null
-          ? []
-          : [step(null, `di cui dal lavoro in ${where}`, whole(abroad.income))]),
-        ...(fees.length === 0 ? [] : [step("5", "Altri redditi, dai compensi", paidFees)]),
-        step("11", "Reddito complessivo", income),
-        ...some("13", "Oneri deducibili", deductible),
-        step("14", "Reddito imponibile", taxable),
-        step("16", "Imposta lorda", gross),
-        ...some("21–24", "Detrazioni per i familiari", family),
-        isForFees
-          ? step("27", "Detrazione per altri redditi", credit)
-          : step("25", "Detrazione per lavoro dipendente", credit),
-        ...some("28–33, 37–38", "Detrazioni per spese", expenses),
-        ...some("34", "Ulteriore detrazione", wedge),
-        step("50", "Imposta netta", net),
-        ...(abroad === null
-          ? []
-          : [step("53", `Credito per l'imposta pagata in ${where}`, offset)]),
-        step("59", "Ritenute IRPEF", withheld),
-        ...changed(exempt, "Somma che non è reddito", ["65", "66", "67"]),
-        ...changed(integrative, "Trattamento integrativo", ["68", "69", "70"]),
-        ...(surtaxes === null
-          ? []
-          : [
-              step("72", "Addizionale regionale dovuta", surtaxes.regional.due),
-              step("73", "Addizionale regionale nella CU", surtaxes.regional.paid),
-              step("75", "Addizionale comunale dovuta", surtaxes.municipal.due),
-              step("76", "Addizionale comunale nella CU", surtaxes.municipal.paid),
-            ]),
-        ...(ahead === null
-          ? []
-          : [
-              ...some("78", `Acconto comunale ${year + 1} dovuto`, ahead.due),
-              ...some("79", `Acconto comunale ${year + 1} nella CU`, ahead.paid),
-            ]),
-      ],
+      steps,
       results,
       total,
+      real: held,
       verdict:
         total === 0
           ? `Il 730 del ${year + 1} dovrebbe chiudersi in pari.`

@@ -564,3 +564,171 @@ export const certificate = (options: {
     rows,
   };
 };
+
+/** What a line of the taxes has in its columns: what is given back and what is taken, and in
+ * the columns apart what is too little for either. */
+interface Settled {
+  readonly back?: number;
+  /** How much of it pays other taxes with the F24, and isn't paid out. */
+  readonly used?: number;
+  readonly little?: number;
+  readonly taken?: number;
+  readonly kept?: number;
+}
+
+/** A made-up "modello 730" as the tax office gives it back, with the rows of its 730-3 as the
+ * native side reads them: the number of each line at the left edge, its name, and the figure
+ * joined to what the form prints for the cents. The comma of the cents comes out on a row of
+ * its own, and so can the point of the thousands. */
+export const filedReturn = (options: {
+  /** The year of the income. The form is the year after's. */
+  readonly year: number;
+  /** What who declares has on each line, up to 83, and what the spouse has. */
+  readonly lines?: Readonly<Record<number, number>>;
+  readonly spouse?: Readonly<Record<number, number>>;
+  /** The lines whose point between thousands comes out apart. */
+  readonly spaced?: ReadonlyArray<number>;
+  /** The taxes' lines, from 91 on, and the spouse's, from 111 on. */
+  readonly results?: Readonly<Record<number, Settled>>;
+  /** The lines whose figure has only the comma beside it, and the cents on the row above. */
+  readonly split?: ReadonlyArray<number>;
+  readonly file?: string;
+  readonly hash?: string;
+}): Document => {
+  const { lines = {}, results = {}, spaced = [], split = [], spouse = {}, year } = options;
+  const at = (text: string, x0: number): Token => ({ text, x0, x1: x0 + text.length * 4.4 });
+  /** `1.671`, as the form has a figure. */
+  const figure = (amount: number) =>
+    `${amount < 0 ? "-" : ""}${String(Math.abs(amount)).replace(/\B(?=(\d{3})+$)/g, ".")}`;
+  /** A figure that ends where its box does, with the cents after it. */
+  const box = (amount: number | undefined, end: number, cents: string, apart = false) => {
+    if (amount === undefined || amount === 0) return at(cents.trim(), end - 10);
+    const text = `${apart ? figure(amount).replace(".", " ") : figure(amount)} ${cents}`.trim();
+    return at(text, end - text.length * 4.4);
+  };
+  const rows: Array<Row> = [];
+  const put = (page: number, y: number, ...tokens: ReadonlyArray<Token>) =>
+    rows.push({ page, y, tokens: [...tokens] });
+  const header = (page: number, y: number, title: string) =>
+    put(
+      page,
+      y,
+      at(title, 33),
+      at("1", 332),
+      at("DICHIARANTE", 356),
+      at("2", 410),
+      at("CONIUGE", 437),
+    );
+
+  // The form's own pages come first: nothing of them is read.
+  put(0, 790, at(`MODELLO 730/${year + 1}`, 180), at(`Redditi ${year}`, 262));
+  put(0, 640, at("QUADRO A - Redditi dei terreni", 42));
+  put(1, 790, at("QUADRO C - Redditi di lavoro dipendente e assimilati", 42));
+  put(1, 700, at("C1", 30), at("2", 44), at("1", 68), at("12.345 00", 110));
+
+  // The summary of the incomes and the credits, then the taxes.
+  put(2, 790, at("MODELLO 730-3", 130), at(`Redditi ${year}`, 253));
+  const pages = [
+    {
+      page: 2,
+      numbers: [
+        1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 37, 38, 48,
+      ],
+    },
+    {
+      page: 3,
+      numbers: [50, 53, 59, 60, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 83],
+    },
+  ];
+  for (const { numbers, page } of pages) {
+    header(page, 760, "RIEPILOGO");
+    numbers.forEach((number, i) => {
+      const y = 744 - i * 12;
+      put(
+        page,
+        y,
+        at(String(number), number > 9 ? 35 : 37),
+        at(`RIGO ${number}`, 53),
+        box(lines[number], 410, "00", spaced.includes(number)),
+        box(spouse[number], 489, "00"),
+      );
+      put(
+        page,
+        y - 5,
+        ...(spaced.includes(number) ? [at(".", 377)] : []),
+        at(",", 399),
+        at(",", 478),
+      );
+    });
+  }
+  /** The table of the taxes: of who declares from 91, of the spouse from 111. */
+  const taxes = (first: number, top: number) => {
+    put(3, top + 22, at("LIQUIDAZIONE DELLE IMPOSTE", 44), at("CREDITI", 309), at("DEBITI", 499));
+    [0, 1, 2, 3, 4, 5, 6].forEach((offset, i) => {
+      const number = first + offset;
+      const found = results[number] ?? {};
+      const y = top - i * 12;
+      const cents = split.includes(number) ? "," : ",00";
+      const names = ["IRPEF", "ADDIZIONALE REGIONALE IRPEF", "ADDIZIONALE COMUNALE IRPEF"];
+      // The first line has the numbers of the columns beside its own.
+      put(
+        3,
+        y,
+        at(String(number), 35),
+        ...(offset === 0
+          ? [at("2", 209), at("3", 252), at("4", 317), at("5", 382), at("6", 446), at("7", 490)]
+          : offset === 1
+            ? [at("1", 173), ...(split.includes(number) ? [at("00", 306), at("00", 436)] : [])]
+            : []),
+      );
+      put(
+        3,
+        y - 4,
+        at(names[offset] ?? `ACCONTO ${number}`, 54),
+        // A code is in the first column: it isn't a figure.
+        ...(offset === 1 ? [at("07", 181)] : []),
+        ...(offset < 3
+          ? [
+              box(found.little, 250, cents),
+              box(found.back, 315, cents),
+              box(found.used, 380, cents),
+              box((found.back ?? 0) - (found.used ?? 0), 444, cents),
+              box(found.kept, 488, cents),
+            ]
+          : []),
+        box(found.taken, 567, cents),
+      );
+    });
+  };
+  taxes(91, 331);
+  taxes(111, 175);
+  // And the pages after, whose lines have other numbers.
+  put(
+    4,
+    790,
+    at("ALTRI DATI", 34),
+    at("1", 332),
+    at("DICHIARANTE", 356),
+    at("2", 410),
+    at("CONIUGE", 437),
+  );
+  put(
+    4,
+    760,
+    at("137", 33),
+    at("Reddito di riferimento per agevolazioni fiscali", 53),
+    at("9.999 00", 372),
+  );
+  put(5, 700, at("163", 33), at("7.777 00", 520));
+
+  const file = options.file ?? "730.pdf";
+  return {
+    file,
+    path: `/tmp/${file}`,
+    hash: options.hash ?? `730 ${year}`,
+    pages: [0, 1, 2, 3, 4, 5].map(() => ({ width: 595, height: 842 })),
+    text: `MODELLO 730/${year + 1}\nRedditi ${year}\nMODELLO 730-3 Redditi ${year}\nprospetto di liquidazione`,
+    rows,
+  };
+};

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Check, Measure, Pace, Unit } from "../domain/Analysis.ts";
 import { Certificate } from "../domain/Certificate.ts";
+import { Filed } from "../domain/Filed.ts";
 import { Request, View } from "../domain/Control.ts";
 import { DeelStatus, Fetched } from "../domain/Deel.ts";
 import { Extraction } from "../domain/Pdf.ts";
@@ -189,6 +190,8 @@ export const Model = Schema.Struct({
   ignored: Schema.Array(Schema.String),
   /** What the employers certify of each year: the folder's "Certificazione Unica" PDFs. */
   certificates: Schema.Array(Certificate),
+  /** The real tax returns in the folder, one for a year. */
+  filed: Schema.Array(Filed),
   /** Hashes of the folder's PDFs, payslips or not. */
   seen: Schema.Array(Schema.String),
   plugins: Schema.Struct({
@@ -292,6 +295,7 @@ export const initial: Model = {
   dismissed: [],
   ignored: [],
   certificates: [],
+  filed: [],
   seen: [],
   plugins: { installed: [], uses: [], reading: false },
   view: "overview",

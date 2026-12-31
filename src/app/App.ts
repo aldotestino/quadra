@@ -3,6 +3,7 @@ import { Gpui } from "effect-gpui";
 import * as Desktop from "effect-gpui/desktop";
 import { DeelStatus } from "../domain/Deel.ts";
 import { certificateTitle } from "../domain/Certificate.ts";
+import { filedTitle } from "../domain/Filed.ts";
 import { hide, monthTitle, withHidden } from "../domain/Format.ts";
 import { Subject } from "../domain/News.ts";
 import { Installed } from "../domain/Plugin.ts";
@@ -69,11 +70,14 @@ const banners = (h: H, theme: Theme, model: Model) => {
   const months = model.replacements.flatMap(({ name }) => {
     const slip = model.payslips.find((known) => known.file === name);
     const certificate = model.certificates.find((known) => known.file === name);
+    const real = model.filed.find((known) => known.file === name);
     return slip !== undefined
       ? monthTitle(slip)
       : certificate !== undefined
         ? certificateTitle(certificate)
-        : [];
+        : real !== undefined
+          ? filedTitle(real)
+          : [];
   });
   const bad = model.notices.some((notice) => notice.tone === "bad");
   const { busy, found } = model.update;

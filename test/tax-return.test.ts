@@ -11,6 +11,7 @@ import { abroadIn, type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
 import {
   certificate,
   feeCertificate,
+  filedReturn,
   irpef,
   irpf,
   pay,
@@ -75,8 +76,14 @@ const nomina = (month: string) =>
   });
 
 const outcome = (documents: ReadonlyArray<Document>, year = 2025, declared?: Declared) => {
-  const { certificates, payslips } = read(documents, []);
-  return taxReturn(payslips, certificates, year, declared);
+  const { certificates, filed, payslips } = read(documents, []);
+  return taxReturn(
+    payslips,
+    certificates,
+    year,
+    declared,
+    filed.find((one) => one.year === year),
+  );
 };
 const estimate = (documents: ReadonlyArray<Document>, declared?: Declared) => {
   const result = outcome(documents, 2025, declared);
@@ -677,6 +684,135 @@ describe("a year's 730", () => {
     });
   });
 
+  describe("beside the real 730 of its year", () => {
+    const documents = [settled(), surtaxes("MILANO", "LOMBARDIA")];
+    /** The 730 of that year as the tax office gives it back: the same year, with 190 € of
+     * credits for expenses that no employer knew, which come back. */
+    const real = (lines: Readonly<Record<number, number>> = {}, results = {}) =>
+      filedReturn({
+        year: 2025,
+        lines: {
+          4: 30000,
+          11: 30000,
+          14: 30000,
+          16: 7140,
+          25: 1801,
+          28: 190,
+          34: 1000,
+          48: 2991,
+          50: 4149,
+          59: 4339,
+          60: -190,
+          71: 30000,
+          72: 424,
+          73: 424,
+          75: 240,
+          76: 240,
+          78: 72,
+          79: 72,
+          ...lines,
+        },
+        results: { 91: { back: 190 }, ...results },
+      });
+
+    test("takes from it what no employer knows, and agrees line by line", () => {
+      // Nothing is typed: the credits for expenses are the real return's.
+      const found = estimate([...documents, real()]);
+      expect(found.total).toBe(190);
+      expect(found.real).toEqual({
+        file: "730.pdf",
+        total: 190,
+        offset: 0,
+        agrees: true,
+        extra: [],
+        verdict: "Il tuo 730/2026 dà un rimborso di 190 €, e la stima torna con lui rigo per rigo.",
+      });
+      // Each row has what the real one says on its lines: several lines add up.
+      expect(found.steps.every(({ amount, filed }) => filed === amount)).toBe(true);
+      expect(found.steps.find(({ line }) => line === "28–33, 37–38")).toMatchObject({
+        amount: 190,
+        filed: 190,
+      });
+      expect(found.results.map(({ amount, filed, line }) => [line, amount, filed])).toEqual([
+        ["91", 190, 190],
+        ["92", 0, 0],
+        ["93", 0, 0],
+      ]);
+      // The income from work is a row of its own, to be held against line 4.
+      expect(lines(found)).toMatchObject({ 4: 30000 });
+      expect(found.notes.join(" ")).toContain(
+        "Dal tuo 730/2026: le detrazioni per spese, 190 €. Quello che scrivi tu prende il loro posto.",
+      );
+      // Without it nothing changes: no row has another figure beside it.
+      const alone = estimate(documents);
+      expect(alone.real).toBeNull();
+      expect(alone.steps.every(({ filed }) => filed === null)).toBe(true);
+      expect(lines(alone)).not.toHaveProperty("4");
+    });
+
+    test("says where the two differ, when what is typed isn't what it has", () => {
+      const found = estimate([...documents, real()], { credits: 500 });
+      expect(found.total).toBe(500);
+      expect(found.real).toMatchObject({
+        total: 190,
+        agrees: false,
+        verdict: "Il tuo 730/2026 dà un rimborso di 190 €. La stima non torna in 3 righi.",
+      });
+      const apart = [...found.steps, ...found.results].filter(
+        ({ amount, filed }) => filed !== amount,
+      );
+      expect(apart.map(({ line }) => line)).toEqual(["28–33, 37–38", "50", "91"]);
+      expect(found.notes.join(" ")).not.toContain("Dal tuo 730/2026");
+      expect(printed(found)).toMatch(/Detrazioni per spese +28–33, 37–38 +500 € +190 € +≠/);
+      expect(printed(found)).toMatch(/Totale +\+500 € +\+190 € +≠/);
+    });
+
+    test("takes its deductible expenses too, and names what it has more", () => {
+      // 1.000 € less of income, a house, and an advance for the year after.
+      const more = real({ 3: 800, 13: 1000, 14: 29800 }, { 91: { back: 540 }, 94: { taken: 300 } });
+      const found = estimate([...documents, more]);
+      expect(lines(found)).toMatchObject({ 13: 1000, 14: 29000 });
+      expect(found.real).toMatchObject({
+        total: 240,
+        agrees: false,
+        extra: [
+          { line: "3", amount: 800 },
+          { line: "94", amount: -300 },
+        ],
+      });
+      expect(found.notes.join(" ")).toContain(
+        "Il tuo 730 ha anche il rigo 3, 800 € e il rigo 94, −300 €: nella stima non ci sono, o valgono zero.",
+      );
+      expect(found.notes.join(" ")).toContain("gli oneri deducibili, 1.000 € e le detrazioni");
+    });
+
+    test("says how much of what comes back pays other taxes, and isn't paid out", () => {
+      const found = estimate([...documents, real({}, { 91: { back: 190, used: 70 } })]);
+      expect(found.real).toMatchObject({
+        total: 190,
+        offset: 70,
+        agrees: true,
+        verdict:
+          "Il tuo 730/2026 dà un credito di 190 €: 70 € per pagare altre imposte con l'F24, e 120 € a rimborso, e la stima torna con lui rigo per rigo.",
+      });
+    });
+
+    test("is held against the estimate of its own year only", () => {
+      const other = filedReturn({ year: 2024, lines: { 11: 5000 }, file: "old.pdf" });
+      expect(estimate([...documents, other]).real).toBeNull();
+      // One that closes even says so.
+      const even = filedReturn({
+        year: 2025,
+        lines: { 4: 30000, 11: 30000, 14: 30000, 16: 7140, 25: 1801, 34: 1000, 50: 4339, 59: 4339 },
+        results: { 92: { little: 9 } },
+      });
+      expect(estimate([...documents, even]).real).toMatchObject({
+        total: 0,
+        verdict: expect.stringContaining("Il tuo 730/2026 chiude in pari"),
+      });
+    });
+  });
+
   test("has the surtaxes of its own year", () => {
     const of = (town: string, region: string, income: number, year?: number) =>
       Math.round(placeNamed(town, region, year)?.regional(income) ?? 0);
@@ -814,6 +950,33 @@ describe("the 730 in the window", () => {
         2026,
       ).resident,
     ).toBeNull();
+  });
+
+  test("has the real 730 beside the estimate when its PDF is in the folder", () => {
+    const real = filedReturn({
+      year: 2025,
+      lines: { 11: 24000, 28: 133 },
+      results: { 91: { back: 1728 } },
+    });
+    const shown = said(load([...year, real]));
+    expect(shown).toContain("Nel tuo 730");
+    expect(shown.join(" ")).toContain("Il tuo 730/2026 dà un rimborso di 1.728 €");
+    // What it has of the person's own is in the count, with nothing typed.
+    expect(shown.at(shown.indexOf("Detrazioni per spese") + 1)).toBe("133 €");
+    expect(shown.at(shown.indexOf("Totale") + 1)).toBe("+1.728 €");
+    expect(shown.at(shown.indexOf("Totale") + 2)).toBe("+1.728 €");
+    expect(said(load(year))).not.toContain("Nel tuo 730");
+    // One that comes while the window is open says where it is.
+    const before = load(year);
+    const after = State.loaded(before, {
+      documents: [...year, real],
+      unreadable: [],
+      folder: "/tmp",
+      error: null,
+    });
+    expect(after.notices).toEqual([
+      { tone: "good", text: "Il 730/2026 è nella pagina del 2025, accanto alla stima." },
+    ]);
   });
 
   test("reads an amount as people write one, the same as the command", () => {

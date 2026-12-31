@@ -18,6 +18,7 @@ import { latestOf, together } from "../raycast/src/placed.ts";
 import { nameOf } from "../raycast/src/words.ts";
 import type { Placed } from "../src/cli/Output.ts";
 import { certificateKey, isCertificateKey } from "../src/domain/Certificate.ts";
+import { filedKey, isFiledKey } from "../src/domain/Filed.ts";
 
 const placed = (some: Partial<Placed>): Placed => ({
   added: [],
@@ -82,6 +83,12 @@ test("names a certificate that came with the payslips, and doesn't open the app 
   // The payslip is what the app opens, though a certificate's key sorts after every month.
   expect(latestOf(all)).toBe("2026-03");
   expect(latestOf(placed({ added: [cu26] }))).toBeUndefined();
+  // Nor is a tax return's, which the app makes as the extension reads it.
+  const filed = filedKey({ year: 2025 });
+  expect([filed, isFiledKey(filed), nameOf(filed)]).toEqual(["730-2026", true, "730/2026"]);
+  const returned = together(placed({ added: ["2026-03", filed] }), placed({}));
+  expect(returned.messages).toEqual(["Marzo 2026 aggiunta.", "730/2026 aggiunta."]);
+  expect(latestOf(returned)).toBe("2026-03");
 });
 
 test("only runs the app's code that needs no package, since the extension has its own", () =>

@@ -22,8 +22,8 @@ export const together = (first: Placed, second: Placed): Placed => {
   };
 };
 
-/** The latest payslip that they brought, or undefined. A certificate isn't one, and the
- * app has no page to open by its key. */
+/** The latest payslip that they brought, or undefined. A certificate isn't one, nor is a tax
+ * return, and the app has no page to open by their keys. */
 export const latestOf = ({ added, replaced }: Placed) =>
   [...added, ...replaced]
     .filter((key) => !isCertificate(key))

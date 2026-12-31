@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { isCertificateKey } from "./Certificate.ts";
+import { isFiledKey } from "./Filed.ts";
 import type { Plan } from "./Import.ts";
 import { Extraction } from "./Pdf.ts";
 
@@ -45,7 +46,7 @@ export const nodeWorks = (version: string | null) => {
 export const summary = (fetched: Fetched, plan: Plan) => {
   // Deel has certificates too, which aren't counted among the payslips.
   const payslips = (copies: Plan["copies"]) =>
-    copies.filter(({ key }) => !isCertificateKey(key)).length;
+    copies.filter(({ key }) => !isCertificateKey(key) && !isFiledKey(key)).length;
   const certificates = [...plan.copies, ...plan.replacements].filter(({ key }) =>
     isCertificateKey(key),
   ).length;
