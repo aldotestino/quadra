@@ -19,6 +19,9 @@ export const Filed = Schema.Struct({
   /** What each tax comes to, by the number of its line, from 91 on: positive is given back,
    * negative is still to pay. */
   results: Schema.Record(Schema.String, Schema.Number),
+  /** How much of what is given back pays other taxes with the F24, by the person's choice:
+   * that part is a credit all the same, and isn't paid out. */
+  offset: Schema.Number,
 });
 export type Filed = typeof Filed.Type;
 
@@ -49,7 +52,7 @@ const NEAR = 6;
 const LAST = { line: 83, result: 101 };
 /** The taxes' lines have columns: what isn't given back and what is, what isn't taken and
  * what is. Each column has its number above the first line. */
-const COLUMNS = { back: [2, 3], taken: [6, 7] } as const;
+const COLUMNS = { back: [2, 3], offset: [4], taken: [6, 7] } as const;
 
 /** Reads a 730, or returns `undefined` when the PDF isn't one that it can read. */
 export const parseFiled = (document: Document): Filed | undefined => {
@@ -85,6 +88,7 @@ export const parseFiled = (document: Document): Filed | undefined => {
 
   const lines: Record<string, number> = {};
   const results: Record<string, number> = {};
+  let offset = 0;
   /** Where each column of the taxes' lines starts, by its number. */
   let columns: ReadonlyArray<{ readonly number: number; readonly x0: number }> = [];
   for (const label of labels) {
@@ -122,6 +126,7 @@ export const parseFiled = (document: Document): Filed | undefined => {
       );
     const amount = sum(COLUMNS.back) - sum(COLUMNS.taken);
     if (amount !== 0) results[label.text] = amount;
+    offset += sum(COLUMNS.offset);
   }
   return {
     year,
@@ -130,6 +135,7 @@ export const parseFiled = (document: Document): Filed | undefined => {
     hash: document.hash,
     lines,
     results,
+    offset,
   };
 };
 

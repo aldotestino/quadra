@@ -87,7 +87,10 @@ export const TaxReturn = Schema.Struct({
   real: Schema.NullOr(
     Schema.Struct({
       file: Schema.String,
+      /** What its taxes come to. When it is given back, `offset` is the part that pays other
+       * taxes with the F24, by the person's choice, and isn't paid out. */
       total: Schema.Number,
+      offset: Schema.Number,
       /** Whether every line that both have is the same, and the real one has no other. */
       agrees: Schema.Boolean,
       /** The lines that the real one has and this one doesn't, or has as nothing. */
@@ -728,6 +731,11 @@ export const taxReturn = (
       : amount > 0
         ? `dà un rimborso di ${euroRounded(amount)}`
         : `chiede ${euroRounded(-amount)}`;
+  /** The same of the real one, which can use a part of what comes back to pay other taxes. */
+  const paidOut = (amount: number, offset: number) =>
+    amount > 0 && offset > 0
+      ? `dà un credito di ${euroRounded(amount)}: ${euroRounded(offset)} per pagare altre imposte con l'F24, e ${euroRounded(amount - offset)} a rimborso`
+      : comes(amount);
   const apart = differing.length + extra.length;
   const held =
     real === null
@@ -735,12 +743,13 @@ export const taxReturn = (
       : {
           file: real.file,
           total: totalOf(real),
+          offset: real.offset,
           agrees: apart === 0 && totalOf(real) === total,
           extra,
           verdict:
             apart === 0 && totalOf(real) === total
-              ? `Il tuo ${filedTitle(real)} ${comes(totalOf(real))}, e la stima torna con lui rigo per rigo.`
-              : `Il tuo ${filedTitle(real)} ${comes(totalOf(real))}. La stima non torna ${apart === 1 ? "in un rigo" : apart === 0 ? "nel totale" : `in ${apart} righi`}.`,
+              ? `Il tuo ${filedTitle(real)} ${paidOut(totalOf(real), real.offset)}, e la stima torna con lui rigo per rigo.`
+              : `Il tuo ${filedTitle(real)} ${paidOut(totalOf(real), real.offset)}. La stima non torna ${apart === 1 ? "in un rigo" : apart === 0 ? "nel totale" : `in ${apart} righi`}.`,
         };
 
   const bare = sources.filter(({ country, from }) => from === "payslips" && country === "it");

@@ -569,6 +569,8 @@ export const certificate = (options: {
  * the columns apart what is too little for either. */
 interface Settled {
   readonly back?: number;
+  /** How much of it pays other taxes with the F24, and isn't paid out. */
+  readonly used?: number;
   readonly little?: number;
   readonly taken?: number;
   readonly kept?: number;
@@ -690,8 +692,8 @@ export const filedReturn = (options: {
           ? [
               box(found.little, 250, cents),
               box(found.back, 315, cents),
-              box(undefined, 380, ",00"),
-              box(found.back, 444, cents),
+              box(found.used, 380, cents),
+              box((found.back ?? 0) - (found.used ?? 0), 444, cents),
               box(found.kept, 488, cents),
             ]
           : []),

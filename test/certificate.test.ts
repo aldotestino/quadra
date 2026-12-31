@@ -840,6 +840,12 @@ describe("certificates in the folder", () => {
       copies: [],
       replacements: [{ key: `cu-2026-${FIRST}`, from: "/tmp/copia.pdf", name: "cu.pdf" }],
     });
+    // The one that is there already, and a newer one after it: the second takes its place.
+    expect(plan([], files(first, again), [], known)).toEqual({
+      copies: [],
+      replacements: [{ key: `cu-2026-${FIRST}`, from: "/tmp/copia.pdf", name: "cu.pdf" }],
+      notes: [{ ok: true, text: "La CU 2026 di ESEMPIO S.P.A. è già presente." }],
+    });
     // Two of the same in one go: the second is left out.
     expect(plan([], files(first, again)).notes).toEqual([
       { ok: false, text: "copia.pdf: stessa certificazione di cu.pdf, quindi è stato ignorato." },

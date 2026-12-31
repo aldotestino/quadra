@@ -89,8 +89,12 @@ export const plan = (
         return copy === undefined ? [] : [{ list, index, copy }];
       })[0];
       if (known?.hash === certificate.hash) {
+        // It is in the folder already, so it isn't among the ones that are coming: a newer
+        // version after it still takes the folder's place.
         notes.push({ ok: true, text: `La ${certificateTitle(certificate)} è già presente.` });
-      } else if (twin !== undefined && better(twin) && planned !== undefined) {
+        continue;
+      }
+      if (twin !== undefined && better(twin) && planned !== undefined) {
         planned.list[planned.index] = { ...planned.copy, from: certificate.path };
         notes.push(same(certificate, twin));
       } else if (twin !== undefined && !better(twin)) {
@@ -117,7 +121,9 @@ export const plan = (
       const key = filedKey(real);
       if (known?.hash === real.hash) {
         notes.push({ ok: true, text: `Il ${filedTitle(real)} è già presente.` });
-      } else if (twin !== undefined) {
+        continue;
+      }
+      if (twin !== undefined) {
         notes.push({
           ok: false,
           text: `${real.file}: stesso 730 di ${twin.file}, quindi è stato ignorato.`,

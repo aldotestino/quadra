@@ -36,6 +36,7 @@ describe("a 730 from the tax office", () => {
       hash: "730 2025",
       lines: { 4: 31500, 11: 31500, 13: 420, 14: 31080, 16: 7518, 25: 1671, 28: 133, 34: 1000 },
       results: { 91: 1348 },
+      offset: 0,
     });
     // The lines of the other pages have other numbers, and a figure of the form's own pages
     // has no line of these.
@@ -92,6 +93,11 @@ describe("a 730 from the tax office", () => {
     expect(found.results).toEqual({ 91: 800, 92: 9, 93: -7, 94: -300, 97: -45 });
     expect(totalOf(found)).toBe(800 - 300 - 45);
     expect(lineOf(read1(whole()), [28, 29, 30, 34])).toBe(1133);
+    // A part of what comes back can pay other taxes with the F24: it is a credit all the same.
+    const used = read1(filedReturn({ year: 2025, results: { 91: { back: 800, used: 300 } } }));
+    expect(used).toMatchObject({ results: { 91: 800 }, offset: 300 });
+    expect(totalOf(used)).toBe(800);
+    expect(found.offset).toBe(0);
   });
 
   test("has its year from the title, and a name by the form's", () => {
@@ -159,6 +165,12 @@ describe("a 730 in the folder", () => {
     expect(plan([], files(first, again)).notes).toEqual([
       { ok: false, text: "copia.pdf: stesso 730 di 730.pdf, quindi è stato ignorato." },
     ]);
+    // The one that is there already, and a newer one after it: the second takes its place.
+    expect(plan([], files(first, again), [], [], known)).toEqual({
+      copies: [],
+      replacements: [{ key: "730-2026", from: "/tmp/copia.pdf", name: "730.pdf" }],
+      notes: [{ ok: true, text: "Il 730/2026 è già presente." }],
+    });
     // A name that is taken gets a number.
     expect(plan([], files(first), ["730-2026.pdf"]).copies[0]?.name).toBe("730-2026-2.pdf");
   });

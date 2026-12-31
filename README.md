@@ -553,6 +553,8 @@ beside the estimate. Nothing has to be typed then:
   says whether they agree line by line;
 - a note names the lines that the real one has and the estimate doesn't, such as a house or
   an advance for the year after.
+- when a part of what comes back pays other taxes with the F24, by the person's choice, the
+  card says how much, and how much is paid out.
 
 The app reads its "prospetto di liquidazione", the 730-3, by the numbers of its lines and by
 where the figures are, as it reads a certificate (`src/domain/Filed.ts`), and only the column

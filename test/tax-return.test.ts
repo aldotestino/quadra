@@ -722,6 +722,7 @@ describe("a year's 730", () => {
       expect(found.real).toEqual({
         file: "730.pdf",
         total: 190,
+        offset: 0,
         agrees: true,
         extra: [],
         verdict: "Il tuo 730/2026 dà un rimborso di 190 €, e la stima torna con lui rigo per rigo.",
@@ -783,6 +784,17 @@ describe("a year's 730", () => {
         "Il tuo 730 ha anche il rigo 3, 800 € e il rigo 94, −300 €: nella stima non ci sono, o valgono zero.",
       );
       expect(found.notes.join(" ")).toContain("gli oneri deducibili, 1.000 € e le detrazioni");
+    });
+
+    test("says how much of what comes back pays other taxes, and isn't paid out", () => {
+      const found = estimate([...documents, real({}, { 91: { back: 190, used: 70 } })]);
+      expect(found.real).toMatchObject({
+        total: 190,
+        offset: 70,
+        agrees: true,
+        verdict:
+          "Il tuo 730/2026 dà un credito di 190 €: 70 € per pagare altre imposte con l'F24, e 120 € a rimborso, e la stima torna con lui rigo per rigo.",
+      });
     });
 
     test("is held against the estimate of its own year only", () => {
