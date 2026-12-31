@@ -70,8 +70,8 @@ describe("a Certificazione Unica", () => {
       income: 13000.5,
       fixedTerm: null,
       unlike: null,
-      days: 185,
-      start: "2024-12-09",
+      days: 214,
+      start: "2024-11-15",
       end: null,
       relief: null,
       irpef: 2100,
@@ -138,7 +138,7 @@ describe("a Certificazione Unica", () => {
         expect(read1(certificate({ ...open, end: start }))).toMatchObject({
           start: date,
           end: date,
-          days: 185,
+          days: 214,
         });
       }
     }
@@ -149,8 +149,8 @@ describe("a Certificazione Unica", () => {
     // beside the boxes. None of them is an amount, and none is taken for the number of one.
     const { days, ...found } = read1(whole());
     // The days are read as days, and as nothing else.
-    expect(days).toBe(185);
-    expect(Object.values(found)).not.toContain(185);
+    expect(days).toBe(214);
+    expect(Object.values(found)).not.toContain(214);
     expect(found.irpef).toBe(2100);
     expect(found.municipal).toBe(90.1);
   });

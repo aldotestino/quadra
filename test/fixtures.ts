@@ -487,8 +487,8 @@ export const certificate = (options: {
   say(0, 700, 60, "1");
   say(0, 700, 80, "RSSMRA80A01H501U");
   say(0, 700, 320, "ROSSI", "MARIO");
-  say(0, 680, 80, "27", "09", "1980");
-  say(0, 640, 80, "11", "03", String(year + 1));
+  say(0, 680, 80, "14", "06", "1980");
+  say(0, 640, 80, "20", "02", String(year + 1));
 
   // The income and what was withheld on it.
   const fiscal = options.fiscal ?? {};
@@ -497,11 +497,11 @@ export const certificate = (options: {
   // The days, and the day the job began: figures that aren't amounts, beside their numbers.
   say(1, 700, 120, "5");
   say(1, 700, 224, "6");
-  const { days = 185 } = options;
+  const { days = 214 } = options;
   if (days !== null) say(1, 700 + dy, 236, String(days));
   say(1, 700, 280, "7");
   say(1, 700, 322, "8");
-  const { end, start = `09/12/${year - 1}` } = options;
+  const { end, start = `15/11/${year - 1}` } = options;
   say(1, 700, 336, ...start.split("/"));
   say(1, 700, 456, "9");
   if (end !== undefined) say(1, 700, 468, ...end.split("/"));
