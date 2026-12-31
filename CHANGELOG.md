@@ -1,5 +1,19 @@
 # quadra
 
+## 1.5.0
+
+### Minor Changes
+
+- 5d8f1ac: The app reads the CU of a fee too, such as occasional work or a bank's bonus: the page of its year has the fee, the tax withheld and where it is declared, and the "730 di prova" counts the occasional ones. It also reads the copies of a CU that the Agenzia delle Entrate's site gives, which have the number of the filing at the top.
+- cd2ebf8: The app reads the modello 730 that the tax office gives back as a PDF: put in the folder, it is beside the "730 di prova" of its year, line by line, with the lines where the two differ in red. Its deductible expenses and its credits are the estimate's, so nothing has to be typed. `quadra 730` and the MCP server's `estimate_tax_return` have the same, and `quadra add`, Raycast and the window copy it as `730-2026.pdf`.
+- 5d8f1ac: A "730 di prova" on the page of a year: what the modello 730 of that income should come to, line by line, to check the real one. It starts from the CUs, or from the payslips when one isn't there, and has two fields for your own deductible expenses and tax credits. `quadra 730` and the MCP server's `estimate_tax_return` have the same. It is an estimate and can't be filed. It has the rules of the income of 2025 and 2026.
+- 969438f: The "730 di prova" takes what you spent on health and works out its credit, and it works out a year with payslips of Italy and of Spain. It asks where you were resident for tax: resident in Italy, the pay of Spain is in the return too, less the tax paid there, and you can say the tax that is final and a conventional pay; resident in Spain, it says why there is no 730. `quadra 730` has `--medical`, `--resident`, `--foreign-tax` and `--conventional`, and the MCP server's `estimate_tax_return` has the same.
+
+### Patch Changes
+
+- 5d8f1ac: The app knows a CU that is on the form of the year before, which an employer gives when a job ends during the year: it reads it with that form's boxes and says that it is one. The "730 di prova" doesn't take the sum of the law 207/2024 as unpaid when such a form has no box for it.
+- dfe085e: What you write in the card of a "730 di prova" is there the next time the app opens: what you spent on health, the credits, the deductible expenses, where you were resident for tax, the tax paid abroad and the conventional pay. Choosing another folder of payslips forgets it.
+
 ## 1.4.1
 
 ### Patch Changes
