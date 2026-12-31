@@ -530,11 +530,38 @@ the family, the bonuses and the surtaxes. An employer without a certificate is r
 payslips, once the year is over: then there are no surtaxes, and its bonuses are taken as
 right.
 
-What no employer knows has two fields, and two flags in the command: the deductible expenses
-(line 13), and the credits for expenses and rent (lines 28 to 33, 37 and 38 together). Copied
-from the real 730-3, they leave only what the rest of it should come to. They aren't kept when
-the app closes. An amount is written the same in the fields and in the flags: `1250`, `1.250`
-or `350,50`.
+What no employer knows has three fields, and as many flags in the command:
+
+- what was spent on health in the year, as line E1 of the form has it. The app works out its
+  credit, which is 19% of what is over the first 129,11 €;
+- the other credits for expenses and rent, lines 28 to 33, 37 and 38 of the 730-3 together: the
+  credits, not the expenses;
+- the deductible expenses, line 13.
+
+Each field says where its number is. They aren't kept when the app closes. An amount is
+written the same in the fields and in the flags: `1250`, `1.250` or `350,50`.
+
+### A year with pay of two countries
+
+A country taxes all the income of who is resident there, and of the others only what is earned
+there. So a year with payslips of Italy and of Spain makes another return, or none, by where
+the person was resident for tax, which the app can't know: it asks, in the card and with
+`--resident`. It is usually the country where they lived for more than half of the year.
+
+- **Resident in Italy**, the return has the pay of Spain too: the pay less the contributions,
+  as its payslips have them. The tax withheld there comes off the Italian one, on line G4 of
+  the form and 53 of the 730-3, up to the share of the gross tax that that income has in the
+  whole income, and to the tax that is left. It is article 165 of the TUIR, and articles 15 and
+  22 of the treaty between the two countries. The surtaxes are on all the income, and aren't
+  due when that credit leaves no IRPEF.
+- Two more fields are for what the payslips can't say. One is the tax paid there for good,
+  when it isn't the one withheld: only a tax that is final counts. The other is the
+  conventional pay, set by a decree every year, which who works abroad for more than 183 days
+  in twelve months declares in the place of the real one: when it is less, the tax paid there
+  counts in the same part.
+- **Resident in Spain**, there is no 730: it is for residents, of that year and of the one
+  after. Italy taxes only the pay of the work done in Italy, with the "modello Redditi", and
+  Spain all the year's income, less the Italian tax. The app says so, and doesn't work it out.
 
 - With one employer and no expenses it comes to about zero, because the employer settled the
   year already. With two that didn't know of each other, it says what is missing.
@@ -552,8 +579,7 @@ or `350,50`.
 - It has the rules of the income of 2025 and 2026. Houses, income without a certificate, productivity bonuses
   taxed apart, last year's credits, the IRPEF advance for the next year and the regions' discounts
   for children aren't in it.
-- A year with Spanish payslips too isn't worked out: residence and the taxes paid abroad
-  decide it. Nor is one with a pension on its certificate.
+- A year with a pension on its certificate isn't worked out.
 
 ## Deel
 
@@ -656,7 +682,8 @@ quadra years 2026                    # one year, by employer
 quadra fund                          # pension fund against the deductible limit
 quadra cu 2025                       # that year's Certificazione Unica against its payslips
 quadra 730 2025                       # what that year's 730 should come to, to check the real one
-quadra 730 2025 --credits 300         # with your own credits for expenses. --deductible too
+quadra 730 2025 --medical 700         # with what you spent on health. --credits and --deductible too
+quadra 730 2026 --resident it         # a year with pay of Spain too, resident in Italy
 quadra export                        # every line of every payslip, as CSV
 quadra export 2026 --summary         # one row for each payslip of a year
 quadra export --out ~/buste.csv      # a new file, which Excel opens with its accents

@@ -4,7 +4,7 @@ import { Comparison, FundYear, YearTotals } from "../domain/Analysis.ts";
 import { Checked } from "../domain/Certificate.ts";
 import { Status, View } from "../domain/Control.ts";
 import { Overview, overview } from "../domain/News.ts";
-import { Category } from "../domain/Payslip.ts";
+import { Category, Country } from "../domain/Payslip.ts";
 import { TaxReturn } from "../domain/TaxReturn.ts";
 import { Line, linesFound, Placed, summarize, Summary } from "./Output.ts";
 import { Payslips } from "./Payslips.ts";
@@ -103,16 +103,40 @@ const tools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("estimate_tax_return", {
     description:
-      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income, and occasional fees that have a CU, only: pass the person's own expenses in `deductible` and `credits`, as their real 730-3 has them, and read `notes` for what is left out. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out, such as one with Spanish payslips too.",
+      "For Italy only. Estimates what the modello 730 of a year should come to, from the CUs and, for an employer without one, from the payslips. It is only for checking a real 730: it isn't a tax return, can't be filed and isn't tax advice, so say so. `steps` follow the 730-3, with its line numbers where they are known. In `results` and `total` a positive amount is given back and a negative one is still to pay. It knows employment income, and occasional fees that have a CU, only: pass what the person spent on health in `medical`, their other credits in `credits` and their deductible expenses in `deductible`, and read `notes` for what is left out. A year with payslips of two countries fails until `resident` says where the person was resident for tax, which is theirs to say: ask them, don't guess. Resident in Italy, the pay of the other country is declared too, with a credit for the tax paid there, and `abroad` has both. `year` is the year of the income, one before the form's: the latest that can be worked out by default. Fails, saying why, when the year can't be worked out.",
     parameters: Schema.Struct({
       year: Schema.optionalKey(Schema.Int),
-      deductible: Schema.optionalKey(
-        Schema.Finite.annotate({ description: "Deductible expenses in euros, line 13" }),
+      medical: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "Medical expenses of the year in euros, as line E1 of the 730 has them. The expenses, not the credit: the credit is worked out",
+        }),
       ),
       credits: Schema.optionalKey(
         Schema.Finite.annotate({
           description:
-            "Tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 together. The credits, not the expenses",
+            "The other tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 together, without the one of `medical`. The credits, not the expenses",
+        }),
+      ),
+      deductible: Schema.optionalKey(
+        Schema.Finite.annotate({ description: "Deductible expenses in euros, line 13" }),
+      ),
+      resident: Schema.optionalKey(
+        Country.annotate({
+          description:
+            "Where the person was resident for tax in that year: usually the country where they lived for more than half of it",
+        }),
+      ),
+      foreignTax: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "The tax paid for good in the other country, in euros, when it isn't the one withheld on the payslips",
+        }),
+      ),
+      conventional: Schema.optionalKey(
+        Schema.Finite.annotate({
+          description:
+            "The conventional pay of the work in the other country, in euros, which takes the place of the real pay for who stays abroad for more than 183 days in twelve months. Only pass it when the person says that it applies to them: the tax paid there then counts in the same part",
         }),
       ),
     }),
@@ -208,8 +232,8 @@ const handlers = tools.toLayer(
           Effect.map((certificates) => ({ certificates })),
           failure,
         ),
-      estimate_tax_return: ({ credits, deductible, year }) =>
-        payslips.estimate(optional(year), { credits, deductible }).pipe(failure),
+      estimate_tax_return: ({ year, ...declared }) =>
+        payslips.estimate(optional(year), declared).pipe(failure),
       add_payslips: ({ only, paths, replace }) =>
         payslips.add(paths, replace === true && only ? only : (replace ?? false)).pipe(failure),
       sync_from_deel: ({ only, replace }) =>

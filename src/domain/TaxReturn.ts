@@ -7,9 +7,10 @@ import {
   onlyFees,
   saysExempt,
 } from "./Certificate.ts";
+import { COUNTRIES } from "./Countries.ts";
 import { bracketsOf, incomeOf, placeOf, taxOn } from "./ForecastItaly.ts";
 import { euro, euroRounded } from "./Format.ts";
-import { monthsIn, type Payslip, round, sum } from "./Payslip.ts";
+import { Country, monthsIn, type Payslip, round, sum } from "./Payslip.ts";
 import { placeNamed, progressive } from "./Places.ts";
 
 // What the "modello 730" of a year should come to, from the certificates and the payslips. It
@@ -26,6 +27,8 @@ const NUMBERED = 2026;
 const TOO_LITTLE = 12;
 /** How much of the town's surtax is paid ahead for the year after. */
 const AHEAD = 0.3;
+/** Medical expenses give a credit of this share of what is over this much: line E1. */
+const MEDICAL = { rate: 0.19, free: 129.11 };
 
 export const TaxReturn = Schema.Struct({
   /** The year of the income, and the form's, which is the one after. */
@@ -33,7 +36,27 @@ export const TaxReturn = Schema.Struct({
   form: Schema.Number,
   /** Where each employer's figures come from. */
   sources: Schema.Array(
-    Schema.Struct({ employer: Schema.String, from: Schema.Literals(["cu", "payslips"]) }),
+    Schema.Struct({
+      employer: Schema.String,
+      from: Schema.Literals(["cu", "payslips"]),
+      /** Where the pay is from. Another country's has no certificate. */
+      country: Country,
+    }),
+  ),
+  /** The pay of another country, which a year has when the person was resident in Italy and
+   * worked there too. Null for a year that has none. */
+  abroad: Schema.NullOr(
+    Schema.Struct({
+      country: Country,
+      /** What its payslips say: the pay less the contributions, and the tax withheld. */
+      paid: Schema.Number,
+      withheld: Schema.Number,
+      /** What the return counts of them. They are others when the person says so. */
+      income: Schema.Number,
+      tax: Schema.Number,
+      /** What comes off the Italian tax for it. */
+      credit: Schema.Number,
+    }),
   ),
   /** The days of work, out of 365. */
   days: Schema.Number,
@@ -64,19 +87,37 @@ export const TaxReturn = Schema.Struct({
 });
 export type TaxReturn = typeof TaxReturn.Type;
 
-/** What the person's own return has and no employer knows, as the 730-3 has it. */
+/** What the person's own return has and no employer knows. */
 export interface Declared {
-  /** The "oneri deducibili", line 13. */
+  /** The "oneri deducibili", line 13 of the 730-3. */
   readonly deductible?: number | undefined;
-  /** The credits for expenses and rent, lines 28 to 33, 37 and 38. They take the place of the
-   * ones that the employer gave, which a return has to have again. */
+  /** The medical expenses of the year, as line E1 has them: their credit is worked out. */
+  readonly medical?: number | undefined;
+  /** The other credits for expenses and rent, lines 28 to 33, 37 and 38 of the 730-3. With
+   * the medical expenses they take the place of the ones that the employer gave, which a
+   * return has to have again. */
   readonly credits?: number | undefined;
+  /** Where the person was resident for tax in the year. A year with pay of two countries
+   * can't be worked out without it. */
+  readonly resident?: Country | undefined;
+  /** The tax paid for good in the other country, when it isn't the one that its payslips
+   * withheld. */
+  readonly foreignTax?: number | undefined;
+  /** The conventional pay of the work there, which takes the place of the real one for who
+   * stays abroad for more than 183 days in twelve months: article 51, comma 8-bis, of the
+   * TUIR. Only then does the income count in part, and its tax with it. */
+  readonly conventional?: number | undefined;
 }
+
+/** The other country that the year's payslips are of, when there is one. */
+export const abroadIn = (payslips: ReadonlyArray<Payslip>, year: number): Country | null =>
+  payslips.find((slip) => slip.year === year && slip.country !== "it")?.country ?? null;
 
 /** What one employer has of the year. */
 interface Source {
   readonly employer: string;
   readonly from: "cu" | "payslips";
+  readonly country: Country;
   /** Whether its certificate is on the form of the year before, which can't say every bonus. */
   readonly early: boolean;
   readonly income: number;
@@ -184,6 +225,7 @@ const fromCertificate = (one: Certificate, slips: ReadonlyArray<Payslip>): Sourc
   return {
     employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? one.employer.name ?? "",
     from: "cu",
+    country: "it",
     early: one.early,
     income: one.income,
     fixedTerm: (one.fixedTerm ?? 0) > 0,
@@ -220,6 +262,7 @@ const fromPayslips = (own: ReadonlyArray<Payslip>, before: number): Source => {
   return {
     employer: own.find((slip) => slip.employer?.name)?.employer?.name ?? "",
     from: "payslips",
+    country: "it",
     early: false,
     income: printed === null ? added : counts ? round(printed - before) : printed,
     fixedTerm: false,
@@ -288,16 +331,26 @@ const sourcesOf = (
   payslips: ReadonlyArray<Payslip>,
   certificates: ReadonlyArray<Certificate>,
   year: number,
+  declared: Declared,
 ) => {
   const slips = payslips.filter((slip) => slip.year === year);
   const italian = slips.filter((slip) => slip.country === "it");
+  const foreign = slips.filter((slip) => slip.country !== "it");
   const certified = certificates.filter((one) => one.year === year);
   const jobs = certified.filter((one) => !onlyFees(one));
   const { elsewhere, own, ...rest } = uncounted(jobs);
   let { unsure } = rest;
-  if (slips.length > italian.length) {
+  // A country taxes all the income of who lives there, and of the others only what is earned
+  // there: so the same payslips make another return, or none, by where the person was resident.
+  const away = declared.resident ?? abroadIn(payslips, year);
+  if (away !== null && away !== "it" && declared.resident === undefined) {
     return {
-      why: `Nel ${year} ci sono anche buste paga spagnole: con redditi in due Paesi contano la residenza e le imposte pagate all'estero, che l'app non sa calcolare.`,
+      why: `Nel ${year} ci sono anche buste paga in ${COUNTRIES[away].name}: il conto dipende da dove avevi la residenza fiscale quell'anno, che di solito è il Paese in cui hai vissuto per più di metà dell'anno. Da residente in Italia il 730 conta anche lo stipendio preso in ${COUNTRIES[away].name}, e scala l'imposta pagata lì.`,
+    };
+  }
+  if (away !== null && away !== "it") {
+    return {
+      why: `Con la residenza fiscale in ${COUNTRIES[away].name} nel ${year} il 730 non si può usare: è per chi è residente in Italia. L'Italia tassa solo lo stipendio del lavoro fatto in Italia, con il modello Redditi Persone Fisiche, e in ${COUNTRIES[away].name} si dichiara tutto l'anno, scalando l'imposta pagata in Italia. Questo conto l'app non lo fa.`,
     };
   }
   if (own.some(({ unlike }) => (unlike ?? 0) > 0)) {
@@ -361,7 +414,52 @@ const sourcesOf = (
     }
     sources.push(fromPayslips(of, sum(sources.map(({ income }) => income))));
   }
-  return { sources, fees, unsure };
+
+  // The pay of the other country, which a resident declares with the rest. Its employer
+  // withholds nothing for Italy, and pays none of Italy's bonuses.
+  const last = foreign.at(-1);
+  if (last === undefined) return { sources, fees, unsure, abroad: null };
+  if (last.month !== 12 && !payslips.some((slip) => slip.key > last.key)) {
+    return {
+      why: `Le buste paga del ${year} non arrivano a dicembre: il conto si può fare quando l'anno è finito, o con la CU.`,
+    };
+  }
+  const paid = round(incomeOf(foreign));
+  const withheld = round(-taxOn(foreign));
+  const income = Math.max(0, declared.conventional ?? paid);
+  const tax = Math.max(0, declared.foreignTax ?? withheld);
+  const employers = [...new Set(foreign.flatMap((slip) => slip.employer?.name ?? []))];
+  sources.push({
+    employer: listed(employers),
+    from: "payslips",
+    country: last.country,
+    early: false,
+    income,
+    fixedTerm: false,
+    relief: 0,
+    days: daysOf(foreign),
+    period: null,
+    irpef: 0,
+    family: 0,
+    expenses: 0,
+    surtaxes: { regional: 0, municipal: 0, ahead: 0 },
+    integrative: 0,
+    exempt: 0,
+  });
+  return {
+    sources,
+    fees,
+    unsure,
+    abroad: {
+      country: last.country,
+      paid,
+      withheld,
+      income,
+      tax,
+      // A conventional pay under the real one makes the income count in part: so does its tax.
+      counted: paid > 0 && income < paid ? (tax * income) / paid : tax,
+    },
+  };
 };
 
 /** Works out a year's return. `why` says what is missing for it. Undefined when the year has
@@ -381,9 +479,9 @@ export const taxReturn = (
       why: `L'app ha le regole del 730 solo per i redditi del ${listed(RETURN_YEARS.map(String))}.`,
     };
   }
-  const read = sourcesOf(payslips, certificates, year);
+  const read = sourcesOf(payslips, certificates, year, declared);
   if (read.sources === undefined) return { why: read.why };
-  const { fees, sources, unsure } = read;
+  const { abroad, fees, sources, unsure } = read;
 
   const add = (amount: (source: Source) => number) => sum(sources.map((one) => whole(amount(one))));
   /** The same when every source says it, and null when one doesn't. */
@@ -418,10 +516,28 @@ export const taxReturn = (
   const credit = isForFees ? forFees : whole(work + middle);
   const family = add((one) => one.family);
   const given = add((one) => one.expenses);
-  const expenses = declared.credits === undefined ? given : Math.max(0, whole(declared.credits));
+  // What was spent on health gives a credit of its own. With the other credits that the person
+  // says, it takes the place of the ones that the employer gave.
+  const medical = Math.max(0, whole(declared.medical ?? 0));
+  const cure = whole(Math.max(0, medical - MEDICAL.free) * MEDICAL.rate);
+  const typed = declared.credits !== undefined || declared.medical !== undefined;
+  const expenses = typed ? Math.max(0, whole(declared.credits ?? 0)) + cure : given;
   const wedge = whole(wedgeCredit(reference, part));
   const credits = family + credit + expenses + wedge;
   const net = Math.max(0, gross - credits);
+  // The tax paid abroad comes off the Italian one, up to the share of the gross tax that the
+  // income from abroad has in the whole income, and to the tax that is left: article 165 of the
+  // TUIR, and article 22 of the treaty with Spain.
+  const offset =
+    abroad === null || income === 0
+      ? 0
+      : Math.min(
+          whole(abroad.counted),
+          whole((gross * Math.min(whole(abroad.income), income)) / income),
+          net,
+        );
+  const due = net - offset;
+  const where = abroad === null ? "" : COUNTRIES[abroad.country].name;
   const withheld = add((one) => one.irpef) + addFees((fee) => fee.withheld ?? 0);
 
   const bonus = (due: number, paid: number | null) =>
@@ -454,13 +570,13 @@ export const taxReturn = (
   const paidRegional = known((one) => one.surtaxes?.regional ?? null);
   const paidMunicipal = known((one) => one.surtaxes?.municipal ?? null);
   const paidAhead = known((one) => one.surtaxes?.ahead ?? null);
-  // Who owes no IRPEF owes no surtax.
+  // Who owes no IRPEF owes no surtax: after the credit for the tax paid abroad, too.
   const surtaxes =
     then === null || paidRegional === null || paidMunicipal === null
       ? null
       : {
-          regional: { due: net === 0 ? 0 : whole(then.regional(taxable)), paid: paidRegional },
-          municipal: { due: net === 0 ? 0 : whole(then.municipal(taxable)), paid: paidMunicipal },
+          regional: { due: due === 0 ? 0 : whole(then.regional(taxable)), paid: paidRegional },
+          municipal: { due: due === 0 ? 0 : whole(then.municipal(taxable)), paid: paidMunicipal },
         };
 
   // Each employer takes the advance on its own income: the return takes the rest.
@@ -469,8 +585,8 @@ export const taxReturn = (
       ? null
       : { due: whole(surtaxes.municipal.due * AHEAD), paid: paidAhead };
 
-  const numbered = (line: string) => (year + 1 === NUMBERED ? line : null);
-  const step = (line: string, name: string, amount: number) => ({
+  const numbered = (line: string | null) => (year + 1 === NUMBERED ? line : null);
+  const step = (line: string | null, name: string, amount: number) => ({
     line: numbered(line),
     name,
     amount,
@@ -498,7 +614,7 @@ export const taxReturn = (
     ignored: amount !== 0 && Math.abs(amount) <= TOO_LITTLE,
   });
   const results = [
-    result("91", "IRPEF", withheld - net + (exempt?.change ?? 0) + (integrative?.change ?? 0)),
+    result("91", "IRPEF", withheld - due + (exempt?.change ?? 0) + (integrative?.change ?? 0)),
     ...(surtaxes === null
       ? []
       : [
@@ -511,7 +627,7 @@ export const taxReturn = (
   }
   const total = sum(results.flatMap(({ amount, ignored }) => (ignored ? [] : amount)));
 
-  const bare = sources.filter(({ from }) => from === "payslips");
+  const bare = sources.filter(({ country, from }) => from === "payslips" && country === "it");
   const named = listed(bare.map(({ employer }) => employer || "un datore di lavoro"));
   const notes = [
     "È una stima per controllare il 730 vero. Non è una dichiarazione e non si può presentare.",
@@ -544,10 +660,34 @@ export const taxReturn = (
       : [
           `Le detrazioni per i familiari, ${euroRounded(family)}, sono quelle della CU e non sono ricalcolate.`,
         ]),
-    ...(given === 0 || declared.credits !== undefined
+    ...(given === 0
       ? []
       : [
-          `Le detrazioni per spese, ${euroRounded(given)}, sono quelle già date dal datore di lavoro: nel 730 vero vanno indicate di nuovo.`,
+          typed
+            ? `Le detrazioni per spese già date dal datore di lavoro, ${euroRounded(given)}, qui non ci sono: contano quelle che hai scritto, come nel 730 vero.`
+            : `Le detrazioni per spese, ${euroRounded(given)}, sono quelle già date dal datore di lavoro: nel 730 vero vanno indicate di nuovo.`,
+        ]),
+    ...(medical === 0
+      ? []
+      : [
+          cure === 0
+            ? `Le spese sanitarie, ${euroRounded(medical)}, non danno detrazione: conta solo quello che supera ${euro(MEDICAL.free)}.`
+            : `Le spese sanitarie, ${euroRounded(medical)}, danno ${euroRounded(cure)} di detrazione: il 19% di quello che supera ${euro(MEDICAL.free)}.`,
+        ]),
+    ...(abroad === null
+      ? []
+      : [
+          `Da residente in Italia nel ${year} dichiari anche lo stipendio preso in ${where}, e l'imposta pagata lì si scala da quella italiana, fino all'IRPEF che pesa su quel reddito: è il rigo G4 del 730.`,
+          declared.conventional === undefined
+            ? `Il reddito del lavoro in ${where} qui è ${euroRounded(abroad.income)}, la paga meno i contributi delle buste paga. Chi resta all'estero più di 183 giorni in dodici mesi dichiara al suo posto una retribuzione convenzionale, fissata ogni anno con un decreto: se è il tuo caso, scrivila.`
+            : `Il reddito del lavoro in ${where} qui è la retribuzione convenzionale che hai scritto, ${euroRounded(abroad.income)}, al posto di ${euroRounded(abroad.paid)} delle buste paga.`,
+          ...(abroad.counted < abroad.tax
+            ? [
+                `È meno della paga vera, quindi dell'imposta pagata in ${where} conta la stessa parte: ${euroRounded(abroad.counted)}.`,
+              ]
+            : []),
+          `L'imposta pagata in ${where} è ${euroRounded(abroad.tax)}, ${declared.foreignTax === undefined ? "quella trattenuta sulle buste paga" : "come hai scritto"}: conta solo quella definitiva, che non può più essere rimborsata.`,
+          `Chi nel ${year + 1} non è più residente in Italia non può usare il 730: presenta il modello Redditi Persone Fisiche, con gli stessi conti.`,
         ]),
     ...(worked.added > days
       ? [
@@ -569,7 +709,7 @@ export const taxReturn = (
           `Un'imposta fino a ${euro(TOO_LITTLE)} non si rimborsa e non si trattiene: resta fuori dal totale.`,
         ]
       : []),
-    ...(net - withheld > 51
+    ...(due - withheld > 51
       ? [
           `Con un debito IRPEF il 730 può chiedere anche un acconto IRPEF per il ${year + 1}, che qui non c'è.`,
         ]
@@ -581,21 +721,34 @@ export const taxReturn = (
       year,
       form: year + 1,
       sources: [
-        ...sources.map(({ employer, from }) => ({ employer, from })),
+        ...sources.map(({ country, employer, from }) => ({ employer, from, country })),
         ...[...new Set(fees.map(({ from }) => from))].map((employer) => ({
           employer,
           from: "cu" as const,
+          country: "it" as const,
         })),
       ],
+      abroad:
+        abroad === null
+          ? null
+          : {
+              country: abroad.country,
+              paid: abroad.paid,
+              withheld: abroad.withheld,
+              income: abroad.income,
+              tax: abroad.tax,
+              credit: offset,
+            },
       days,
       town: surtaxes === null || then === null ? null : `${then.town} (${then.province})`,
       steps: [
-        ...(fees.length === 0
+        ...(fees.length === 0 && abroad === null
           ? []
-          : [
-              step("4", "Redditi di lavoro dipendente", pay),
-              step("5", "Altri redditi, dai compensi", paidFees),
-            ]),
+          : [step("4", "Redditi di lavoro dipendente", pay)]),
+        ...(abroad === null
+          ? []
+          : [step(null, `di cui dal lavoro in ${where}`, whole(abroad.income))]),
+        ...(fees.length === 0 ? [] : [step("5", "Altri redditi, dai compensi", paidFees)]),
         step("11", "Reddito complessivo", income),
         ...some("13", "Oneri deducibili", deductible),
         step("14", "Reddito imponibile", taxable),
@@ -607,6 +760,9 @@ export const taxReturn = (
         ...some("28–33, 37–38", "Detrazioni per spese", expenses),
         ...some("34", "Ulteriore detrazione", wedge),
         step("50", "Imposta netta", net),
+        ...(abroad === null
+          ? []
+          : [step("53", `Credito per l'imposta pagata in ${where}`, offset)]),
         step("59", "Ritenute IRPEF", withheld),
         ...changed(exempt, "Somma che non è reddito", ["65", "66", "67"]),
         ...changed(integrative, "Trattamento integrativo", ["68", "69", "70"]),

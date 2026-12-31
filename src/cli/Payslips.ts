@@ -15,7 +15,7 @@ import {
   unreadable,
 } from "../domain/News.ts";
 import type { Extraction } from "../domain/Pdf.ts";
-import { type Declared, taxReturn } from "../domain/TaxReturn.ts";
+import { abroadIn, type Declared, taxReturn } from "../domain/TaxReturn.ts";
 import { Native, NativeError } from "./Native.ts";
 
 export class NotFound extends Schema.TaggedError<NotFound, { readonly brand: unique symbol }>()(
@@ -124,10 +124,15 @@ export class Payslips extends Context.Service<Payslips>()("quadra/cli/Payslips",
       const done = tried.find((one) => "found" in one);
       if (done !== undefined && "found" in done) return done.found;
       const [first] = tried;
+      // A year with pay of two countries waits to be told where the person lived.
+      const asks =
+        declared.resident === undefined &&
+        Option.isSome(wanted) &&
+        abroadIn(payslips, wanted.value) !== null;
       return yield* new NotFound({
         message:
           first !== undefined && "why" in first
-            ? first.why
+            ? `${first.why}${asks ? ' Indica la residenza fiscale di quell\'anno: "it" o "es".' : ""}`
             : `No Italian payslips or certificates for ${Option.getOrElse(wanted, () => "any year")}`,
       });
     });

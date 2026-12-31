@@ -7,14 +7,17 @@ import { read } from "../src/domain/Analysis.ts";
 import { typedAmount } from "../src/domain/Format.ts";
 import type { Document } from "../src/domain/Pdf.ts";
 import { placeNamed } from "../src/domain/Places.ts";
-import { type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
+import { abroadIn, type Declared, taxReturn } from "../src/domain/TaxReturn.ts";
 import {
   certificate,
   feeCertificate,
   irpef,
+  irpf,
   pay,
   simple,
   simpleSpanish,
+  spanish,
+  spanishPay,
   zucchetti,
 } from "./fixtures.ts";
 
@@ -57,6 +60,18 @@ const surtaxes = (town: string, region: string) =>
       },
     ],
     net: "780,00",
+  });
+
+/** A month of pay in Spain: 4.000 €, less 254 € of contributions, with 760 € of tax withheld. */
+const nomina = (month: string) =>
+  spanish({
+    month,
+    lines: [
+      spanishPay("4000 00"),
+      { label: "Cotización Cont. Comu", amount: "254,00", at: "deduction" },
+      irpf("760,00", "19.00"),
+    ],
+    net: "2.986,00",
   });
 
 const outcome = (documents: ReadonlyArray<Document>, year = 2025, declared?: Declared) => {
@@ -144,6 +159,31 @@ describe("a year's 730", () => {
     expect(estimate(documents).total).toBe(-100);
     expect(estimate([given]).total).toBe(0);
     expect(estimate([given], { credits: 250 }).total).toBe(150);
+    // What was spent on health takes their place too, and a note says that they aren't there.
+    const cured = estimate([given], { medical: 1129 });
+    expect(cured.total).toBe(90);
+    expect(cured.notes.join(" ")).toContain(
+      "Le detrazioni per spese già date dal datore di lavoro, 100 €, qui non ci sono",
+    );
+  });
+
+  test("works out the credit of what was spent on health", () => {
+    const documents = [settled(), surtaxes("MILANO", "LOMBARDIA")];
+    // 19% of what is over the first 129,11 €: of 999,89 €.
+    const cured = estimate(documents, { medical: 1129 });
+    expect(lines(cured)).toMatchObject({ "28–33, 37–38": 190, 50: 4149 });
+    expect(cured.total).toBe(190);
+    expect(cured.notes.join(" ")).toContain(
+      "Le spese sanitarie, 1.129 €, danno 190 € di detrazione: il 19% di quello che supera 129,11 €.",
+    );
+    // It adds to the other credits, which are written as credits.
+    expect(estimate(documents, { medical: 1129, credits: 500 }).total).toBe(690);
+    // Up to that much there is none, and it says so.
+    const little = estimate(documents, { medical: 129 });
+    expect(little.total).toBe(0);
+    expect(little.notes.join(" ")).toContain("Le spese sanitarie, 129 €, non danno detrazione");
+    expect(estimate(documents, { medical: -40 }).total).toBe(0);
+    expect(estimate(documents).notes.join(" ")).not.toContain("spese sanitarie");
   });
 
   test("asks for the difference when two employers didn't know of each other", () => {
@@ -219,7 +259,7 @@ describe("a year's 730", () => {
       simple(`${month} 2025`, month, `${month}.pdf`, `${FIRST} \nEsempio S.p.A.`),
     );
     expect(estimate([...slips, second]).sources).toEqual([
-      { employer: "ESEMPIO S.P.A.", from: "cu" },
+      { employer: "ESEMPIO S.P.A.", from: "cu", country: "it" },
     ]);
   });
 
@@ -349,7 +389,11 @@ describe("a year's 730", () => {
     // 251 € more at 35%, a lower credit for work, and 50 € already withheld.
     expect(lines(found)).toMatchObject({ 4: 30000, 5: 251, 11: 30251, 16: 7228, 59: 4389 });
     expect(found.days).toBe(365);
-    expect(found.sources.at(-1)).toEqual({ employer: "BANCA ESEMPIO", from: "cu" });
+    expect(found.sources.at(-1)).toEqual({
+      employer: "BANCA ESEMPIO",
+      from: "cu",
+      country: "it",
+    });
     expect(found.notes.join(" ")).toContain("Il compenso di BANCA ESEMPIO qui è al lordo");
     expect(lines(estimate([settled()]))).not.toHaveProperty("5");
   });
@@ -482,7 +526,7 @@ describe("a year's 730", () => {
     const year = MONTHS.map((month) => simple(`${month} 2025`, month, `${month}.pdf`));
     expect(why(year.slice(0, 9))).toContain("non arrivano a dicembre");
     expect(why([...year.slice(0, 11), simpleSpanish("Diciembre 2025")])).toContain(
-      "buste paga spagnole",
+      "dipende da dove avevi la residenza fiscale",
     );
     const pension = certificate({
       year: 2025,
@@ -493,6 +537,144 @@ describe("a year's 730", () => {
     const old = certificate({ year: 2023, employer: FIRST, fiscal: { 1: "9.000,00" } });
     expect(why([old], 2023)).toBe("L'app ha le regole del 730 solo per i redditi del 2025 e 2026.");
     expect(outcome([], 2025)).toBeUndefined();
+  });
+
+  describe("with pay of another country too", () => {
+    // Ten months in Italy, settled by the employer, and two in Spain: 4.000 € a month, less
+    // 254 € of contributions, with 760 € of tax withheld.
+    const italian = (fiscal: Readonly<Record<number, string>> = {}) =>
+      certificate({
+        year: 2025,
+        employer: FIRST,
+        days: 304,
+        start: "01/01/2025",
+        end: "31/10/2025",
+        fiscal: {
+          1: "30.000,00",
+          21: "4.796,00",
+          22: "424,30",
+          26: "72,00",
+          27: "168,00",
+          29: "72,00",
+          ...fiscal,
+        },
+      });
+    const there = [nomina("Noviembre 2025"), nomina("Diciembre 2025")];
+    const documents = [italian(), ...there, surtaxes("MILANO", "LOMBARDIA")];
+    const lived = (declared: Declared, of = documents) => {
+      const result = outcome(of, 2025, declared);
+      if (result === undefined || "why" in result) throw new Error(result?.why ?? "nothing");
+      return result.found;
+    };
+
+    test("waits to be told where the person lived, and has no 730 for who lived elsewhere", () => {
+      const { payslips } = read(documents, []);
+      expect([abroadIn(payslips, 2025), abroadIn(payslips, 2026)]).toEqual(["es", null]);
+      expect(why(documents)).toContain(
+        "Nel 2025 ci sono anche buste paga in Spagna: il conto dipende da dove avevi la residenza fiscale",
+      );
+      const away = outcome(documents, 2025, { resident: "es" });
+      expect(away).toEqual({
+        why: "Con la residenza fiscale in Spagna nel 2025 il 730 non si può usare: è per chi è residente in Italia. L'Italia tassa solo lo stipendio del lavoro fatto in Italia, con il modello Redditi Persone Fisiche, e in Spagna si dichiara tutto l'anno, scalando l'imposta pagata in Italia. Questo conto l'app non lo fa.",
+      });
+      // Said for a year that has only Italian pay, it is the same.
+      expect(outcome([settled()], 2025, { resident: "es" })).toMatchObject({
+        why: expect.stringContaining("il 730 non si può usare"),
+      });
+      expect(outcome([settled()], 2025, { resident: "it" })).toHaveProperty("found");
+    });
+
+    test("declares it with the rest when the person lived in Italy, less the tax paid there", () => {
+      const found = lived({ resident: "it" });
+      // 7.492 € more of pay: 35% of what is over 28.000 €. The credit for work is 1.910 € by
+      // 0,5685, and the further one 1.000 € by 0,3135. The tax paid in Spain, 1.520 €, comes
+      // off: it is less than the share of the gross tax that its income has, 1.951 €.
+      expect(lines(found)).toMatchObject({
+        4: 37492,
+        null: 7492,
+        11: 37492,
+        16: 9762,
+        25: 1086,
+        34: 314,
+        50: 8362,
+        53: 1520,
+        59: 4796,
+      });
+      expect(found.abroad).toEqual({
+        country: "es",
+        paid: 7492,
+        withheld: 1520,
+        income: 7492,
+        tax: 1520,
+        credit: 1520,
+      });
+      expect(found.days).toBe(365);
+      expect(found.sources).toEqual([
+        { employer: "ESEMPIO S.P.A.", from: "cu", country: "it" },
+        { employer: "", from: "payslips", country: "es" },
+      ]);
+      // 6.842 € are due and 4.796 € were withheld. The surtaxes are on all the income.
+      const lombardy = placeNamed("MILANO", "LOMBARDIA", 2025);
+      expect(results(found)).toEqual([
+        -2046,
+        424 - Math.round(lombardy?.regional(37492) ?? 0),
+        240 - Math.round(lombardy?.municipal(37492) ?? 0),
+        72 - Math.round(Math.round(lombardy?.municipal(37492) ?? 0) * 0.3),
+      ]);
+      const notes = found.notes.join(" ");
+      expect(notes).toContain(
+        "Da residente in Italia nel 2025 dichiari anche lo stipendio preso in Spagna",
+      );
+      expect(notes).toContain("non può usare il 730");
+      expect(notes).toContain("retribuzione convenzionale");
+      // No certificate is missing for the pay from Spain: it has none.
+      expect(notes).not.toContain("Manca la CU");
+      expect(printed(found)).toMatch(/Credito per l'imposta pagata in Spagna +53 +1\.520 €/);
+    });
+
+    test("takes the tax paid there up to the Italian tax on that income", () => {
+      // More tax than the share of the gross tax: 9.762 € by 7.492 € out of 37.492 €.
+      expect(lines(lived({ resident: "it", foreignTax: 5000 }))).toMatchObject({ 53: 1951 });
+      // A conventional pay of half the real one takes half of the tax paid there.
+      const half = lived({ resident: "it", conventional: 3746, foreignTax: 1000 });
+      expect(lines(half)).toMatchObject({ 11: 33746, null: 3746, 53: 500 });
+      expect(half.abroad).toMatchObject({ paid: 7492, income: 3746, tax: 1000, credit: 500 });
+      const said = half.notes.join(" ");
+      expect(said).toContain(
+        "la retribuzione convenzionale che hai scritto, 3.746 €, al posto di 7.492 € delle buste paga",
+      );
+      expect(said).toContain("dell'imposta pagata in Spagna conta la stessa parte: 500 €");
+      // One over the real pay is the income, and all the tax counts.
+      const more = lived({ resident: "it", conventional: 9000 });
+      expect(more.abroad).toMatchObject({ income: 9000, credit: 1520 });
+      expect(more.notes.join(" ")).not.toContain("conta la stessa parte");
+      // Another tax than the payslips' is no reason to count less of it.
+      const final = lived({ resident: "it", foreignTax: 1000 });
+      expect(final.abroad).toMatchObject({ income: 7492, tax: 1000, credit: 1000 });
+      expect(final.notes.join(" ")).toContain(
+        "L'imposta pagata in Spagna è 1.000 €, come hai scritto",
+      );
+    });
+
+    test("owes no surtax when the tax paid there leaves no IRPEF", () => {
+      // Two months in Italy: the credit is all the tax that is left.
+      const short = certificate({
+        year: 2025,
+        employer: FIRST,
+        days: 59,
+        start: "01/01/2025",
+        end: "28/02/2025",
+        fiscal: { 1: "2.000,00", 21: "0,00", 22: "20,00" },
+      });
+      const found = lived({ resident: "it" }, [short, ...there, surtaxes("MILANO", "LOMBARDIA")]);
+      expect(lines(found)).toMatchObject({ 11: 9492, 16: 2183, 25: 690, 50: 1493, 53: 1493 });
+      expect(lines(found)).toMatchObject({ 72: 0, 73: 20, 75: 0 });
+    });
+
+    test("waits for the year to be over there too", () => {
+      const one = outcome([italian(), nomina("Noviembre 2025")], 2025, { resident: "it" });
+      expect(one).toMatchObject({ why: expect.stringContaining("non arrivano a dicembre") });
+    });
   });
 
   test("has the surtaxes of its own year", () => {
@@ -588,6 +770,50 @@ describe("the 730 in the window", () => {
     // Another year has its own.
     expect(State.declarationOf(typed("credits", "100"), 2026).credits).toBeNull();
     expect(State.declarationOf(typed("credits", ""), 2025).credits).toBeNull();
+  });
+
+  test("takes what was spent on health, and works out its credit", () => {
+    const model = load(year);
+    const typed = update(
+      model,
+      Message.EditedDeclaration({ year: 2025, field: "medical", text: "1.129" }),
+    );
+    const shown = said(typed);
+    expect(shown).toContain("Spese sanitarie");
+    // 190 € more than the 1.595 € of before.
+    expect(shown.at(shown.indexOf("Totale") + 1)).toBe("+1.785 €");
+    expect(shown.at(shown.indexOf("Detrazioni per spese") + 1)).toBe("190 €");
+    // No year with pay of one country asks where the person lived.
+    expect(shown).not.toContain("Residenza fiscale nel 2025");
+  });
+
+  test("asks where the person lived in a year with pay of two countries", () => {
+    const model = load([...year.slice(0, 10), nomina("Noviembre 2025"), nomina("Diciembre 2025")]);
+    const asked = said(model);
+    expect(asked).toContain("Residenza fiscale nel 2025");
+    expect(asked.join(" ")).toContain("dipende da dove avevi la residenza fiscale");
+    expect(asked).toContain("Scegli");
+    expect(asked).not.toContain("Totale");
+    const lived = (country: "it" | "es") =>
+      said(update(model, Message.ChoseResidence({ year: 2025, country })));
+    // In Italy, the pay from Spain is in the count, and can be said otherwise.
+    const here = lived("it");
+    expect(here).toContain("Credito per l'imposta pagata in Spagna");
+    expect(here).toContain("Retribuzione convenzionale");
+    expect(here).toContain("Imposta pagata in Spagna");
+    expect(here.at(here.indexOf("di cui dal lavoro in Spagna") + 1)).toBe("7.492 €");
+    expect(here).toContain("Totale");
+    // In Spain there is no 730, and the choice stays there to change.
+    const there = lived("es");
+    expect(there.join(" ")).toContain("il 730 non si può usare");
+    expect(there).toContain("Residenza fiscale nel 2025");
+    expect(there).not.toContain("Totale");
+    expect(
+      State.declarationOf(
+        update(model, Message.ChoseResidence({ year: 2025, country: "es" })),
+        2026,
+      ).resident,
+    ).toBeNull();
   });
 
   test("reads an amount as people write one, the same as the command", () => {

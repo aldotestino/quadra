@@ -9,7 +9,7 @@ import { DeelStatus, INSTALL, LOGIN, NODE, TOKEN } from "../domain/Deel.ts";
 import { csv, csvFile, lineRows, payslipRows } from "../domain/Export.ts";
 import { AN_AMOUNT, typedAmount } from "../domain/Format.ts";
 import { Overview, overview } from "../domain/News.ts";
-import { Payslip } from "../domain/Payslip.ts";
+import { Country, Payslip } from "../domain/Payslip.ts";
 import { TaxReturn } from "../domain/TaxReturn.ts";
 import * as Mcp from "./Mcp.ts";
 import * as Output from "./Output.ts";
@@ -186,20 +186,43 @@ const estimate = Command.make(
       ),
       Argument.optional,
     ),
+    medical: amount(
+      "medical",
+      "Your medical expenses of that year in euros, as line E1 of the 730 has them: their credit is worked out",
+    ),
+    credits: amount(
+      "credits",
+      "Your other tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 of the real 730-3 together, without the one of the medical expenses given with --medical",
+    ),
     deductible: amount(
       "deductible",
       "Your deductible expenses in euros, line 13 of the real 730-3",
     ),
-    credits: amount(
-      "credits",
-      "Your tax credits for expenses and rent in euros, lines 28 to 33, 37 and 38 of the real 730-3 together",
+    resident: Flag.Literals("resident", Country.literals).pipe(
+      Flag.withDescription(
+        "Where you were resident for tax in that year, which a year with payslips of two countries needs: resident in Italy, the pay of the other country is declared too, with a credit for the tax paid there",
+      ),
+      Flag.optional,
+    ),
+    foreignTax: amount(
+      "foreign-tax",
+      "The tax paid for good in the other country, in euros, when it isn't the one withheld on the payslips",
+    ),
+    conventional: amount(
+      "conventional",
+      "The conventional pay of the work in the other country, in euros, for who stays abroad for more than 183 days in twelve months: it takes the place of the real pay, and the tax paid there counts in the same part",
     ),
     json,
   },
-  Effect.fn("cli.730")(function* ({ credits, deductible, json, year }) {
+  Effect.fn("cli.730")(function* (given) {
+    const { json, year } = given;
     const found = yield* (yield* Payslips).estimate(year, {
-      deductible: Option.getOrUndefined(deductible),
-      credits: Option.getOrUndefined(credits),
+      medical: Option.getOrUndefined(given.medical),
+      credits: Option.getOrUndefined(given.credits),
+      deductible: Option.getOrUndefined(given.deductible),
+      resident: Option.getOrUndefined(given.resident),
+      foreignTax: Option.getOrUndefined(given.foreignTax),
+      conventional: Option.getOrUndefined(given.conventional),
     });
     yield* print(TaxReturn, found, json, Output.taxReturn);
   }),

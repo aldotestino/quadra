@@ -140,12 +140,34 @@ export const NO_PLAN: Plan = {
   regime: null,
 };
 
+/** The amounts that a year's 730 can be told, as typed. */
+export const DeclaredAmount = Schema.Literals([
+  "medical",
+  "credits",
+  "deductible",
+  "foreignTax",
+  "conventional",
+]);
 /** What the person's own 730 has and no employer knows, as typed. Null is nothing. */
 export const Declaration = Schema.Struct({
-  deductible: Schema.NullOr(Schema.String),
+  medical: Schema.NullOr(Schema.String),
   credits: Schema.NullOr(Schema.String),
+  deductible: Schema.NullOr(Schema.String),
+  /** Where the person was resident for tax, which a year with pay of two countries asks. */
+  resident: Schema.NullOr(Country),
+  /** The tax paid for good in the other country, when it isn't the payslips', and the
+   * conventional pay of the work there, for who has one. */
+  foreignTax: Schema.NullOr(Schema.String),
+  conventional: Schema.NullOr(Schema.String),
 });
-export const NO_DECLARATION: typeof Declaration.Type = { deductible: null, credits: null };
+export const NO_DECLARATION: typeof Declaration.Type = {
+  medical: null,
+  credits: null,
+  deductible: null,
+  resident: null,
+  foreignTax: null,
+  conventional: null,
+};
 
 export const NO_LINES = { search: "", chosen: null } as const;
 
@@ -377,9 +399,10 @@ export const Message = UiSchema.TaggedEnum({
   EditedFundRate: { text: Schema.String },
   EditedDeclaration: {
     year: Schema.Number,
-    field: Schema.Literals(["deductible", "credits"]),
+    field: DeclaredAmount,
     text: Schema.String,
   },
+  ChoseResidence: { year: Schema.Number, country: Country },
   SteppedPlan: { field: Schema.Literals(["ral", "net", "cost", "fundRate"]), by: Schema.Number },
   SearchedTown: { text: Schema.String },
   ChoseTown: { id: Schema.String },
